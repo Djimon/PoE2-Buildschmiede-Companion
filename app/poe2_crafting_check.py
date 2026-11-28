@@ -64,7 +64,7 @@ def show(item, result, args):
                 for tier in family.tiers:
                     stats = " / ".join(tier.stats)
                     print(f"           T{tier.rank:<2} ab {tier.level:>3}  {percent(tier.chance)}  {stats}"
-                          + (f"  – {tier.reason}" if tier.reason else ""))
+                          + (f"  – {tier.reason}" if tier.reason else "") + (f"  ({tier.note})" if tier.note else ""))
         hidden = sum(1 for family in result.outcomes if family.reason)
         if hidden and not args.all:
             print(f"  … {hidden} weitere mit 0 % (mit --all anzeigen)")

@@ -45,6 +45,27 @@ def flat_weights(profile):
     return Weights({tier_id: {profile: 1000} for _, _, tiers in _pool(profile) for tier_id, *_ in tiers}, {})
 
 
+def assert_minimum_level(test, result, level, item_level):
+    """Tiers below the minimum only roll as the one fallback tier of a group with nothing at or above it."""
+    test.assertTrue(result.applicable, result.reason)
+    rolled_any = False
+    for family in result.outcomes:
+        rolled = [tier for tier in family.tiers if tier.chance]
+        rolled_any |= bool(rolled)
+        low = [tier for tier in rolled if tier.level < level]
+        if not low:
+            for tier in family.tiers:
+                if tier.level < level and family.chance:
+                    test.assertEqual(tier.chance, 0.0)
+                    test.assertIn(f"Mindest-Modlevel {level}", tier.reason)
+            continue
+        reachable = [tier.level for tier in family.tiers if tier.level <= item_level]
+        test.assertEqual(len(rolled), 1, family.group)
+        test.assertEqual(rolled[0].level, max(reachable), family.group)
+        test.assertIn("höchstes mögliches Tier", rolled[0].note)
+    test.assertTrue(rolled_any)
+
+
 class ParserTests(unittest.TestCase):
     def setUp(self):
         self.item = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8"))
@@ -111,12 +132,26 @@ class EngineTests(unittest.TestCase):
         self.assertIn("Whittling", result.removals[3].reason)
 
     def test_perfect_chaos_minimum_modifier_level(self):
-        result = check(self.item, "perfect_chaos", weights=self.weights)
-        for family in result.outcomes:
-            for tier in family.tiers:
-                if tier.level < 50 and family.chance:
-                    self.assertEqual(tier.chance, 0.0)
-                    self.assertIn("Mindest-Modlevel 50", tier.reason)
+        assert_minimum_level(self, check(self.item, "perfect_chaos", weights=self.weights), 50, 64)
+
+    def test_minimum_level_never_excludes_a_group(self):
+        # Rarity on boots has no tier at level 50 or above: its highest tier stays in the pool.
+        result = check(self.item, "perfect_exalted", weights=self.weights)
+        rarity = self.family(result, "ItemFoundRarityIncrease")
+        self.assertGreater(rarity.chance, 0)
+        rolled = [tier for tier in rarity.tiers if tier.chance]
+        self.assertEqual(len(rolled), 1)
+        self.assertLess(rolled[0].level, 50)
+
+    def test_minimum_level_respects_item_level(self):
+        # GGG's example: on a low item the tier above the minimum may need a higher item level than the item has.
+        text = (FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8").replace("Item Level: 64", "Item Level: 50")
+        item = parse_item(text)
+        result = check(item, "perfect_exalted", weights=flat_weights(item.profile))
+        regen = self.family(result, "LifeRegeneration")
+        rolled = [tier for tier in regen.tiers if tier.chance]
+        self.assertEqual([(tier.rank, tier.level) for tier in rolled], [(2, 47)])  # T1 needs item level 58
+        assert_minimum_level(self, result, 50, 50)
 
     def test_greater_exaltation_adds_two_and_target_odds(self):
         single = check(self.item, "exalted", targets=["LightningResistance"], weights=self.weights)
@@ -166,19 +201,10 @@ class StageTests(unittest.TestCase):
         self.item = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8"))
         self.weights = flat_weights(self.item.profile)
 
-    def assert_floor(self, result, level):
-        self.assertTrue(result.applicable, result.reason)
-        rolled = [tier for family in result.outcomes for tier in family.tiers if tier.chance]
-        self.assertTrue(rolled)
-        self.assertTrue(all(tier.level >= level for tier in rolled))
-        blocked = [tier for family in result.outcomes for tier in family.tiers
-                   if tier.level < level and family.chance]
-        self.assertTrue(all(f"Mindest-Modlevel {level}" in tier.reason for tier in blocked))
-
     def test_greater_and_perfect_exalted(self):
         for currency, level in (("greater_exalted", 35), ("perfect_exalted", 50)):
             result = check(self.item, currency, weights=self.weights)
-            self.assert_floor(result, level)
+            assert_minimum_level(self, result, level, 64)
             self.assertAlmostEqual(sum(row.chance for row in result.outcomes), 1.0)
 
     def test_exaltation_omens_work_with_every_stage(self):
@@ -191,7 +217,7 @@ class StageTests(unittest.TestCase):
         self.assertEqual((normal.rarity, normal.mods), ("normal", []))
         weights = flat_weights(normal.profile)
         for currency, level in (("greater_transmute", 55), ("perfect_transmute", 70)):
-            self.assert_floor(check(normal, currency, weights=weights), level)
+            assert_minimum_level(self, check(normal, currency, weights=weights), level, 82)
 
     def test_greater_augment_on_magic_item(self):
         magic = parse_item(MAGIC_BOOTS)

@@ -6,6 +6,12 @@
     "research": "Aus PoE2_Crafting_Research.docx (2026-11-27), dort als ungeprüft markiert.",
     "unverified": "Allgemeine Spielmechanik oder nur über eine Suche gefundene Quelle, noch nicht selbst gegen die Quelle geprüft."
   },
+  "mechanics": {
+    "minModLevel": {"text": "Added random modifiers are at least this level or higher, except if a specific modifier type would be excluded entirely from being able to roll.",
+                    "meaning": "Erreicht kein auf dem Item mögliches Tier einer Gruppe das Mindest-Modlevel, bleibt das höchste mögliche Tier der Gruppe im Pool.",
+                    "source": "Tooltip im Spiel; offizielle Antwort von Jadian (GGG) im Forum, 12.09.2025, vom Nutzer übermittelt",
+                    "status": "verified"}
+  },
   "currencies": {
     "transmute": {"name": "Orb of Transmutation", "rarity": ["normal"], "becomes": "magic", "add": 1,
                   "status": "unverified"},

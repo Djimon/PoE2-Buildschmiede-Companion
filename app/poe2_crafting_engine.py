@@ -69,6 +69,7 @@ class TierOutcome:
     weight: int | None
     chance: float | None
     reason: str = ""
+    note: str = ""                       # why a tier below the minimum modifier level can still roll
 
 
 @dataclass
@@ -139,6 +140,24 @@ def _limit(item, side, rarity):
     return item.limit(side, rarity)
 
 
+def _floor_tiers(item, tiers, min_level, weights):
+    """Tier ids a minimum modifier level lets through, or None without a minimum.
+
+    The minimum never excludes a modifier type entirely (game tooltip and GGG, see the rule table): if no tier
+    the item can roll reaches the minimum, the highest tier it can roll stays in the pool.
+    """
+    if not min_level:
+        return None
+    rollable = [(tier_id, level) for tier_id, _, level, _ in tiers
+                if (item.item_level is None or level <= item.item_level)
+                and not (weights and weights.get(tier_id, item.profile) == 0)]
+    above = {tier_id for tier_id, level in rollable if level >= min_level}
+    if above or not rollable:
+        return above
+    top = max(level for _, level in rollable)
+    return {tier_id for tier_id, level in rollable if level == top}
+
+
 def _add_once(item, slots, rarity, constraint, weights):
     """One added modifier from a state. Returns ({tier: chance or None}, {tier: reason}, missing tiers)."""
     counts = {side: sum(1 for slot in slots if slot[0] == side) for side in SIDE_WORDS}
@@ -157,11 +176,12 @@ def _add_once(item, slots, rarity, constraint, weights):
         elif family["group"] in present:
             protection = present[family["group"]]
             reason = f"Gruppe bleibt ({protection})" if protection else "Gruppe schon auf dem Item"
+        allowed = _floor_tiers(item, tiers, constraint.get("min_level", 0), weights)
         for tier_id, _, level, _ in tiers:
             tier_reason = reason
             if not tier_reason and item.item_level is not None and level > item.item_level:
                 tier_reason = f"Erst ab Itemlevel {level}"
-            elif not tier_reason and level < constraint.get("min_level", 0):
+            elif not tier_reason and allowed is not None and tier_id not in allowed:
                 tier_reason = f"Mindest-Modlevel {constraint['min_level']} ({constraint['currency_name']})"
             if tier_reason:
                 reasons[tier_id] = tier_reason
@@ -369,13 +389,16 @@ def check(item: CraftItem, currency: str, omens=(), targets=(), weights="auto") 
     if weights is not None and target_tiers:
         result.target_chance = hit
         result.expected_attempts = (1.0 / hit) if hit else None
+    min_level = constraint["min_level"]
     for family_id, family, tiers in _pool(item.profile):
         tier_rows = []
         for tier_id, rank, level, stats in tiers:
             chance = appear.get(tier_id) if tier_id in appear else (None if weights is None else 0.0)
             reason = "" if chance else reasons.get(tier_id, "")
+            note = (f"Unter Mindest-Modlevel {min_level}, bleibt aber als höchstes mögliches Tier der Gruppe"
+                    if level < min_level and (chance or (chance is None and not reason)) else "")
             tier_rows.append(TierOutcome(tier_id, rank, level, stats,
-                                         weights.get(tier_id, item.profile) if weights else None, chance, reason))
+                                         weights.get(tier_id, item.profile) if weights else None, chance, reason, note))
         known = [row.chance for row in tier_rows if row.chance is not None]
         family_chance = sum(known) if weights is not None else None
         possible = any(row.chance or (row.chance is None and row.reason in ("", "Gewicht unbekannt"))
