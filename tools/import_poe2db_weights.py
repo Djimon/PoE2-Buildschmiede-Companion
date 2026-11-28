@@ -14,6 +14,11 @@ Pages are cached under <out>/cache, so starting the same command again continues
 Only the regular prefix/suffix pool ("normal") is imported; desecrated, essence and corruption
 pools come later.
 
+Missing pages (HTTP 404) are remembered in the cache as <page>.404 and not asked for again.
+Variant profiles such as "Staves-ff59d998" (bases with a fixed spell implicit) have no page of
+their own; they borrow the weights of the general page ("Staves"), and the output lists them
+under "approximations" so the crafting check can say so.
+
 --install also writes app/poe2_affix_weights.json.gz, where the crafting check finds it on its own.
 That file is git-ignored: PoE2DB content is CC BY-NC-SA, so it stays local until that is settled.
 """
@@ -40,6 +45,7 @@ MARKER = "new ModsView("
 HOVER_ID = re.compile(r"Data[\\/]Mods[\\/]([A-Za-z0-9_]+)$")
 SIDES = {"1": "prefix", "2": "suffix"}
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
+VARIANT = re.compile(r"^(?P<page>.+)-[0-9a-f]{8}$")
 STOP_CODES = {403, 429, 503}
 
 
@@ -108,9 +114,11 @@ class RobotRules:
 
 def fetch(profile: str, cache: Path, delay: float, rules) -> tuple[str | None, bool]:
     """(page html or None, downloaded now). Cached pages cost no request."""
-    path = cache / f"{profile}.html"
+    path, gone = cache / f"{profile}.html", cache / f"{profile}.404"
     if path.exists():
         return path.read_text(encoding="utf-8"), False
+    if gone.exists():
+        return None, False
     url = BASE_URL + profile
     if not rules.can_fetch(USER_AGENT, url):
         print(f"  {profile}: laut robots.txt nicht erlaubt, übersprungen", file=sys.stderr)
@@ -124,6 +132,9 @@ def fetch(profile: str, cache: Path, delay: float, rules) -> tuple[str | None, b
         if error.code in STOP_CODES:
             raise Blocked(f"{profile}: HTTP {error.code}. Abbruch; später mit demselben Befehl fortsetzen.")
         print(f"  {profile}: HTTP {error.code}", file=sys.stderr)
+        if error.code == 404:
+            cache.mkdir(parents=True, exist_ok=True)
+            gone.write_text("", encoding="utf-8")
     except (URLError, TimeoutError, OSError) as error:
         raise Blocked(f"{profile}: keine Verbindung ({error}). Abbruch; später mit demselben Befehl fortsetzen.")
     if html is not None:
@@ -221,7 +232,8 @@ def main(argv=None):
     catalog_mods, craft = load_catalog(args.app)
     profiles = sorted(craft["profiles"]) if args.all else [p.strip() for p in args.profiles.split(",") if p.strip()]
     cache = args.out / "cache"
-    todo = sum(1 for profile in profiles if not (cache / f"{profile}.html").exists())
+    todo = sum(1 for profile in profiles
+               if not (cache / f"{profile}.html").exists() and not (cache / f"{profile}.404").exists())
     print(f"{len(profiles)} Seiten, davon {todo} noch nicht im Cache; geschätzt "
           f"{round(todo * args.delay * 1.5 / 60)} Minuten bei {args.delay:g}–{2 * args.delay:g} s Pause.", flush=True)
 
@@ -249,6 +261,21 @@ def main(argv=None):
             continue
         counts[profile] = import_profile(profile, html, catalog_mods, profile_tiers(craft, profile), weights, report)
 
+    # Variant profiles without a page of their own borrow the general page, marked as an approximation.
+    approximations = {}
+    for profile in list(unknown_pages):
+        match = VARIANT.match(profile)
+        general = match and match["page"]
+        page = cache / f"{general}.html" if general else None
+        if not page or not page.exists():
+            continue
+        html = page.read_text(encoding="utf-8")
+        if MARKER not in html:
+            continue
+        counts[profile] = import_profile(profile, html, catalog_mods, profile_tiers(craft, profile), weights, report)
+        approximations[profile] = general
+        unknown_pages.remove(profile)
+
     output = {
         "schema": "poe2.affix-weights.v1",
         "source": {"name": "PoE2DB", "url": "https://poe2db.tw/us/weightings", "license": "CC BY-NC-SA 3.0",
@@ -256,6 +283,7 @@ def main(argv=None):
                    "gameVersion": args.game_version, "pool": "normal"},
         "weights": dict(sorted(weights.items())),
         "unknown": unknown_pages,
+        "approximations": approximations,
         "complete": not stopped,
     }
     args.out.mkdir(parents=True, exist_ok=True)
@@ -267,6 +295,8 @@ def main(argv=None):
         with gzip.open(args.app / "poe2_affix_weights.json.gz", "wt", encoding="utf-8") as stream:
             json.dump(output, stream, ensure_ascii=False, separators=(",", ":"))
         print(f"installiert: {args.app / 'poe2_affix_weights.json.gz'}")
+    if approximations:
+        print(f"approximations: {approximations}")
     print(f"pages imported: {len(counts)} of {len(profiles)} | tiers with weight: {len(weights)} "
           f"| unknown pages: {unknown_pages}")
     for key, items in report.items():

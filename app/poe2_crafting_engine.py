@@ -39,6 +39,7 @@ def rules():
 class Weights:
     table: dict
     source: dict
+    approximations: dict = field(default_factory=dict)   # profile -> general page whose weights it borrows
 
     def get(self, tier_id, profile):
         value = self.table.get(tier_id, {}).get(profile)
@@ -56,7 +57,7 @@ def load_weights(path=None):
             data = json.load(stream)
         if data.get("schema") != "poe2.affix-weights.v1" or not isinstance(data.get("weights"), dict):
             raise ValueError(f"{candidate.name}: Gewichtsdatei im Format poe2.affix-weights.v1 erwartet.")
-        return Weights(data["weights"], data.get("source", {}))
+        return Weights(data["weights"], data.get("source", {}), data.get("approximations") or {})
     return None
 
 
@@ -385,6 +386,10 @@ def check(item: CraftItem, currency: str, omens=(), targets=(), weights="auto") 
         reasons = {tier: reason.replace("mehr offen", "frei, auch nach dem Entfernen") for tier, reason in reasons.items()}
 
     result.weights_status = "missing" if weights is None else ("partial" if missing else "ok")
+    borrowed = weights.approximations.get(item.profile) if weights is not None else None
+    if borrowed:
+        result.notes.append(f"Näherung: Für diese Basis gibt es keine eigene Gewichtsseite; die Gewichte stammen "
+                            f"von der allgemeinen Seite „{borrowed}“. Die feste Implicit kann den Pool leicht ändern.")
     result.missing_weights = sorted(missing)
     if weights is not None and target_tiers:
         result.target_chance = hit

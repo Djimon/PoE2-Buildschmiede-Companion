@@ -182,6 +182,13 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(all(row.chance is None for row in result.outcomes))
         self.assertEqual(self.family(result, "IncreasedLife").reason, "Kein Präfix-Platz mehr offen")
 
+    def test_borrowed_weights_are_marked(self):
+        plain = check(self.item, "exalted", weights=self.weights)
+        self.assertFalse(any("Näherung" in note for note in plain.notes))
+        borrowed = Weights(self.weights.table, {}, {self.item.profile: "Boots"})
+        result = check(self.item, "exalted", weights=borrowed)
+        self.assertTrue(any("„Boots“" in note for note in result.notes))
+
     def test_currency_applicability(self):
         options = {key: (usable, reason) for key, _, usable, reason in currency_options(self.item)}
         self.assertFalse(options["regal"][0])
