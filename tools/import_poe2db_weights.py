@@ -20,7 +20,7 @@ their own; they borrow the weights of the general page ("Staves"), and the outpu
 under "approximations" so the crafting check can say so.
 
 --install also writes app/poe2_affix_weights.json.gz, where the crafting check finds it on its own.
-That file is git-ignored: PoE2DB content is CC BY-NC-SA, so it stays local until that is settled.
+That data file is shared under CC BY-NC-SA 3.0 like its source; see DRITTANBIETER.md.
 """
 
 from __future__ import annotations

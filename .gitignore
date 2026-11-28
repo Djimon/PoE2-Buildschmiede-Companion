@@ -6,6 +6,3 @@ __pycache__/
 # Arbeitsordner des Gewichts-Imports (tools/import_poe2db_weights.py)
 /out/
 
-# PoE2DB weights (CC BY-NC-SA): local only until the license question is settled
-/app/poe2_affix_weights.json
-/app/poe2_affix_weights.json.gz

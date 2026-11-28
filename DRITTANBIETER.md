@@ -14,7 +14,8 @@ Spielbegriffe, Spieldaten sowie die Grafiken für Gegenstände, Gemmen, Passivba
 | [PathOfExile_Translated](https://github.com/gw1108/PathOfExile_Translated/tree/0b5e587d69b433cfe277f5689876951fd1beff47/dist/poe2) | Sprachdaten, extrahiert über RePoE (Stand 4.5.4.3) | MIT, siehe unten |
 | [RePoE](https://github.com/repoe-fork/repoe) | Werkzeug, mit dem die Sprachdaten aus dem Spielclient extrahiert wurden. Die Daten selbst gehören Grinding Gear Games. | siehe Repository |
 | [PoE2DB](https://poe2db.tw/) | Deutsche und englische Spieltexte zum Abgleich, Belegquelle der Mechanik-Links | öffentlich abrufbare Daten, Quellenangabe |
-| [PoE2Wiki](https://www.poe2wiki.net/) | Belegquelle der Mechanik-Links | Verlinkung |
+| [PoE2DB](https://poe2db.tw/us/weightings) | Affix-Gewichte je Tier für den Crafting-Check (`app/poe2_affix_weights.json.gz`), zusammengestellt von Krakenbul (Prohibited Library) aus Recombinator-Daten; Gewichte von Stab-, Zauberstab- und Armbrust-Varianten sind von der allgemeinen Seite übernommen (Näherung) | [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/); gilt für diese Datendatei, die unter derselben Lizenz weitergegeben wird |
+| [PoE2Wiki](https://www.poe2wiki.net/) | Belegquelle der Mechanik-Links; Mindest-Modlevel der Greater- und Perfect-Währungen | Verlinkung |
 | [Path of Exile Trade](https://www.pathofexile.com/trade2) | Handelsligen und Handelsdefinitionen | offizielle Schnittstelle |
 
 ## Inhalte von Creatorn
