@@ -1,0 +1,21 @@
+Item Class: Boots
+Rarity: Rare
+Storm Stride
+Laced Boots
+--------
+Evasion Rating: 120
+--------
+Requirements:
+Level: 45
+Dex: 50
+--------
+Item Level: 64
+--------
+{ Prefix Modifier "Gazelle's" (Tier: 3) — Speed }
+25% increased Movement Speed (fractured)
+{ Prefix Modifier "Sanguine" (Tier: 7) — Life }
++32(30-39) to maximum Life
+{ Prefix Modifier "Acrobat's" (Tier: 5) — Defences }
++55(47-66) to Evasion Rating
+{ Suffix Modifier "of the Narwhal" (Tier: 6) — Elemental, Cold, Resistance }
++18(16-20)% to Cold Resistance

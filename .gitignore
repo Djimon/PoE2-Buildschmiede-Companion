@@ -2,3 +2,6 @@
 app/userdata/
 __pycache__/
 *.pyc
+
+# Arbeitsordner des Gewichts-Imports (tools/import_poe2db_weights.py)
+/out/

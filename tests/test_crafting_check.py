@@ -1,0 +1,209 @@
+"""Tests for the crafting check backend. Run from the repository root:
+
+    python -m unittest discover -s tests -v
+
+The item texts in tests/fixtures are constructed from the catalogue, not copied from the game; replace
+them with real Ctrl+Alt+C copies once available. Weights here are synthetic (1000 per tier), so the
+tests do not depend on the PoE2DB import. The clipboard test touches the real Windows clipboard and
+only runs with POE2_CLIPBOARD_TEST=1; it puts the previous text back.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+
+from poe2_crafting_engine import Weights, _pool, check, currency_options  # noqa: E402
+from poe2_crafting_item import ItemTextError, parse_item  # noqa: E402
+from poe2_item_capture import capture_item  # noqa: E402
+
+FIXTURES = ROOT / "tests" / "fixtures"
+MAGIC_BOOTS = """Item Class: Boots
+Rarity: Magic
+Gazelle's Laced Boots
+--------
+Item Level: 30
+--------
+{ Prefix Modifier "Gazelle's" (Tier: 3) — Speed }
+25% increased Movement Speed
+"""
+
+
+def flat_weights(profile):
+    return Weights({tier_id: {profile: 1000} for _, _, tiers in _pool(profile) for tier_id, *_ in tiers}, {})
+
+
+class ParserTests(unittest.TestCase):
+    def setUp(self):
+        self.item = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8"))
+
+    def test_reads_header_and_matches_every_mod(self):
+        item = self.item
+        self.assertEqual((item.base, item.profile, item.rarity, item.item_level), ("Laced Boots", "Boots_dex", "rare", 64))
+        self.assertEqual((item.max_prefixes, item.max_suffixes), (3, 3))
+        self.assertEqual([mod.tier_id for mod in item.mods],
+                         ["MovementVelocity4", "IncreasedLife3", "LocalIncreasedEvasionRating3", "ColdResist3"])
+        self.assertTrue(item.mods[0].fractured)
+        self.assertEqual(item.warnings, [])
+
+    def test_magic_item_base_inside_name(self):
+        item = parse_item(MAGIC_BOOTS)
+        self.assertEqual((item.base, item.rarity, item.limit("prefix")), ("Laced Boots", "magic", 1))
+        self.assertEqual(item.mods[0].tier_id, "MovementVelocity4")
+
+    def test_rejects_simple_copy_and_german_text(self):
+        with self.assertRaisesRegex(ItemTextError, "Strg\\+Alt\\+C"):
+            parse_item("Item Class: Boots\nRarity: Rare\nStorm Stride\nLaced Boots\n--------\nItem Level: 64\n")
+        with self.assertRaisesRegex(ItemTextError, "Deutscher"):
+            parse_item("Gegenstandsklasse: Stiefel\nSeltenheit: Selten\n")
+        with self.assertRaises(ItemTextError):
+            parse_item("hello")
+
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.item = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8"))
+        self.weights = flat_weights(self.item.profile)
+
+    def family(self, result, group):
+        return next(row for row in result.outcomes if row.group == group)
+
+    def test_exalted_only_suffixes_when_prefixes_full(self):
+        result = check(self.item, "exalted", weights=self.weights)
+        self.assertTrue(result.applicable)
+        self.assertAlmostEqual(sum(row.chance for row in result.outcomes), 1.0)
+        self.assertEqual(self.family(result, "IncreasedLife").reason, "Kein Präfix-Platz mehr offen")
+        self.assertEqual(self.family(result, "ColdResistance").reason, "Gruppe schon auf dem Item")
+        self.assertTrue(all(row.side == "suffix" for row in result.outcomes if row.chance))
+
+    def test_item_level_blocks_high_tiers(self):
+        result = check(self.item, "exalted", weights=self.weights)
+        stun = self.family(result, "StunThreshold")
+        blocked = [tier for tier in stun.tiers if tier.level > 64]
+        self.assertTrue(blocked)
+        for tier in blocked:
+            self.assertEqual((tier.chance, tier.reason), (0.0, f"Erst ab Itemlevel {tier.level}"))
+
+    def test_chaos_protects_fractured_and_removes_uniformly(self):
+        result = check(self.item, "chaos", weights=self.weights)
+        self.assertEqual([round(row.chance, 4) for row in result.removals], [0.0, 0.3333, 0.3333, 0.3333])
+        self.assertIn("fractured", result.removals[0].reason)
+        self.assertAlmostEqual(sum(row.chance for row in result.outcomes), 1.0)
+        self.assertEqual(self.family(result, "MovementVelocity").reason, "Gruppe bleibt (fractured)")
+        self.assertGreater(self.family(result, "ColdResistance").chance, 0)  # can come back after its removal
+
+    def test_whittling_removes_lowest_modifier_level(self):
+        result = check(self.item, "chaos", ["whittling"], weights=self.weights)
+        removed = [row.label for row in result.removals if row.chance]
+        self.assertEqual(len(removed), 2)  # Life and Evasion share the lowest level 16
+        self.assertIn("Whittling", result.removals[3].reason)
+
+    def test_perfect_chaos_minimum_modifier_level(self):
+        result = check(self.item, "perfect_chaos", weights=self.weights)
+        for family in result.outcomes:
+            for tier in family.tiers:
+                if tier.level < 50 and family.chance:
+                    self.assertEqual(tier.chance, 0.0)
+                    self.assertIn("Mindest-Modlevel 50", tier.reason)
+
+    def test_greater_exaltation_adds_two_and_target_odds(self):
+        single = check(self.item, "exalted", targets=["LightningResistance"], weights=self.weights)
+        double = check(self.item, "exalted", ["greater_exaltation"], ["LightningResistance"], weights=self.weights)
+        self.assertAlmostEqual(sum(row.chance for row in double.outcomes), 2.0)
+        self.assertGreater(double.target_chance, single.target_chance)
+        self.assertAlmostEqual(single.expected_attempts, 1 / single.target_chance)
+
+    def test_target_with_best_tier(self):
+        result = check(self.item, "chaos", targets=["IncreasedLife:3"], weights=self.weights)
+        life = self.family(result, "IncreasedLife")
+        expected = sum(tier.chance for tier in life.tiers if tier.rank <= 3)
+        self.assertTrue(math.isclose(result.target_chance, expected))
+
+    def test_omen_conflicts_and_full_side(self):
+        clash = check(self.item, "exalted", ["sinistral_exaltation", "dextral_exaltation"], weights=self.weights)
+        self.assertFalse(clash.applicable)
+        self.assertIn("schließen sich aus", clash.reason)
+        full = check(self.item, "exalted", ["sinistral_exaltation"], weights=self.weights)
+        self.assertFalse(full.applicable)
+        self.assertIn("kein Präfix-Platz frei", full.reason)
+        wrong = check(self.item, "chaos", ["greater_exaltation"], weights=self.weights)
+        self.assertFalse(wrong.applicable)
+
+    def test_without_weights_reasons_stay_but_no_percentages(self):
+        result = check(self.item, "exalted", weights=None)
+        self.assertEqual(result.weights_status, "missing")
+        self.assertTrue(all(row.chance is None for row in result.outcomes))
+        self.assertEqual(self.family(result, "IncreasedLife").reason, "Kein Präfix-Platz mehr offen")
+
+    def test_currency_applicability(self):
+        options = {key: (usable, reason) for key, _, usable, reason in currency_options(self.item)}
+        self.assertFalse(options["regal"][0])
+        self.assertTrue(options["chaos"][0])
+        magic = parse_item(MAGIC_BOOTS)
+        magic_options = {key: usable for key, _, usable, _ in currency_options(magic)}
+        self.assertTrue(magic_options["augment"] and magic_options["regal"])
+        self.assertFalse(magic_options["exalted"])
+        regal = check(magic, "regal", weights=flat_weights(magic.profile))
+        self.assertAlmostEqual(sum(row.chance for row in regal.outcomes), 1.0)
+
+
+class FakeClipboard:
+    def __init__(self, text):
+        self.text, self.counter = text, 1
+
+    def has_only_text(self):
+        return True
+
+    def read_text(self):
+        return self.text
+
+    def write_text(self, text):
+        self.text, self.counter = text, self.counter + 1
+
+    def sequence(self):
+        return self.counter
+
+
+class CaptureTests(unittest.TestCase):
+    ITEM = "Item Class: Boots\nRarity: Rare\n"
+
+    def test_restores_previous_text(self):
+        board = FakeClipboard("mein Chattext")
+        capture = capture_item(timeout=.2, clipboard=board, send_copy=lambda: board.write_text(self.ITEM))
+        self.assertEqual(capture.text, self.ITEM)
+        self.assertEqual(board.text, "mein Chattext")
+
+    def test_empties_when_nothing_was_there(self):
+        board = FakeClipboard(None)
+        capture_item(timeout=.2, clipboard=board, send_copy=lambda: board.write_text(self.ITEM))
+        self.assertIsNone(board.text)
+
+    def test_no_item_under_cursor(self):
+        board = FakeClipboard("mein Chattext")
+        capture = capture_item(timeout=.1, clipboard=board, send_copy=lambda: None)
+        self.assertIsNone(capture.text)
+        self.assertEqual(capture.reason, "Kein Item unter der Maus.")
+        self.assertEqual(board.text, "mein Chattext")
+
+    @unittest.skipUnless(sys.platform == "win32" and os.environ.get("POE2_CLIPBOARD_TEST") == "1",
+                         "touches the real clipboard; set POE2_CLIPBOARD_TEST=1")
+    def test_real_windows_clipboard_round_trip(self):
+        from poe2_item_capture import WindowsClipboard
+
+        board = WindowsClipboard()
+        if not board.has_only_text():
+            self.skipTest("Zwischenablage enthält kein reines Textformat; nicht überschreiben.")
+        before = board.read_text()
+        capture = capture_item(timeout=.5, clipboard=board, send_copy=lambda: board.write_text(self.ITEM + "äöü"))
+        self.assertEqual(capture.text, self.ITEM + "äöü")
+        self.assertEqual(board.read_text(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

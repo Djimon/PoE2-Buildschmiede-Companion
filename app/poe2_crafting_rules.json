@@ -1,0 +1,49 @@
+{
+  "schema": "poe2.crafting-rules.v1",
+  "gameVersion": "0.5",
+  "status": {
+    "verified": "Am 2026-11-28 gegen die angegebene Quelle geprüft.",
+    "research": "Aus PoE2_Crafting_Research.docx (2026-11-27), dort als ungeprüft markiert.",
+    "unverified": "Allgemeine Spielmechanik, noch nicht gegen eine Quelle geprüft."
+  },
+  "currencies": {
+    "transmute": {"name": "Orb of Transmutation", "rarity": ["normal"], "becomes": "magic", "add": 1,
+                  "status": "unverified"},
+    "augment": {"name": "Orb of Augmentation", "rarity": ["magic"], "add": 1, "status": "unverified"},
+    "regal": {"name": "Regal Orb", "rarity": ["magic"], "becomes": "rare", "add": 1, "status": "unverified"},
+    "exalted": {"name": "Exalted Orb", "rarity": ["rare"], "add": 1, "status": "unverified"},
+    "chaos": {"name": "Chaos Orb", "rarity": ["rare"], "remove": 1, "add": 1, "protected": ["fractured", "desecrated"],
+              "status": "verified", "source": "https://poe2wiki.net/wiki/Chaos_Orb"},
+    "greater_chaos": {"name": "Greater Chaos Orb", "rarity": ["rare"], "remove": 1, "add": 1, "minModLevel": 35,
+                      "protected": ["fractured", "desecrated"], "status": "verified",
+                      "source": "https://poe2wiki.net/wiki/Chaos_Orb"},
+    "perfect_chaos": {"name": "Perfect Chaos Orb", "rarity": ["rare"], "remove": 1, "add": 1, "minModLevel": 50,
+                      "protected": ["fractured", "desecrated"], "status": "verified",
+                      "source": "https://poe2wiki.net/wiki/Chaos_Orb"},
+    "annulment": {"name": "Orb of Annulment", "rarity": ["magic", "rare"], "remove": 1,
+                  "protected": ["fractured", "desecrated"], "status": "unverified"}
+  },
+  "omens": {
+    "sinistral_exaltation": {"name": "Omen of Sinistral Exaltation", "currencies": ["exalted"], "addSides": ["prefix"],
+                             "excludes": ["dextral_exaltation"], "status": "research"},
+    "dextral_exaltation": {"name": "Omen of Dextral Exaltation", "currencies": ["exalted"], "addSides": ["suffix"],
+                           "excludes": ["sinistral_exaltation"], "status": "research"},
+    "greater_exaltation": {"name": "Omen of Greater Exaltation", "currencies": ["exalted"], "add": 2,
+                           "status": "research"},
+    "whittling": {"name": "Omen of Whittling", "currencies": ["chaos", "greater_chaos", "perfect_chaos"],
+                  "removeLowestLevel": true, "status": "verified",
+                  "source": "https://poe2wiki.net/wiki/Omen_of_Whittling"},
+    "sinistral_erasure": {"name": "Omen of Sinistral Erasure", "currencies": ["chaos", "greater_chaos", "perfect_chaos"],
+                          "removeSides": ["prefix"], "excludes": ["dextral_erasure"], "status": "research"},
+    "dextral_erasure": {"name": "Omen of Dextral Erasure", "currencies": ["chaos", "greater_chaos", "perfect_chaos"],
+                        "removeSides": ["suffix"], "excludes": ["sinistral_erasure"], "status": "research"},
+    "sinistral_annulment": {"name": "Omen of Sinistral Annulment", "currencies": ["annulment"],
+                            "removeSides": ["prefix"], "excludes": ["dextral_annulment"], "status": "research"},
+    "dextral_annulment": {"name": "Omen of Dextral Annulment", "currencies": ["annulment"],
+                          "removeSides": ["suffix"], "excludes": ["sinistral_annulment"], "status": "research"},
+    "greater_annulment": {"name": "Omen of Greater Annulment", "currencies": ["annulment"], "remove": 2,
+                          "status": "research"},
+    "light": {"name": "Omen of Light", "currencies": ["annulment"], "removeOnly": "desecrated",
+              "status": "research"}
+  }
+}
