@@ -204,7 +204,8 @@ def parse_item(text):
         index += 1
     if not rarity:
         raise ItemTextError("Die Seltenheit fehlt im Itemtext.")
-    if not any(line.startswith("{") for line in lines):
+    if rarity != "normal" and not any(line.startswith("{") for line in lines):
+        # A normal item has no modifier headers in either copy, so only magic and rare items can tell.
         raise ItemTextError("Das ist der einfache Itemtext. Bitte mit Strg+Alt+C kopieren, nicht mit Strg+C.")
 
     item_level, corrupted, mods, current = None, False, [], None

@@ -34,6 +34,12 @@ Item Level: 30
 25% increased Movement Speed
 """
 
+NORMAL_BOOTS = """Item Class: Boots
+Rarity: Normal
+Laced Boots
+--------
+Item Level: 82
+"""
 
 def flat_weights(profile):
     return Weights({tier_id: {profile: 1000} for _, _, tiers in _pool(profile) for tier_id, *_ in tiers}, {})
@@ -151,6 +157,47 @@ class EngineTests(unittest.TestCase):
         self.assertFalse(magic_options["exalted"])
         regal = check(magic, "regal", weights=flat_weights(magic.profile))
         self.assertAlmostEqual(sum(row.chance for row in regal.outcomes), 1.0)
+
+
+class StageTests(unittest.TestCase):
+    """Greater and Perfect currencies: same action, higher minimum modifier level."""
+
+    def setUp(self):
+        self.item = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8"))
+        self.weights = flat_weights(self.item.profile)
+
+    def assert_floor(self, result, level):
+        self.assertTrue(result.applicable, result.reason)
+        rolled = [tier for family in result.outcomes for tier in family.tiers if tier.chance]
+        self.assertTrue(rolled)
+        self.assertTrue(all(tier.level >= level for tier in rolled))
+        blocked = [tier for family in result.outcomes for tier in family.tiers
+                   if tier.level < level and family.chance]
+        self.assertTrue(all(f"Mindest-Modlevel {level}" in tier.reason for tier in blocked))
+
+    def test_greater_and_perfect_exalted(self):
+        for currency, level in (("greater_exalted", 35), ("perfect_exalted", 50)):
+            result = check(self.item, currency, weights=self.weights)
+            self.assert_floor(result, level)
+            self.assertAlmostEqual(sum(row.chance for row in result.outcomes), 1.0)
+
+    def test_exaltation_omens_work_with_every_stage(self):
+        result = check(self.item, "perfect_exalted", ["greater_exaltation"], weights=self.weights)
+        self.assertTrue(result.applicable, result.reason)
+        self.assertAlmostEqual(sum(row.chance for row in result.outcomes), 2.0)
+
+    def test_greater_and_perfect_transmutation_on_normal_item(self):
+        normal = parse_item(NORMAL_BOOTS)
+        self.assertEqual((normal.rarity, normal.mods), ("normal", []))
+        weights = flat_weights(normal.profile)
+        for currency, level in (("greater_transmute", 55), ("perfect_transmute", 70)):
+            self.assert_floor(check(normal, currency, weights=weights), level)
+
+    def test_greater_augment_on_magic_item(self):
+        magic = parse_item(MAGIC_BOOTS)
+        result = check(magic, "greater_augment", weights=flat_weights(magic.profile))
+        self.assertTrue(result.applicable, result.reason)
+        self.assertTrue(all(row.side == "suffix" for row in result.outcomes if row.chance))
 
 
 class FakeClipboard:
