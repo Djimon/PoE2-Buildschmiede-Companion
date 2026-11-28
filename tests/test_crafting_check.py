@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "app"))
 from poe2_crafting_engine import Weights, _pool, check, currency_options  # noqa: E402
 from poe2_crafting_item import ItemTextError, parse_item  # noqa: E402
 from poe2_item_capture import capture_item  # noqa: E402
+from poe2_crafting_view import BuildGoal, goal_from_gear, overview  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures"
 MAGIC_BOOTS = """Item Class: Boots
@@ -231,6 +232,48 @@ class StageTests(unittest.TestCase):
         result = check(magic, "greater_augment", weights=flat_weights(magic.profile))
         self.assertTrue(result.applicable, result.reason)
         self.assertTrue(all(row.side == "suffix" for row in result.outcomes if row.chance))
+
+
+class BuildGoalTests(unittest.TestCase):
+    """Build targets from planned gear text, as PoB, Mobalytics and .build imports store it."""
+
+    GEAR = {"boots": {"base": "Laced Boots", "sourceText": "\n".join((
+        "Some Boots", "+41% to Fire Resistance", "35% increased Movement Speed", "+25 to Intelligence",
+        "+52 to maximum Energy Shield"))}}
+
+    def setUp(self):
+        self.item = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8"))
+
+    def test_targets_from_gear_text(self):
+        goal = goal_from_gear(self.item, self.GEAR, "Test", "de")
+        groups = [target.partition(":")[0] for target in goal.targets]
+        self.assertEqual(groups[:2], ["FireResistance", "MovementVelocity"])
+        self.assertNotIn("LocalEnergyShield", groups)        # dex boots cannot roll energy shield
+        self.assertEqual(goal.source, "Test · Stiefel")
+        self.assertTrue(all(":" in target for target in goal.targets))  # the roll sets a minimum tier
+
+    def test_reasons_without_targets(self):
+        self.assertIn("Kein Build", goal_from_gear(self.item, self.GEAR, "").reason)
+        self.assertIn("keine Ausrüstung", goal_from_gear(self.item, {}, "Test").reason)
+        text_only = {"boots": {"goal": "Tempo-Stiefel mit Widerständen"}}
+        self.assertIn("Text-Hinweis: Tempo-Stiefel", goal_from_gear(self.item, text_only, "Test").reason)
+
+    def test_wanted_mod_respects_minimum_tier(self):
+        goal = BuildGoal(["IncreasedLife:3", "ColdResistance"], "Test")
+        life, cold = self.item.mods[1], self.item.mods[3]     # Life T7, Cold Resistance T6
+        self.assertFalse(goal.wanted_mod(life))
+        self.assertTrue(goal.wanted_mod(cold))
+
+    def test_overview_loss_risk_and_unwanted(self):
+        weights = flat_weights(self.item.profile)
+        goal = BuildGoal(["ColdResistance", "LightningResistance"], "Test")
+        data = overview(self.item, "chaos", [], goal, weights=weights)
+        self.assertAlmostEqual(data.loss_risk, 1 / 3)
+        wanted = sum(row.chance for row in data.result.outcomes if row.group in ("ColdResistance", "LightningResistance"))
+        self.assertAlmostEqual(data.unwanted, 1 - wanted)
+        double = overview(self.item, "exalted", ["greater_exaltation"], goal, weights=weights)
+        self.assertTrue(double.multi)
+        self.assertLess(double.unwanted, 1.0)
 
 
 class FakeClipboard:

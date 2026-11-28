@@ -12,7 +12,7 @@ import re
 HUD_HOTKEYS = {1: ("HUD anzeigen / verbergen", "F8"), 2: ("HUD bearbeiten", "F9"),
                3: ("Overlay beenden", "F10"), 4: ("Bedienung zurückholen", "Strg+Umschalt+F9"),
                5: ("Start / Pause / Weiter", "F6"), 6: ("Timer zurücksetzen", "F7"),
-                 7: ("Boss-Zeit Start / Stopp", "F4")}
+                 7: ("Boss-Zeit Start / Stopp", "F4"), 8: ("Crafting-Check", "Strg+Umschalt+D")}
 
 
 def timer_bindings(values, translate=str):

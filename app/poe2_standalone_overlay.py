@@ -2824,6 +2824,7 @@ class StandaloneOverlay:
         self.website = WebsiteContent(directory)
         self.build_import_store = BuildImportStore(directory)
         self.build_import_interface = None
+        self.crafting_check = None
         self._lexicon_snapshot = (None, None)
         self.term_tips = TermTooltips(self)
         if self.website_enabled:
@@ -2855,7 +2856,9 @@ class StandaloneOverlay:
         return experience_allows(self.experience_level, feature)
 
     def _active_bindings(self, bindings):
-        return bindings if self.allows("timers") else {key: value for key, value in bindings.items() if key <= 4}
+        # Timer keys (5–7) follow the experience level; HUD control and the crafting check (8) always work.
+        return bindings if self.allows("timers") else {key: value for key, value in bindings.items()
+                                                       if key <= 4 or key == 8}
 
     def apply_experience(self, level):
         previous_staging = self.clip_staging
@@ -3342,12 +3345,21 @@ class StandaloneOverlay:
                     self.control_timer("reset")
                 elif action == 7 and self.allows("timers"):
                     self.control_boss_timer()
+                elif action == 8:
+                    self.open_crafting_check()
         except queue.Empty:
             pass
         except (OSError, tk.TclError):
             logging.exception("Overlay-Tastenkürzel fehlgeschlagen.")
         if not self.closed:
             self.hotkey_job = self.root.after(35, self.poll_hotkeys)
+
+    def open_crafting_check(self):
+        """Strg+Umschalt+D: copy the hovered item from the game and show its crafting chances."""
+        if self.crafting_check is None:
+            from poe2_crafting_window import CraftingCheck
+            self.crafting_check = CraftingCheck(self)
+        self.crafting_check.trigger()
 
     def toggle_click_mode(self):
         self.set_click_mode(not self.click_through)
