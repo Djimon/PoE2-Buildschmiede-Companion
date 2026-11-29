@@ -10,6 +10,7 @@ Model, as far as the rules are known (each rule carries its status in the result
   must not be on the item yet, its modifier level must not exceed the item level (and must reach a
   currency's minimum modifier level). Chance = tier weight / sum of all possible tier weights.
 - A removal picks uniformly among the removable explicit modifiers (community model, not confirmed).
+- A Divine Orb rerolls every value inside its range; each value of the range is taken as equally likely.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ import gzip
 import json
 from pathlib import Path
 
-from poe2_crafting_item import CraftItem, catalogues
+from poe2_crafting_item import INLINE_RANGE, CraftItem, catalogues
 
 DATA_DIR = Path(__file__).parent
 RULES_FILE = DATA_DIR / "poe2_crafting_rules.json"
@@ -28,6 +29,10 @@ WEIGHT_FILES = ("poe2_affix_weights.json.gz", "poe2_affix_weights.json")
 RARITY_WORDS = {"normal": "normalen", "magic": "magischen", "rare": "seltenen", "unique": "einzigartigen"}
 SIDE_WORDS = {"prefix": "Präfix", "suffix": "Suffix"}
 UNIFORM_REMOVAL = "Annahme: Jeder entfernbare Mod wird gleich wahrscheinlich entfernt (Community-Modell)."
+UNIFORM_VALUES = "Annahme: Jeder Wert einer Spanne ist gleich wahrscheinlich; ein höherer Wert gilt als besser."
+UNIFORM_FRACTURE = "Annahme: Jeder Mod wird gleich wahrscheinlich brüchig (zufällig laut Spieltext)."
+SEQUENTIAL_ADDS = "Annahme: Mehrere neue Mods werden nacheinander gewürfelt, jeder nach den Gewichten des " \
+                  "verbleibenden Pools (Community-Modell)."
 
 
 @lru_cache(maxsize=1)
@@ -59,6 +64,19 @@ def load_weights(path=None):
             raise ValueError(f"{candidate.name}: Gewichtsdatei im Format poe2.affix-weights.v1 erwartet.")
         return Weights(data["weights"], data.get("source", {}), data.get("approximations") or {})
     return None
+
+
+@dataclass
+class ValueRoll:
+    """One modifier line under a Divine Orb: where its value sits and what a reroll does to it."""
+    index: int          # explicit modifier index
+    side: str
+    line: str
+    position: float     # 0 = lowest, 1 = highest value of the range (several values: their sum)
+    better: float
+    same: float
+    worse: float
+    best: float         # chance to roll the top value
 
 
 @dataclass
@@ -102,6 +120,9 @@ class CheckResult:
     applicable: bool
     reason: str = ""
     removals: list[Removal] = field(default_factory=list)
+    fractures: list[Removal] = field(default_factory=list)   # Fracturing Orb: chance per modifier to be locked
+    info: list[str] = field(default_factory=list)            # Vaal Orb: possible outcomes, without chances
+    values: list[ValueRoll] = field(default_factory=list)    # Divine Orb: each line's reroll
     outcomes: list[FamilyOutcome] = field(default_factory=list)
     target_chance: float | None = None
     expected_attempts: float | None = None
@@ -209,26 +230,59 @@ def _tier_info(profile):
             for _, family, tiers in _pool(profile) for tier_id, _, level, _ in tiers}
 
 
-def _adds(item, slots, rarity, constraint, weights, count, targets):
-    """Sequential adds. Returns (appear chance per tier, chance of hitting any target, first reasons, missing)."""
-    chances, reasons, missing = _add_once(item, slots, rarity, constraint, weights)
+def _step(constraint, steps, index):
+    """Constraint for one add of several; ``steps`` forces a side per add (Omen of Sinistral/Dextral Alchemy)."""
+    if not steps:
+        return constraint
+    return dict(constraint, sides=[steps[index]] if index < len(steps) else None)
+
+
+def _adds(item, slots, rarity, constraint, weights, count, targets, steps=None):
+    """Sequential adds. Returns (appear chance per tier, chance of hitting any target, first reasons, missing).
+
+    Whether a later add can roll a family depends only on the groups already on the item, not on their tiers.
+    The walk therefore branches per group and remembers each state, which keeps four adds (Alchemy) fast.
+    """
+    chances, reasons, missing = _add_once(item, slots, rarity, _step(constraint, steps, 0), weights)
     if weights is None:
         return chances, None, reasons, missing
-    hit = sum(chance for tier, chance in chances.items() if tier in targets)
     if count <= 1:
-        return chances, hit, reasons, missing
-    appear = dict(chances)
-    hit = 0.0
+        return chances, sum(chance for tier, chance in chances.items() if tier in targets), reasons, missing
     info = _tier_info(item.profile)
-    for first, chance in chances.items():
-        side, group, level = info[first]
-        follow, follow_hit, _, follow_missing = _adds(item, slots + [(side, group, level, "")], rarity, constraint,
-                                                      weights, count - 1, targets)
-        missing |= follow_missing
-        for tier, second in follow.items():
-            appear[tier] = appear.get(tier, 0.0) + chance * (second or 0.0)
-        hit += chance * (1.0 if first in targets else (follow_hit or 0.0))
-    return appear, hit, reasons, missing
+    shares, memo = {}, {}
+
+    def walk(extra, step):
+        key = (extra, step)
+        if key in memo:
+            return memo[key]
+        state = slots + [(side, group, None, "") for side, group in extra]
+        found, _, lost = _add_once(item, state, rarity, _step(constraint, steps, step), weights)
+        missing.update(lost)
+        groups = {}
+        for tier, chance in found.items():
+            side, group, _ = info[tier]
+            entry = groups.setdefault((side, group), [0.0, 0.0, []])
+            entry[0] += chance
+            entry[1] += chance if tier in targets else 0.0
+            entry[2].append((tier, chance))
+        appear, miss = {}, 0.0 if groups else 1.0
+        for name, (chance, hit, tiers) in groups.items():
+            for tier, tier_chance in tiers:
+                shares[tier] = tier_chance / chance   # the same whenever the group can roll
+            appear[name] = appear.get(name, 0.0) + chance
+            if step + 1 < count:
+                follow, follow_miss = walk(tuple(sorted(extra + (name,))), step + 1)
+                for other, other_chance in follow.items():
+                    appear[other] = appear.get(other, 0.0) + chance * other_chance
+                miss += (chance - hit) * follow_miss
+            else:
+                miss += chance - hit
+        memo[key] = appear, miss
+        return memo[key]
+
+    group_appear, miss = walk((), 0)
+    appear = {tier: group_appear.get(info[tier][:2], 0.0) * share for tier, share in shares.items()}
+    return appear, 1.0 - miss, reasons, missing
 
 
 def _removals(item, rule, omen_rules):
@@ -284,6 +338,55 @@ def _target_tiers(item, targets):
     return chosen
 
 
+def _target_mods(item, targets):
+    """Indexes of the item's explicit modifiers that a build target names (at or above its tier)."""
+    chosen = set()
+    for index, mod in enumerate(item.explicit_mods()):
+        for target in targets:
+            group, _, rank = str(target).partition(":")
+            if mod.group == group and (not rank or (mod.tier_rank is not None and mod.tier_rank <= int(rank))):
+                chosen.add(index)
+    return chosen
+
+
+def _uniform(low, high, scale):
+    steps = range(round(low * scale), round(high * scale) + 1)
+    return {value: 1.0 / len(steps) for value in steps}
+
+
+def _convolve(first, second):
+    out = {}
+    for a, pa in first.items():
+        for b, pb in second.items():
+            out[a + b] = out.get(a + b, 0.0) + pa * pb
+    return out
+
+
+def value_rolls(item):
+    """Divine Orb outlook for every explicit modifier line that shows its range in the item text."""
+    rows = []
+    for index, mod in enumerate(item.explicit_mods()):
+        for line in mod.lines:
+            found = list(INLINE_RANGE.finditer(line))
+            if not found:
+                continue
+            numbers = [(float(m["value"]), *sorted((float(m["low"]), float(m["high"])))) for m in found]
+            decimals = max(len(text.partition(".")[2]) for m in found for text in (m["low"], m["high"], m["value"]))
+            scale = 10 ** decimals
+            spread = {0: 1.0}
+            for _, low, high in numbers:
+                spread = _convolve(spread, _uniform(low, high, scale))
+            current = round(sum(min(max(value, low), high) for value, low, high in numbers) * scale)
+            lowest, highest = min(spread), max(spread)
+            better = sum(p for value, p in spread.items() if value > current)
+            same = spread.get(current, 0.0)
+            position = (current - lowest) / (highest - lowest) if highest > lowest else 1.0
+            plain = INLINE_RANGE.sub(lambda m: m["value"], line)
+            rows.append(ValueRoll(index, mod.side, plain, position, better, same, max(0.0, 1.0 - better - same),
+                                  spread[highest]))
+    return rows
+
+
 def currency_options(item):
     """Every currency in the rule table with whether it can be used on this item and why not."""
     return [(key, rule["name"], *_applicable(item, key, rule)) for key, rule in rules()["currencies"].items()]
@@ -299,10 +402,23 @@ def _applicable(item, key, rule):
         return False, "Item ist verderbt"
     if item.rarity not in rule["rarity"]:
         return False, "Nur auf " + " oder ".join(RARITY_WORDS[r] for r in rule["rarity"]) + " Items"
+    if rule.get("outcomes"):
+        return True, ""   # outcome list only: needs no base profile or weights
+    if rule.get("rerollValues"):
+        if not value_rolls(item):
+            return False, "Kein Mod mit Wertespanne (Item mit Strg+Alt+C kopieren)"
+        return True, ""
     if not item.profile:
         return False, "Basis unbekannt"
     explicit = item.explicit_mods()
-    if rule.get("remove"):
+    if rule.get("fracture"):
+        if any(mod.fractured for mod in explicit):
+            return False, "Item hat schon einen brüchigen Mod"
+        if len(explicit) < rule.get("minMods", 1):
+            return False, f"Braucht mindestens {rule.get('minMods')} Mods (hat {len(explicit)})"
+    elif rule.get("reset"):
+        pass  # every modifier is replaced, so there is always room
+    elif rule.get("remove"):
         protected = set(rule.get("protected", ()))
         if not any(not ((mod.fractured and "fractured" in protected) or (mod.desecrated and "desecrated" in protected))
                    for mod in explicit):
@@ -344,7 +460,39 @@ def check(item: CraftItem, currency: str, omens=(), targets=(), weights="auto") 
     if any(mod.explicit and not mod.tier_id for mod in item.mods):
         result.notes.append("Nicht jeder Mod wurde im Katalog erkannt; Gruppen-Sperren können fehlen.")
 
+    if rule.get("rerollValues"):
+        result.values = value_rolls(item)
+        result.weights_status = "none"
+        result.notes.append(UNIFORM_VALUES)
+        if target_values := [row for row in result.values if row.index in _target_mods(item, targets)]:
+            result.target_chance = 1.0
+            for row in target_values:
+                result.target_chance *= row.better + row.same
+        return result
+    if rule.get("outcomes"):
+        skip_nothing = any(omen.get("removesNothing") for omen in omen_rules)
+        # "Nothing happens" always stays in the list: the omen removes it only for most items, and a reroll can
+        # still land on the same modifier.
+        result.info = [row["text"] + (" Mit Omen of Corruption bei den meisten Items ausgeschlossen, aber nicht bei "
+                                      "allen; auch ein neu gewürfelter Mod kann wieder derselbe sein."
+                                      if skip_nothing and row.get("nothing") else "")
+                       for row in rule["outcomes"]
+                       if item.rarity in row.get("rarity", (item.rarity,))
+                       and item.item_class in row.get("classes", (item.item_class,))]
+        result.weights_status = "none"
+        result.notes.append("Wahrscheinlichkeiten veröffentlicht GGG nicht. Liste nach "
+                            f"{rule.get('sourceDate', 'Fanseite')}; kann sich mit jedem Patch ändern.")
+        return result
     target_tiers = _target_tiers(item, targets)
+    if rule.get("fracture"):
+        explicit = item.explicit_mods()
+        share = 1.0 / len(explicit)
+        result.fractures = [Removal(index, mod.label(), mod.side, share, "") for index, mod in enumerate(explicit)]
+        result.notes.append(UNIFORM_FRACTURE)
+        result.weights_status = "ok"
+        if target_tiers:
+            result.target_chance = sum(share for mod in explicit if mod.tier_id in target_tiers)
+        return result
     sides = next((omen.get("addSides") for omen in omen_rules if omen.get("addSides")), None)
     if sides and not rule.get("remove"):
         rarity_after = rule.get("becomes", item.rarity)
@@ -357,8 +505,22 @@ def check(item: CraftItem, currency: str, omens=(), targets=(), weights="auto") 
     adds = max([rule.get("add", 0)] + [omen.get("add", 0) for omen in omen_rules])
     rarity = rule.get("becomes", item.rarity)
     slots = _slots(item)
+    steps = None
+    forced = next((omen.get("alchemySides") for omen in omen_rules if omen.get("alchemySides")), None)
+    if forced:
+        other = "suffix" if forced == "prefix" else "prefix"
+        most = min(adds, item.limit(forced, rarity))
+        steps = [forced] * most + [other] * (adds - most)
+    if adds > 1:
+        result.notes.append(SEQUENTIAL_ADDS)
 
-    if rule.get("remove"):
+    if rule.get("reset"):
+        # Alchemy replaces the item's modifiers: every current one is lost, the new ones roll on an empty item.
+        result.removals = [Removal(index, mod.label(), mod.side, 1.0, "") for index, mod in
+                           enumerate(item.explicit_mods())]
+        slots = []
+        scenarios = [(1.0, slots)]
+    elif rule.get("remove"):
         result.removals, candidates, notes = _removals(item, rule, omen_rules)
         result.notes += notes
         result.notes.append(UNIFORM_REMOVAL)
@@ -373,7 +535,7 @@ def check(item: CraftItem, currency: str, omens=(), targets=(), weights="auto") 
     appear, reasons, missing, hit = {}, {}, set(), 0.0
     for share, state in scenarios:
         chances, scenario_hit, scenario_reasons, scenario_missing = _adds(item, state, rarity, constraint, weights,
-                                                                          adds, target_tiers)
+                                                                          adds, target_tiers, steps)
         missing |= scenario_missing
         for tier, chance in chances.items():
             appear[tier] = None if chance is None else (appear.get(tier) or 0.0) + share * chance

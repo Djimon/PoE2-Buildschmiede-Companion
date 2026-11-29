@@ -14,7 +14,8 @@ from poe2_crafting_item import CraftItem, catalogues, profile_tiers
 STAGE_PREFIXES = ("greater_", "perfect_")
 ROMAN = ("I", "II", "III")
 CURRENCY_IDS = {"transmute": "orb-of-transmutation", "augment": "orb-of-augmentation", "regal": "regal-orb",
-                "exalted": "exalted-orb", "chaos": "chaos-orb", "annulment": "orb-of-annulment"}
+                "exalted": "exalted-orb", "chaos": "chaos-orb", "annulment": "orb-of-annulment",
+                "alchemy": "orb-of-alchemy", "fracturing": "fracturing-orb", "vaal": "vaal-orb", "divine": "divine-orb"}
 # Item class from the item text -> build loadout slots that hold such an item.
 WEAPON_CLASSES = {"Bows", "Crossbows", "Wands", "Staves", "Quarterstaves", "Sceptres", "Spears", "Claws", "Daggers",
                   "Flails", "Talismans", "One Hand Maces", "Two Hand Maces", "One Hand Swords", "Two Hand Swords",
@@ -66,6 +67,19 @@ def icon_ref(currency_id):
         return native_ref(row) or ""
     except Exception:
         return row.get("imageLocal", "")
+
+
+def currency_description(key):
+    """What a currency does, in the game's own words (German), plus its minimum modifier level."""
+    rule = rules()["currencies"][key]
+    family = next((key[len(prefix):] for prefix in STAGE_PREFIXES if key.startswith(prefix)), key)
+    stage = next((prefix.rstrip("_") + "-" for prefix in STAGE_PREFIXES if key.startswith(prefix)), "")
+    row = _currency_rows().get("currency." + stage + CURRENCY_IDS.get(family, family)) or {}
+    description = row.get("description") or {}
+    text = (description.get("de") or description.get("en") or "").replace("\n", " ").strip()
+    if rule.get("minModLevel"):
+        text += f" Neue Mods haben mindestens Modlevel {rule['minModLevel']}."
+    return text.strip()
 
 
 def currency_icon(family):
@@ -197,9 +211,14 @@ def overview(item, currency, omens, goal: BuildGoal, target_group=None, weights=
     if not result.applicable:
         return data
     explicit = item.explicit_mods()
-    for removal in result.removals:
-        if removal.chance and removal.index < len(explicit) and goal.wanted_mod(explicit[removal.index]):
-            data.loss_risk += removal.chance
+    candidates = [row for row in result.removals if row.chance]
+    wanted = [row for row in candidates if row.index < len(explicit) and goal.wanted_mod(explicit[row.index])]
+    if wanted:
+        # k of n removable modifiers go; chance that at least one of the w wanted ones is among them.
+        from math import comb
+        n, w = len(candidates), len(wanted)
+        k = min(n, round(candidates[0].chance * n))
+        data.loss_risk = 1.0 - comb(n - w, k) / comb(n, k)
     total = sum(row.chance or 0.0 for row in result.outcomes)
     data.multi = total > 1.001
     if result.weights_status != "missing" and total:

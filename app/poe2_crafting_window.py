@@ -1,4 +1,4 @@
-"""Crafting check window (Strg+Umschalt+D): the hovered item, its currencies and the chances.
+"""Crafting check window (default Strg+Alt+E): the hovered item, its currencies and the chances.
 
 Layout follows the agreed mockup (mockups/crafting-check-mockups.html): horizontal by default
 (item and currencies left, chances right), vertical as an option; both show the same content.
@@ -14,9 +14,9 @@ import tkinter as tk
 from poe2_build_art import build_icon
 from poe2_crafting_engine import currency_options, load_weights, rules
 from poe2_crafting_item import ItemTextError, parse_item
-from poe2_crafting_view import (BuildGoal, ROMAN, applicable_omens, currency_icon, goal_from_gear, omen_icon,
-                                overview, percent, stage_families, tier_values)
-from poe2_item_capture import capture_item
+from poe2_crafting_view import (BuildGoal, ROMAN, applicable_omens, currency_description, currency_icon,
+                                goal_from_gear, omen_icon, overview, percent, stage_families, tier_values)
+from poe2_item_capture import append_log, capture_item, return_focus
 from poe2_overlay_theme_art import mix_color
 
 RARE = "#f3d36b"
@@ -28,7 +28,15 @@ INFO = "#87ecff"
 STATUS = {"verified": ("Regel geprüft", GOOD), "research": ("Regel aus Recherche", WARN),
           "unverified": ("Regel ungeprüft", None)}
 RARITY_COLORS = {"rare": RARE, "magic": MAGIC, "normal": "#d8d8d8", "unique": "#d98a3a"}
+FRACTURED = "#a29162"    # the game's colour for fractured modifier text (poe2wiki --poe-color-fractured)
+# Desecrated modifiers: the game frames them with an abyss decorator (poe2db mod-decorator-abyss.webp): thin
+# yellow-green edges and an olive glow at both ends that fades out towards the middle. Text keeps its colour.
+DESECRATED = "#93ad37"
+DESECRATED_EDGE = "#80981e"
+DESECRATED_GLOW = "#4c6400"
+DESECRATED_TINT = "#3c5a08"
 HOLD_MS = 350
+OFFSCREEN = -20000   # where the next frame of the window is drawn before it replaces the visible one
 
 
 def _tier_span(best):
@@ -60,15 +68,28 @@ class CraftingCheck:
         self.busy = False
         if self.window is None or not self.window.alive():
             self.window = CraftingWindow(self.app)
+        item, note = None, ""
         if capture.text is None:
             self.window.show_message(capture.reason)
-            return
-        try:
-            item = parse_item(capture.text)
-        except ItemTextError as error:
-            self.window.show_message(str(error))
-            return
-        self.window.show_item(item)
+        else:
+            try:
+                item = parse_item(capture.text)
+                note = f" → {item.rarity} {item.base} (Profil {item.profile or 'unbekannt'}, " \
+                       f"{len(item.explicit_mods())} Mods)"
+            except ItemTextError as error:
+                note = f" → nicht lesbar: {error}"
+                self.window.show_message(str(error))
+        if item is not None:
+            try:
+                self.window.show_item(item)
+            except Exception as error:  # keep the overlay alive and say what broke
+                note += f" → Fenster-Fehler: {error.__class__.__name__}: {error}"
+                self.window.show_message(f"Fehler beim Anzeigen ({error.__class__.__name__}).")
+        directory = getattr(self.app, "directory", None)
+        if directory is not None:
+            append_log(directory / "crafting_erfassung.txt", capture, note=note)
+        # The window must not keep the keyboard: WASD and the next hotkey belong to the game.
+        self.app.root.after(60, return_focus)
 
 
 class CraftingWindow:
@@ -76,11 +97,7 @@ class CraftingWindow:
         self.app = app
         self.layout = app.current.layout
         self.px = self.layout.px
-        self.win = tk.Toplevel(app.root)
-        self.win.withdraw()
-        self.win.overrideredirect(True)
-        self.win.attributes("-topmost", True)
-        self.win.bind("<Escape>", lambda _e: self.close())
+        self.win = self._toplevel()
         self.images = []
         self.weights = load_weights()
         self.item = None
@@ -92,7 +109,7 @@ class CraftingWindow:
         self.advanced = False
         self.mode = app.prefs.get("crafting_mode", "build")
         self.orientation = app.prefs.get("crafting_layout", "horizontal")
-        self.query = tk.StringVar(self.win)
+        self.query = tk.StringVar(app.root)
         self.query.trace_add("write", lambda *_: self._draw_list())
         self.open = set()
         self.open_zero = set()
@@ -101,11 +118,43 @@ class CraftingWindow:
         self.data = None
         self._drag = None
         self.list_host = None
+        self.scroll_canvas = None
+        self._drawing = False
+        self._pending = False
 
     # -- helpers -------------------------------------------------------------------------------------------
     @property
     def theme(self):
         return self.app.theme
+
+    @property
+    def detailed(self):
+        """Help texts follow the guide's Ausführlich/Kompakt switch, like the rest of the companion."""
+        return getattr(self.app, "mode", "basis") != "veteran"
+
+    def allows(self, feature):
+        allows = getattr(self.app, "allows", None)
+        return allows(feature) if callable(allows) else True
+
+    def refresh(self):
+        """Redraw after the guide mode or the experience level changed."""
+        if not self.alive():
+            return
+        if not self.allows("crafting"):
+            self.advanced, self.omens = False, []
+        if self.win.winfo_viewable():
+            self._draw()
+
+    def hotkey(self):
+        return str(getattr(self.app, "keys", {}).get(8) or "Strg+Alt+E")
+
+    def _toplevel(self):
+        win = tk.Toplevel(self.app.root)
+        win.withdraw()
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        win.bind("<Escape>", lambda _e: self.close())
+        return win
 
     def alive(self):
         try:
@@ -224,7 +273,7 @@ class CraftingWindow:
         bar.pack(fill="x")
         title = self.label(bar, "⚒ Crafting-Check", theme.accent, 10, "bold", heading=True, padx=self.px(8), pady=self.px(4))
         title.pack(side="left")
-        self.label(bar, "Strg+Umschalt+D", self.muted(), 8).pack(side="left")
+        self.label(bar, self.hotkey(), self.muted(), 8).pack(side="left")
         close = self.label(bar, "✕", self.muted(), 11, cursor="hand2", padx=self.px(8))
         close.pack(side="right")
         close.bind("<Button-1>", lambda _e: self.close())
@@ -251,12 +300,55 @@ class CraftingWindow:
         self._draw()
 
     # -- drawing -------------------------------------------------------------------------------------------
-    def _draw(self):
+    def _draw(self, keep_scroll=False):
+        """Draw the window. While it is on screen, the next state is drawn into a second window off screen
+        and then swapped in: rebuilding the visible one left it blank for up to 150 ms on every click."""
+        if self._drawing:            # a click that arrived while the next frame was being painted
+            self._pending = True
+            return
+        old = self.win if self.alive() and self.win.winfo_viewable() else None
+        scroll = self.scroll_canvas.yview()[0] if keep_scroll and self._has_scroll() else 0.0
+        self._drawing = True
+        try:
+            if old is None:
+                for child in self.win.winfo_children():
+                    child.destroy()
+            else:
+                self.win = self._toplevel()
+            self._build()
+            if old is not None:
+                self._swap(old, scroll)
+        finally:
+            self._drawing = False
+        if self._pending:
+            self._pending = False
+            self.win.after_idle(self._draw)
+
+    def _has_scroll(self):
+        try:
+            return self.scroll_canvas is not None and bool(self.scroll_canvas.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def _swap(self, old, scroll):
+        new = self.win
+        x, y = old.winfo_x(), old.winfo_y()
+        new.geometry(f"+{OFFSCREEN}+{OFFSCREEN}")
+        new.deiconify()
+        new.update_idletasks()
+        if scroll and self._has_scroll():
+            self.scroll_canvas.yview_moveto(scroll)
+        new.update()                 # lets Windows paint the hidden frame completely
+        new.geometry(f"+{x}+{y}")
+        new.lift()
+        new.update()                 # painted at its place, on top of the old one ...
+        old.destroy()                # ... and only then the old one goes
+
+    def _build(self):
         theme = self.theme
-        for child in self.win.winfo_children():
-            child.destroy()
         self.images = []
         self.list_host = None
+        self.scroll_canvas = None
         self.win.configure(bg=theme.edge)
         outer = tk.Frame(self.win, bg=theme.panel)
         outer.pack(fill="both", expand=True, padx=1, pady=1)
@@ -264,9 +356,10 @@ class CraftingWindow:
         if self.item is None:
             self.label(outer, self.message or "Kein Item.", BAD, 10, wraplength=self.px(360), justify="left",
                        padx=self.px(12), pady=self.px(12)).pack(anchor="w")
-            self.label(outer, "Maus über ein Item halten und Strg+Umschalt+D drücken. Spielclient auf Englisch.",
-                       self.muted(), 8, wraplength=self.px(360), justify="left", padx=self.px(12)).pack(anchor="w",
-                                                                                                    pady=(0, self.px(10)))
+            if self.detailed:
+                self.label(outer, f"Maus über ein Item halten und {self.hotkey()} drücken. Spielclient auf Englisch.",
+                           self.muted(), 8, wraplength=self.px(360), justify="left", padx=self.px(12)).pack(
+                    anchor="w", pady=(0, self.px(10)))
             return
         self.data = overview(self.item, self.currency, self.omens, self.goal,
                              self.target if self.mode == "all" else None, self.weights) if self.currency else None
@@ -306,18 +399,32 @@ class CraftingWindow:
                        bg=mix_color(BAD, "#000000", 0.45), padx=self.px(6), pady=self.px(3), anchor="w").pack(
                 fill="x", padx=self.px(6), pady=(0, self.px(4)))
         removals = {row.index: row for row in data.result.removals} if data and data.result.applicable else {}
+        fractures = {row.index: row for row in data.result.fractures} if data and data.result.applicable else {}
         changes = bool(removals)
         for index, mod in enumerate(item.explicit_mods()):
             row = removals.get(index)
             hit = row is not None and row.chance > 0
             wanted = self.goal.wanted_mod(mod)
             state = "" if not changes else ("want" if hit and wanted else "risk" if hit else "safe")
-            color = {"want": BAD, "risk": WARN}.get(state)
+            if index in fractures:
+                state = "fix" if wanted else ""
+            color = {"want": BAD, "risk": WARN, "fix": GOOD}.get(state)
             background = mix_color(card.cget("bg"), color, 0.16) if color else card.cget("bg")
-            line = tk.Frame(card, bg=background)
+            if mod.desecrated and not color:
+                background = mix_color(background, DESECRATED_TINT, 0.18)
+            line = tk.Frame(card, bg=background, highlightthickness=1 if mod.desecrated else 0,
+                            highlightbackground=DESECRATED_EDGE, highlightcolor=DESECRATED_EDGE)
             line.pack(fill="x", padx=self.px(4), pady=1)
+            if mod.desecrated:
+                for side in ("left", "right"):
+                    for strength in (0.9, 0.65, 0.42, 0.22):   # glow fading from the end towards the text
+                        tk.Frame(line, bg=mix_color(background, DESECRATED_GLOW, strength),
+                                 width=self.px(3)).pack(side=side, fill="y")
             tk.Frame(line, bg=color or background, width=self.px(2)).pack(side="left", fill="y")
             text_color = mix_color(MAGIC, theme.text, 0.3) if state != "safe" else self.muted()
+            if mod.fractured:
+                text_color = FRACTURED
+            lock = FRACTURED if mod.fractured else DESECRATED if mod.desecrated else INFO
             self.label(line, "P" if mod.side == "prefix" else "S", self.muted(), 8, width=2).pack(side="left")
             self.label(line, " / ".join(mod.lines), text_color, 9, anchor="w", justify="left",
                        wraplength=self.px(170)).pack(side="left", fill="x", expand=True)
@@ -327,30 +434,58 @@ class CraftingWindow:
                 self.label(line, tag, theme.accent if wanted else self.muted(), 7, padx=2,
                            highlightthickness=1, highlightbackground=theme.edge).pack(side="left", padx=2)
             badge = ""
-            if hit:
+            if index in fractures:
+                badge = f"🔒 {percent(fractures[index].chance)} brüchig"
+            elif hit:
                 badge = f"⚠ Build-Mod · {percent(row.chance)} weg" if wanted else f"{percent(row.chance)} weg"
             elif changes and row is not None:
                 badge = "🔒 " + row.reason.replace("Bleibt ", "bleibt ")
             elif mod.fractured:
                 badge = "🔒 fractured"
             if badge:
-                self.label(line, badge, "#ffffff" if state == "want" else (color or INFO if "🔒" in badge else self.muted()),
+                self.label(line, badge, "#ffffff" if state == "want" else (color or lock if "🔒" in badge else self.muted()),
                            7, bg=mix_color(BAD, "#000000", 0.3) if state == "want" else background,
                            padx=3).pack(side="right", padx=2)
             if mod.tier_rank:
                 self.label(line, f"T{mod.tier_rank}", self.muted(), 7).pack(side="right")
+        if self.detailed:
+            self._legend(card, changes, bool(fractures))
         for warning in item.warnings:
             self.label(card, warning, WARN, 8, wraplength=self.px(270), justify="left").pack(anchor="w", padx=self.px(6))
+
+    def _legend(self, card, changes, fractures):
+        """Ausführlich only: what the colours in the item card mean."""
+        explicit = self.item.explicit_mods()
+        parts = []
+        if changes:
+            parts += [("gelb", WARN, "kann wegfallen"), ("rot", BAD, "Build-Mod in Gefahr"), ("grau", None, "bleibt")]
+        if fractures:
+            parts.append(("grün", GOOD, "Build-Mod würde fixiert"))
+        if any(mod.fractured for mod in explicit):
+            parts.append(("gold", FRACTURED, "fractured, bleibt immer"))
+        if any(mod.desecrated for mod in explicit):
+            parts.append(("grüner Rahmen", DESECRATED, "desecrated"))
+        if not parts:
+            return
+        box = tk.Frame(card, bg=card.cget("bg"))
+        box.pack(fill="x", padx=self.px(6), pady=(self.px(3), self.px(4)))
+        for start in range(0, len(parts), 3):   # three per line, so the legend never widens the card
+            row = tk.Frame(box, bg=card.cget("bg"))
+            row.pack(fill="x")
+            for word, color, meaning in parts[start:start + 3]:
+                self.label(row, "■", color or self.muted(), 8).pack(side="left")
+                self.label(row, meaning, self.muted(), 7).pack(side="left", padx=(1, self.px(6)))
 
     def _currency_bar(self, parent):
         theme = self.theme
         head = tk.Frame(parent, bg=theme.panel)
         head.pack(fill="x", padx=self.px(10), pady=(self.px(4), 0))
         self.label(head, "WÄHRUNG", theme.accent, 8, "bold", heading=True).pack(side="left")
-        toggle = self.label(head, ("● " if self.advanced else "○ ") + "Omen",
-                            theme.accent if self.advanced else self.muted(), 9, cursor="hand2")
-        toggle.pack(side="right")
-        toggle.bind("<Button-1>", lambda _e: self._toggle_omens())
+        if self.allows("crafting"):   # "Ich bin neu in PoE 2": fewer buttons, no omens
+            toggle = self.label(head, ("● " if self.advanced else "○ ") + "Omen",
+                                theme.accent if self.advanced else self.muted(), 9, cursor="hand2")
+            toggle.pack(side="right")
+            toggle.bind("<Button-1>", lambda _e: self._toggle_omens())
         row = tk.Frame(parent, bg=theme.panel)
         row.pack(fill="x", padx=self.px(8), pady=self.px(4))
         options = {key: (name, ok, reason) for key, name, ok, reason in currency_options(self.item)}
@@ -372,9 +507,15 @@ class CraftingWindow:
                 self._omen_button(omen_row, key, name, usable, reason)
         if self.currency:
             names = [rules()["omens"][key]["name"].replace("Omen of ", "") for key in self.omens]
-            chain = (" + ".join(names) + " → " if names else "kein Omen → ") + options[self.currency][0]
-            self.label(parent, "Reihenfolge: " + chain, self.muted(), 8, anchor="w").pack(fill="x", padx=self.px(10),
-                                                                                         pady=(self.px(2), self.px(6)))
+            if names or self.detailed:
+                chain = (" + ".join(names) + " → " if names else "kein Omen → ") + options[self.currency][0]
+                self.label(parent, "Reihenfolge: " + chain, self.muted(), 8, anchor="w").pack(
+                    fill="x", padx=self.px(10), pady=(self.px(2), 0 if self.detailed else self.px(6)))
+            description = currency_description(self.currency) if self.detailed else ""
+            if description:
+                self.label(parent, f"{options[self.currency][0]}: {description}", self.muted(), 8, anchor="w",
+                           justify="left", wraplength=self.px(280)).pack(fill="x", padx=self.px(10),
+                                                                         pady=(self.px(2), self.px(6)))
 
     def _currency_button(self, parent, family, keys, options):
         theme = self.theme
@@ -428,7 +569,8 @@ class CraftingWindow:
 
     def _pick_stage(self, family, stage, key):
         self.stages[family] = stage
-        self._select(key)
+        # Not from inside the menu's own callback: the redraw replaces the window that owns the menu.
+        self.app.root.after_idle(lambda: self._select(key))
 
     def _select(self, key):
         if key != self.currency:
@@ -504,6 +646,7 @@ class CraftingWindow:
         inner = tk.Frame(canvas, bg=theme.panel)
         window = canvas.create_window(0, 0, anchor="nw", window=inner)
         canvas.configure(yscrollcommand=bar.set)
+        self.scroll_canvas = canvas
         inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
         canvas.pack(side="left", fill="both", expand=True, padx=(self.px(6), 0))
@@ -532,6 +675,15 @@ class CraftingWindow:
                        justify="left").pack(anchor="w", padx=self.px(10), pady=self.px(8))
             return
         inner = self._scroll_area(self.list_host)
+        if result.info:
+            self._info_rows(inner)
+            return
+        if result.values:
+            self._value_rows(inner)
+            return
+        if result.fractures:
+            self._fracture_rows(inner)
+            return
         if not result.outcomes:
             text = f"{result.currency_name} fügt keinen Mod hinzu, er entfernt nur."
             if self.goal.targets:
@@ -544,6 +696,82 @@ class CraftingWindow:
             self._build_rows(inner)
         else:
             self._all_rows(inner)
+
+    def _value_rows(self, inner):
+        """Divine Orb: every value is rerolled inside its range; the modifiers themselves stay."""
+        result, goal, theme = self.data.result, self.goal, self.theme
+        explicit = self.item.explicit_mods()
+        if self.detailed:
+            self.label(inner, f"{result.currency_name} würfelt die Werte aller Mods neu. Der Wert bleibt im selben "
+                              f"Tier: neu gewürfelt wird nur die Zahl innerhalb der Tier-Spanne.", self.muted(), 9,
+                       wraplength=self.px(420),
+                       justify="left").pack(anchor="w", padx=self.px(4), pady=(self.px(6), self.px(2)))
+        head = tk.Frame(inner, bg=theme.panel)
+        head.pack(fill="x", padx=self.px(4), pady=(self.px(4), 0))
+        self.label(head, "Wert in der Tier-Spanne", self.muted(), 7).pack(side="left", padx=(self.px(24), 0))
+        for text in ("schlechter", "besser"):
+            self.label(head, text, self.muted(), 7, width=8, anchor="e").pack(side="right")
+        rows = sorted(result.values, key=lambda row: not goal.wanted_mod(explicit[row.index]))
+        for row in rows:
+            wanted = goal.wanted_mod(explicit[row.index])
+            line = tk.Frame(inner, bg=theme.panel)
+            line.pack(fill="x", padx=self.px(4), pady=(self.px(3), 0))
+            self.label(line, "★" if wanted else " ", theme.accent, 8, width=2).pack(side="left")
+            self.label(line, "P" if row.side == "prefix" else "S", self.muted(), 7, width=2).pack(side="left")
+            self.label(line, row.line, theme.text if wanted else mix_color(theme.text, theme.panel, 0.15), 9,
+                       "bold" if wanted else "normal", anchor="w").pack(side="left")
+            self.label(line, percent(row.worse), BAD if row.worse else self.muted(), 9, width=8,
+                       anchor="e").pack(side="right")
+            self.label(line, percent(row.better), GOOD if row.better else self.muted(), 9, width=8,
+                       anchor="e").pack(side="right")
+            track = tk.Canvas(inner, height=self.px(6), bg=theme.panel, highlightthickness=0)
+            track.pack(fill="x", padx=(self.px(40), self.px(150)))
+            track.bind("<Configure>", lambda event, row=row: self._draw_track(event.widget, row))
+            if row.best and row.position < 1:
+                self.label(inner, f"Höchstwert des Tiers: {percent(row.best)}", self.muted(), 7, anchor="w").pack(
+                    fill="x", padx=(self.px(40), 0))
+
+    def _draw_track(self, canvas, row):
+        canvas.delete("all")
+        width, height = canvas.winfo_width(), self.px(6)
+        canvas.create_rectangle(0, 1, width, height - 1, fill=self.theme.field_color, width=0)
+        x = int(width * row.position)
+        canvas.create_rectangle(0, 1, x, height - 1, fill=mix_color(self.theme.accent, self.theme.panel, 0.4), width=0)
+        canvas.create_rectangle(max(0, x - 2), 0, min(width, x + 2), height, fill=self.theme.accent, width=0)
+
+    def _info_rows(self, inner):
+        """Vaal Orb: what can happen to this item, without chances, and that it is final."""
+        result = self.data.result
+        self.label(inner, "⚠ Danach ist das Item verderbt: Keine Währung kann es mehr verändern.", "#ffffff", 9,
+                   bg=mix_color(BAD, "#000000", 0.45), padx=self.px(6), pady=self.px(3), anchor="w",
+                   wraplength=self.px(420), justify="left").pack(fill="x", padx=self.px(4), pady=(self.px(6), 0))
+        self._section(inner, f"Mögliche Ergebnisse für dieses Item ({len(result.info)})")
+        for text in result.info:
+            line = tk.Frame(inner, bg=self.theme.panel)
+            line.pack(fill="x", padx=self.px(4), pady=1)
+            self.label(line, "•", self.theme.accent, 9, width=2).pack(side="left", anchor="n")
+            self.label(line, text, self.theme.text, 9, anchor="w", justify="left",
+                       wraplength=self.px(400)).pack(side="left", fill="x")
+        if self.detailed:
+            self.label(inner, "Ein Ergebnis wird zufällig gewählt; Wahrscheinlichkeiten veröffentlicht GGG nicht.",
+                       self.muted(), 8, wraplength=self.px(420), justify="left", anchor="w").pack(
+                fill="x", padx=self.px(4), pady=(self.px(6), 0))
+
+    def _fracture_rows(self, inner):
+        """Fracturing Orb: which of the item's modifiers gets locked, and how likely a build modifier is it."""
+        result, goal = self.data.result, self.goal
+        if self.detailed:
+            text = f"{result.currency_name} macht einen zufälligen Mod brüchig: Er bleibt danach bei Chaos und Annulment."
+            self.label(inner, text, self.muted(), 9, wraplength=self.px(420), justify="left").pack(
+                anchor="w", padx=self.px(4), pady=(self.px(6), self.px(2)))
+        self._section(inner, "Welcher Mod brüchig wird")
+        explicit = self.item.explicit_mods()
+        for row in sorted(result.fractures, key=lambda row: not goal.wanted_mod(explicit[row.index])):
+            mod = explicit[row.index]
+            wanted = goal.wanted_mod(mod)
+            name = mod.label() + ("  ★ Build" if wanted else "")
+            self._tier_line(inner, "P" if mod.side == "prefix" else "S", name, f"T{mod.tier_rank}" if mod.tier_rank
+                            else "", row.chance)
 
     def _section(self, parent, text):
         line = tk.Frame(parent, bg=self.theme.panel)
@@ -607,7 +835,7 @@ class CraftingWindow:
 
     def _toggle_other(self):
         self.show_other = not self.show_other
-        self._draw_list()
+        self._draw(keep_scroll=True)
 
     def _all_rows(self, inner):
         result = self.data.result
@@ -632,7 +860,7 @@ class CraftingWindow:
 
     def _toggle_zero(self, reason):
         self.open_zero ^= {reason}
-        self._draw_list()
+        self._draw(keep_scroll=True)
 
     def _family_row(self, inner, family, best, chance):
         is_target = (self.mode == "all" and self.target == family.group) or (self.mode == "build")
@@ -695,11 +923,11 @@ class CraftingWindow:
 
     def _toggle_open(self, group):
         self.open ^= {group}
-        self._draw_list()
+        self._draw(keep_scroll=True)
 
     def _toggle_target(self, group):
         self.target = None if self.target == group else group
-        self._draw()
+        self._draw(keep_scroll=True)
 
     def _footer(self, parent):
         theme, data = self.theme, self.data
@@ -712,17 +940,25 @@ class CraftingWindow:
         goal_line = tk.Frame(foot, bg=theme.control)
         goal_line.pack(fill="x", padx=self.px(10), pady=(self.px(4), 0))
         chance, caption = None, ""
-        if self.mode == "build" and self.goal.targets and result.outcomes:
+        if self.goal.targets and result.fractures:
+            chance, caption = result.target_chance, "Ein Build-Mod wird brüchig"
+        elif result.values:
+            if result.target_chance is not None:
+                chance, caption = result.target_chance, "Alle Build-Mods mindestens so gut wie jetzt"
+            else:
+                caption = "Kein Build-Mod auf dem Item"
+        elif self.mode == "build" and self.goal.targets and result.outcomes:
             chance, caption = result.target_chance, "Mindestens ein Build-Mod"
         elif self.mode == "all" and self.target:
             family = next((row for row in result.outcomes if row.group == self.target), None)
             chance, caption = data.group_target, f"Ziel: {family.name if family else self.target}"
-        elif self.mode == "all" and result.outcomes:
+        elif self.mode == "all" and result.outcomes and self.detailed:
             caption = "Zeile anklicken, um ein Ziel zu setzen"
         if caption:
             self.label(goal_line, caption, theme.text if chance is not None else self.muted(), 9).pack(side="left")
         if chance is not None:
-            attempts = f" · Ø {1 / chance:.1f} Versuche".replace(".", ",") if chance else ""
+            # Attempts only make sense when the chance is "get it"; a Divine's "keep it" is one try.
+            attempts = f" · Ø {1 / chance:.1f} Versuche".replace(".", ",") if chance and not result.values else ""
             self.label(goal_line, percent(chance) + attempts, theme.accent, 11, "bold", heading=True).pack(side="right")
         meta = tk.Frame(foot, bg=theme.control)
         meta.pack(fill="x", padx=self.px(10), pady=(self.px(2), self.px(5)))
@@ -732,8 +968,9 @@ class CraftingWindow:
                        highlightbackground=color or theme.edge).pack(side="left", padx=(0, self.px(4)))
         source = (self.weights.source if self.weights else {}) or {}
         weights = {"ok": "vollständig", "partial": "teilweise", "missing": "keine Gewichte"}.get(result.weights_status)
-        self.label(meta, f"Gewichte: {source.get('name', '–')} {source.get('fetched', '')} · {weights}", self.muted(),
-                   7).pack(side="left")
+        if weights:
+            self.label(meta, f"Gewichte: {source.get('name', '–')} {source.get('fetched', '')} · {weights}",
+                       self.muted(), 7).pack(side="left")
         for note in result.notes:
             if note.startswith("Annahme"):
                 continue

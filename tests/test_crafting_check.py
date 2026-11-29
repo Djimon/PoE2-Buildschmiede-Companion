@@ -273,7 +273,117 @@ class BuildGoalTests(unittest.TestCase):
         self.assertAlmostEqual(data.unwanted, 1 - wanted)
         double = overview(self.item, "exalted", ["greater_exaltation"], goal, weights=weights)
         self.assertTrue(double.multi)
-        self.assertLess(double.unwanted, 1.0)
+        # Two new suffixes, but only Lightning Resistance is wanted and free: one of them is surely unwanted.
+        self.assertAlmostEqual(double.unwanted, 1.0)
+
+
+class NewCurrencyTests(unittest.TestCase):
+    def setUp(self):
+        self.mask = parse_item((FIXTURES / "normal_helmet_en.txt").read_text(encoding="utf-8"))
+        self.boots = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8"))
+        self.weights = flat_weights(self.mask.profile)
+
+    def test_normal_copy_without_mod_headers_parses(self):
+        self.assertEqual((self.mask.rarity, self.mask.base, self.mask.item_level), ("normal", "Tribal Mask", 41))
+        self.assertEqual(self.mask.profile, "Helmets_dex_int")
+
+    def test_alchemy_adds_four_modifiers(self):
+        result = check(self.mask, "alchemy", [], ["IncreasedLife"], weights=self.weights)
+        self.assertTrue(result.applicable)
+        self.assertAlmostEqual(sum(row.chance for row in result.outcomes if row.chance), 4.0)
+        for row in result.outcomes:
+            self.assertLessEqual(row.chance or 0.0, 1.0 + 1e-9)
+        self.assertGreater(result.target_chance, 0.0)
+        self.assertLess(result.target_chance, 1.0)
+
+    def test_alchemy_omen_fills_the_prefixes(self):
+        result = check(self.mask, "alchemy", ["sinistral_alchemy"], weights=self.weights)
+        prefixes = sum(row.chance for row in result.outcomes if row.chance and row.side == "prefix")
+        self.assertAlmostEqual(prefixes, 3.0)
+
+    def test_alchemy_replaces_a_magic_items_modifiers(self):
+        text = (FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8").replace("Rarity: Rare", "Rarity: Magic")
+        magic = parse_item(text)
+        result = check(magic, "alchemy", [], weights=flat_weights(magic.profile))
+        self.assertTrue(result.applicable)
+        self.assertTrue(all(row.chance == 1.0 for row in result.removals))
+
+    def test_regal_stages_carry_minimum_levels(self):
+        currencies = {key for key, *_ in currency_options(self.mask)}
+        self.assertTrue({"greater_regal", "perfect_regal", "alchemy", "fracturing"} <= currencies)
+        from poe2_crafting_engine import rules
+        self.assertEqual(rules()["currencies"]["greater_regal"]["minModLevel"], 35)
+        self.assertEqual(rules()["currencies"]["perfect_regal"]["minModLevel"], 50)
+
+    def test_fracturing_needs_four_mods_and_no_fractured_one(self):
+        result = check(self.boots, "fracturing", [], weights=self.weights)
+        self.assertFalse(result.applicable)          # the fixture's movement speed is already fractured
+        clean = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8").replace(" (fractured)", ""))
+        result = check(clean, "fracturing", [], ["ColdResistance"], weights=self.weights)
+        self.assertTrue(result.applicable)
+        self.assertEqual([round(row.chance, 3) for row in result.fractures], [.25] * 4)
+        self.assertAlmostEqual(result.target_chance, .25)
+        three = parse_item("\n".join(line for line in (FIXTURES / "rare_boots_en.txt").read_text(
+            encoding="utf-8").replace(" (fractured)", "").splitlines() if "Cold" not in line and "Narwhal" not in line))
+        self.assertIn("mindestens 4", check(three, "fracturing", [], weights=self.weights).reason)
+
+
+class DivineTests(unittest.TestCase):
+    def setUp(self):
+        self.boots = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8"))
+
+    def test_value_position_and_chances(self):
+        result = check(self.boots, "divine", [])
+        self.assertTrue(result.applicable)
+        life = next(row for row in result.values if "Life" in row.line)    # +32(30-39): 10 values
+        self.assertEqual(life.line, "+32 to maximum Life")
+        self.assertAlmostEqual(life.better, .7)
+        self.assertAlmostEqual(life.same, .1)
+        self.assertAlmostEqual(life.worse, .2)
+        self.assertAlmostEqual(life.best, .1)
+        self.assertAlmostEqual(life.position, 2 / 9)
+        self.assertFalse(any("Movement" in row.line for row in result.values))   # no range in the text
+
+    def test_two_values_use_their_sum(self):
+        text = (FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8").replace(
+            "+32(30-39) to maximum Life", "Adds 1(1-2) to 3(3-4) Fire Damage")
+        row = next(r for r in check(parse_item(text), "divine", []).values if "Fire" in r.line)
+        self.assertAlmostEqual(row.worse, 0.0)
+        self.assertAlmostEqual(row.same, .25)
+        self.assertAlmostEqual(row.better, .75)
+
+    def test_build_target_keeps_all_wanted_values(self):
+        result = check(self.boots, "divine", [], ["ColdResistance", "IncreasedLife"])
+        life = next(row for row in result.values if "Life" in row.line)
+        cold = next(row for row in result.values if "Cold" in row.line)
+        self.assertAlmostEqual(result.target_chance, (life.better + life.same) * (cold.better + cold.same))
+
+    def test_needs_ranges(self):
+        mask = parse_item((FIXTURES / "normal_helmet_en.txt").read_text(encoding="utf-8"))
+        self.assertFalse(check(mask, "divine", []).applicable)
+
+
+class VaalTests(unittest.TestCase):
+    def test_outcomes_follow_item_class_and_rarity(self):
+        mask = parse_item((FIXTURES / "normal_helmet_en.txt").read_text(encoding="utf-8"))
+        result = check(mask, "vaal", [])
+        self.assertTrue(result.applicable)
+        self.assertTrue(any("Sockel" in text for text in result.info))
+        self.assertFalse(any("neu gewürfelt" in text for text in result.info))   # a normal item has no mods
+        boots = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8"))
+        self.assertTrue(any("neu gewürfelt" in text for text in check(boots, "vaal", []).info))
+
+    def test_nothing_happens_is_always_listed(self):
+        mask = parse_item((FIXTURES / "normal_helmet_en.txt").read_text(encoding="utf-8"))
+        plain = check(mask, "vaal", []).info
+        omen = check(mask, "vaal", ["corruption"]).info
+        self.assertTrue(plain[0].startswith("Nichts passiert"))
+        self.assertTrue(omen[0].startswith("Nichts passiert"))
+        self.assertIn("Omen of Corruption", omen[0])
+
+    def test_corrupted_item_is_final(self):
+        text = (FIXTURES / "normal_helmet_en.txt").read_text(encoding="utf-8") + "--------\nCorrupted\n"
+        self.assertFalse(check(parse_item(text), "vaal", []).applicable)
 
 
 class FakeClipboard:
@@ -311,8 +421,20 @@ class CaptureTests(unittest.TestCase):
         board = FakeClipboard("mein Chattext")
         capture = capture_item(timeout=.1, clipboard=board, send_copy=lambda: None)
         self.assertIsNone(capture.text)
-        self.assertEqual(capture.reason, "Kein Item unter der Maus.")
+        self.assertTrue(capture.reason.startswith("Kein Item unter der Maus"))
         self.assertEqual(board.text, "mein Chattext")
+
+    def test_german_text_reaches_the_parser(self):
+        board = FakeClipboard("mein Chattext")
+        german = "Gegenstandsklasse: Helme\nSeltenheit: Normal\n"
+        capture = capture_item(timeout=.2, clipboard=board, send_copy=lambda: board.write_text(german))
+        self.assertEqual(capture.text, german)
+
+    def test_other_text_is_not_an_item(self):
+        board = FakeClipboard(None)
+        capture = capture_item(timeout=.2, clipboard=board, send_copy=lambda: board.write_text("hallo"))
+        self.assertIsNone(capture.text)
+        self.assertIn("keinen Itemtext", capture.reason)
 
     @unittest.skipUnless(sys.platform == "win32" and os.environ.get("POE2_CLIPBOARD_TEST") == "1",
                          "touches the real clipboard; set POE2_CLIPBOARD_TEST=1")

@@ -13,6 +13,8 @@
                     "status": "verified"}
   },
   "currencies": {
+    "alchemy": {"name": "Orb of Alchemy", "rarity": ["normal", "magic"], "becomes": "rare", "add": 4, "reset": true,
+                "status": "verified", "source": "https://poe2db.tw/us/Orb_of_Alchemy"},
     "transmute": {"name": "Orb of Transmutation", "rarity": ["normal"], "becomes": "magic", "add": 1,
                   "status": "unverified"},
     "greater_transmute": {"name": "Greater Orb of Transmutation", "rarity": ["normal"], "becomes": "magic", "add": 1,
@@ -25,6 +27,10 @@
     "perfect_augment": {"name": "Perfect Orb of Augmentation", "rarity": ["magic"], "add": 1, "minModLevel": 70,
                         "status": "unverified", "source": "https://mobalytics.gg/poe-2/guides/0-3-crafting-changes"},
     "regal": {"name": "Regal Orb", "rarity": ["magic"], "becomes": "rare", "add": 1, "status": "unverified"},
+    "greater_regal": {"name": "Greater Regal Orb", "rarity": ["magic"], "becomes": "rare", "add": 1, "minModLevel": 35,
+                      "status": "verified", "source": "https://poe2db.tw/us/Greater_Regal_Orb"},
+    "perfect_regal": {"name": "Perfect Regal Orb", "rarity": ["magic"], "becomes": "rare", "add": 1, "minModLevel": 50,
+                      "status": "verified", "source": "https://poe2db.tw/us/Perfect_Regal_Orb"},
     "exalted": {"name": "Exalted Orb", "rarity": ["rare"], "add": 1, "status": "unverified"},
     "greater_exalted": {"name": "Greater Exalted Orb", "rarity": ["rare"], "add": 1, "minModLevel": 35,
                         "status": "unverified", "source": "https://www.poe2wiki.net/wiki/Greater_Exalted_Orb"},
@@ -39,7 +45,29 @@
                       "protected": ["fractured", "desecrated"], "status": "verified",
                       "source": "https://poe2wiki.net/wiki/Chaos_Orb"},
     "annulment": {"name": "Orb of Annulment", "rarity": ["magic", "rare"], "remove": 1,
-                  "protected": ["fractured", "desecrated"], "status": "unverified"}
+                  "protected": ["fractured", "desecrated"], "status": "unverified"},
+    "fracturing": {"name": "Fracturing Orb", "rarity": ["rare"], "fracture": true, "minMods": 4,
+                   "status": "verified", "source": "https://poe2db.tw/us/Fracturing_Orb"},
+    "divine": {"name": "Divine Orb", "rarity": ["magic", "rare", "unique"], "rerollValues": true,
+               "status": "verified", "source": "https://poe2db.tw/us/Divine_Orb"},
+    "vaal": {"name": "Vaal Orb", "rarity": ["normal", "magic", "rare", "unique"], "corrupts": true,
+             "outcomes": [
+               {"text": "Nichts passiert, das Item ist danach nur verderbt.", "nothing": true},
+               {"text": "1 bis 3 Mods werden neu gewürfelt. Das kann das Item auch verschlechtern.",
+                "rarity": ["magic", "rare"]},
+               {"text": "Die Werte der Mods werden mit 0,78 bis 1,22 multipliziert, auch über die normale Spanne hinaus.",
+                "rarity": ["unique"]},
+               {"text": "Eine verderbte Verzauberung kommt dazu."},
+               {"text": "+1 Sockel, auch über das normale Maximum.",
+                "classes": ["Helmets", "Gloves", "Boots", "Body Armours", "Shields", "Foci", "Bows", "Crossbows",
+                            "Quarterstaves", "Spears", "Claws", "Daggers", "Flails", "Talismans", "One Hand Maces",
+                            "Two Hand Maces", "One Hand Swords", "Two Hand Swords", "One Hand Axes", "Two Hand Axes"]},
+               {"text": "Die Qualität steigt, bis 23 %.", "classes": ["Wands", "Staves"]},
+               {"text": "Ein Mod kommt dazu oder fällt weg, auch über die normalen Grenzen.", "classes": ["Jewels"],
+                "rarity": ["magic", "rare"]}
+             ],
+             "status": "unverified", "sourceDate": "Maxroll, aktualisiert 24.05.2026 für 0.4",
+             "source": "https://maxroll.gg/poe2/resources/corruption-outcomes"}
   },
   "omens": {
     "sinistral_exaltation": {"name": "Omen of Sinistral Exaltation", "currencies": ["exalted", "greater_exalted", "perfect_exalted"],
@@ -64,6 +92,14 @@
     "greater_annulment": {"name": "Omen of Greater Annulment", "currencies": ["annulment"], "remove": 2,
                           "status": "research"},
     "light": {"name": "Omen of Light", "currencies": ["annulment"], "removeOnly": "desecrated",
-              "status": "research"}
+              "status": "research"},
+    "sinistral_alchemy": {"name": "Omen of Sinistral Alchemy", "currencies": ["alchemy"], "alchemySides": "prefix",
+                          "excludes": ["dextral_alchemy"], "status": "verified",
+                          "source": "https://poe2db.tw/us/Omen_of_Sinistral_Alchemy"},
+    "dextral_alchemy": {"name": "Omen of Dextral Alchemy", "currencies": ["alchemy"], "alchemySides": "suffix",
+                        "excludes": ["sinistral_alchemy"], "status": "verified",
+                        "source": "https://poe2db.tw/us/Omen_of_Dextral_Alchemy"},
+    "corruption": {"name": "Omen of Corruption", "currencies": ["vaal"], "removesNothing": true,
+                   "status": "unverified", "source": "https://maxroll.gg/poe2/resources/corruption-outcomes"}
   }
 }

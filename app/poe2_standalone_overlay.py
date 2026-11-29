@@ -2870,6 +2870,7 @@ class StandaloneOverlay:
             self.term_tips.hide()
         self.current.refresh_experience()
         self._refresh_speedrun_hud()
+        self._refresh_crafting_check()
         if self.native:
             self.native.configure_hotkeys(self._active_bindings(timer_bindings(self.keys)))
 
@@ -3183,6 +3184,7 @@ class StandaloneOverlay:
     def toggle_mode(self):
         self.mode = "veteran" if self.mode == "basis" else "basis"
         self.current.update(self.state)
+        self._refresh_crafting_check()
 
     def set_checklist_enabled(self, enabled):
         self.save_preferences(checklist_enabled=enabled)
@@ -3207,6 +3209,12 @@ class StandaloneOverlay:
             self.settings_mode.set(self.mode)
         self.sync_state()
         self.current.refresh_guide()
+        self._refresh_crafting_check()
+
+    def _refresh_crafting_check(self):
+        window = self.crafting_check.window if self.crafting_check else None
+        if window is not None:
+            window.refresh()
 
     def select_build(self, build_id):
         try:
@@ -3355,7 +3363,7 @@ class StandaloneOverlay:
             self.hotkey_job = self.root.after(35, self.poll_hotkeys)
 
     def open_crafting_check(self):
-        """Strg+Umschalt+D: copy the hovered item from the game and show its crafting chances."""
+        """Crafting-Check hotkey (default Strg+Alt+E): copy the hovered item from the game and show its crafting chances."""
         if self.crafting_check is None:
             from poe2_crafting_window import CraftingCheck
             self.crafting_check = CraftingCheck(self)

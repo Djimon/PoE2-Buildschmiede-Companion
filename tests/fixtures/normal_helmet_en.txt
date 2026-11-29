@@ -1,0 +1,10 @@
+Item Class: Helmets
+Rarity: Normal
+Tribal Mask
+--------
+Evasion Rating: 87
+Energy Shield: 30
+--------
+Requires: Level 33, 27 Dex, 27 Int
+--------
+Item Level: 41
