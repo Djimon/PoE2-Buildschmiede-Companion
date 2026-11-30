@@ -1,22 +1,23 @@
 """Native browser for the public Lexicon inside the HUD search."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 import tkinter as tk
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 import webbrowser
 
 from poe2_affix_catalog import tag_label
 from poe2_build_art import build_icon
 from poe2_term_tooltip import tooltip_art_ref
 from poe2_language import display_label
-from poe2_lexicon_explain import augments, currencies, entry_copy
+from poe2_lexicon_explain import augments, currencies, entry_copy, league_sections
 from poe2_lexicon import (AFFIX_SIDES, GERMAN_ITEM_TYPES, GROUPS, ITEM_KINDS, MECHANICS_LABELS, NODE_KINDS, TOPICS,
                           affix_weight, base_items, bundled_lexicon, catalogue, german_stat_translations, league_guides,
                           lexicon_guides, lineage_sources, public_name, public_stats, web_url)
 from poe2_overlay_controls import FlowRow
-from poe2_overlay_lookup import (AFFIX_TIPS, PAGE_SIZE, catalogue_entries, editorial_entries, find_entries,
-                                 lexicon_search_entries, lexicon_terms_and_items, lineage_support_entries, make, modifier_entries,
-                                 published_terms)
+from poe2_overlay_lookup import (AFFIX_TIPS, GEM_ATTRIBUTE_BADGES, PAGE_SIZE, catalogue_entries, editorial_entries, find_entries,
+                                 lexicon_search_entries, lexicon_terms_and_items, lineage_support_entries,
+                                 lookup_gem_attributes, lookup_kind, lookup_tag, make, modifier_entries, published_terms)
 from poe2_overlay_theme_art import mix_color
 from poe2_r18_features import PALETTE
 from poe2_website_content import localized_text
@@ -43,6 +44,10 @@ LEAGUE_VISUALS = {
     "aldur": ("#8bd4dd", "currency.the-runefathers-alloy"),
     "atziri": ("#f6a08a", "currency.vaal-armourers-infuser"),
 }
+ABYSS_RELATED = (
+    "website.desecrated-modifier", "currency.omen-of-light", "currency.omen-of-abyssal-echoes",
+    "currency.preserved-rib", "currency.omen-of-the-blackblooded", "currency.preserved-collarbone",
+)
 TITLE_ROLE_COLORS = {
     "currency": "#edc482", "unique": "#efb287",
     "gem": "#8ad9be", "support": "#abd889",
@@ -139,7 +144,6 @@ class LexiconBrowser:
     variant_page: int = 0
     base: dict | None = None
     show_original: bool = False
-    outer_results: tuple[str, int] | None = None
 
     @property
     def category(self):
@@ -183,6 +187,20 @@ class LexiconBrowser:
         return find_entries(entries, self.query, "lexicon")
 
 
+def gem_attribute_badges(window, parent, entry):
+    attributes = lookup_gem_attributes(entry)
+    if not attributes:
+        return None
+    px = window.layout.px
+    badges = tk.Frame(parent, bg=parent.cget("background"))
+    for attribute in attributes:
+        title, raw_color = GEM_ATTRIBUTE_BADGES[attribute]
+        color = window.section_color(raw_color)
+        tk.Label(badges, text=title, fg=color, bg=mix_color(window.theme.control, color, .16),
+                 padx=px(5), pady=px(2), font=window.ui_font(8, "bold"), bd=0).pack(side="left", padx=(0, px(2)))
+    return badges
+
+
 def render_lexicon(window, parent):
     browser = window.lexicon
     language = window.app.language
@@ -208,6 +226,12 @@ def render_lexicon(window, parent):
 
         canvas.detail_at_point = title_at_point
         window.app.term_tips.register(canvas)
+
+    def article_badge(value, entry, accent):
+        color = window.lookup_badge_color(entry, accent)
+        label = tk.Label(parent, text=value, fg=color, bg=mix_color(theme.control, color, .13),
+                         padx=px(5), pady=px(2), font=window.ui_font(8, "bold"), bd=0)
+        label.pack(anchor="w", padx=px(8), pady=(0, px(4)))
 
     def picture(ref):
         if image := build_icon(parent, ref, px(64)):
@@ -251,25 +275,9 @@ def render_lexicon(window, parent):
             button(controls, text("Weiter", "Next"), lambda: go(page + 1))
 
     if window.lookup_entry:
-        actions = row()
-        back = text("Zurück zur Liste", "Back to list")
-        selected = window.lookup_entry.target
-        if browser.group == "league" and selected["group"] == "terms":
-            back = text("Zurück zu Liga-Mechaniken", "Back to league mechanics")
-        if browser.outer_results is not None:
-            query, page = browser.outer_results
-            button(actions, text("Zurück zu den Suchergebnissen", "Back to search results"),
-                   lambda: window._set_lookup("all", query=query, page=page))
-        else:
-            button(actions, back, lambda: window._set_lookup(page=window.lookup_page))
         _render_article(window, language, message, row, button, link, pages, picture=picture,
-                        title=article_title, button_art=button_art)
+                        title=article_title, badge=article_badge, button_art=button_art)
         return
-
-    def set_group(group):
-        browser.group, browser.facet = group, ""
-        browser.base = None
-        window._set_lookup()
 
     def set_facet(facet):
         browser.facet = "" if browser.facet == facet else facet
@@ -279,17 +287,14 @@ def render_lexicon(window, parent):
         event.widget.invoke()
         return "break"
 
-    categories = row()
+    links = row()
     website = window.app.website_lexicon()
     active_category = browser.category
-    for group, names in GROUPS.items():
-        button(categories, display_label(names, language), lambda group=group: set_group(group),
-               active=group == active_category)
     params = {"thema": active_category} if active_category in GROUPS else {}
     if browser.query:
         params["q"] = browser.query
     url = web_url(language, "lexikon-filter", **params)
-    link(categories, text("Web-Ansicht", "Web view"), url)
+    link(links, text("Web-Ansicht", "Web view"), url)
     if facets := FACETS.get(active_category):
         filters = row()
         for facet, names in facets.items():
@@ -299,7 +304,12 @@ def render_lexicon(window, parent):
         toolbar = row()
         base = browser.base
         base_title = base.get("de") or base["name"] if language == "de" else base["name"]
-        button(toolbar, base_title + " ×", lambda: set_group("mods"), active=True)
+
+        def clear_base():
+            browser.base = None
+            window._lookup_back()
+
+        button(toolbar, base_title + " ×", clear_base, active=True)
 
     matches = browser.matches(language, website)
     if not matches:
@@ -313,10 +323,12 @@ def render_lexicon(window, parent):
         if entry.target["group"] in {"pools", "affixes"}:
             render_modifier_preview(window, parent, entry, language)
             continue
-        accent, ref = _entry_visual(entry)
+        accent, ref = lexicon_entry_visual(entry)
         subtitle = _preview_subtitle(entry, language)
         caption = f"{entry.title}\n{subtitle}" if subtitle else entry.title
-        widget = button(parent, caption, lambda entry=entry: window._pick_lookup(entry))
+        result = tk.Frame(parent, bg=parent.cget("background"))
+        result.pack(fill="x", padx=px(4), pady=(0, px(3)))
+        widget = button(result, caption, lambda entry=entry: window._pick_lookup(entry))
         color = accent or theme.text
         widget.configure(anchor="w", justify="left", padx=px(8), pady=px(3), fg=color,
                          activeforeground=color, takefocus=True)
@@ -324,7 +336,9 @@ def render_lexicon(window, parent):
         widget.bind("<Configure>", lambda event, space=space: event.widget.configure(
             wraplength=max(1, event.width - space)))
         widget.bind("<Return>", activate_preview)
-        widget.pack(fill="x", padx=px(4), pady=(0, px(3)))
+        if badges := gem_attribute_badges(window, result, entry):
+            badges.pack(side="right", padx=(px(3), 0))
+        widget.pack(side="left", fill="both", expand=True)
     pages(page, PAGE_SIZE, len(matches), lambda page: window._set_lookup(page=page))
 
 
@@ -339,8 +353,28 @@ def _localized_url(url, language):
     return urlunsplit(parts._replace(query=urlencode(params)))
 
 
-def _league_related(guide, language, website):
+def _link_identity(url):
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname:
+        return None
+    host = parts.hostname.removeprefix("www.")
+    path = unquote(parts.path).strip("/")
+    if host == "poe2db.tw":
+        language, separator, article = path.partition("/")
+        if separator and language in {"de", "en", "us"}:
+            path = article
+    query = tuple(sorted(parse_qsl(parts.query, keep_blank_values=True)))
+    return host, path, query, unquote(parts.fragment)
+
+
+def _league_related(guide, language, website, *, featured=False, compact=False):
     ids = [target["id"] for target in guide["tooltip_targets"]]
+    if featured:
+        abyss = guide["slug"] == "abyss"
+        if abyss:
+            ids = [ident for ident in ABYSS_RELATED if ident in ids]
+        limit = (4 if abyss else 3) if compact else 6
+        ids = ids[:limit]
     terms = {ident: website[ident] for ident in ids if ident in website}
     found = {entry.target["row"]["id"]: entry for entry in published_terms(language, terms)}
     for entry in catalogue_entries(language, "items"):
@@ -370,18 +404,25 @@ def _lineage_related(target, language, website):
     return []
 
 
-def _league_visual(guide):
-    accent, icon_id = LEAGUE_VISUALS.get(guide["slug"], (None, ""))
+def league_visual(slug):
+    accent, icon_id = LEAGUE_VISUALS.get(slug, (None, ""))
     return accent, currencies().get(icon_id, {}).get("imageLocal")
 
 
-def _entry_visual(entry):
+@lru_cache(maxsize=2)
+def _gem_art_by_name(group):
+    return {row["name"].casefold(): row["icon"] for row in catalogue()[group].values() if row.get("icon")}
+
+
+def lexicon_entry_visual(entry):
+    """Return the offline artwork reference and its category accent."""
     target = entry.target
     group, facet = target["group"], target.get("facet")
     record = target.get("row", {})
     if group == "terms":
         if guide := league_guides().get(record.get("id")):
-            return _league_visual(guide)
+            accent, ref = league_visual(guide["slug"])
+            return accent, record.get("imageLocal") or ref
         role = record.get("role")
     elif group == "nodes":
         role = {"skill": "gem", "support": "support"}.get(facet)
@@ -390,7 +431,11 @@ def _entry_visual(entry):
     else:
         role = None
     node_id = target["ident"] if group == "nodes" and facet not in {"skill", "support"} else None
-    return TITLE_ROLE_COLORS.get(role), tooltip_art_ref(record, node_id=node_id)
+    ref = tooltip_art_ref(record, node_id=node_id)
+    if not ref and group == "terms" and role in {"gem", "support"}:
+        name = record["title"].get("en", "").casefold()
+        ref = _gem_art_by_name("skills" if role == "gem" else "supports").get(name)
+    return TITLE_ROLE_COLORS.get(role), ref
 
 
 def _preview_subtitle(entry, language):
@@ -465,7 +510,7 @@ def _native_guide(window, local, label, language):
     elif kind == "atlas" and window.lookup_category_available(kind):
         if any(ident == quest["id"] or any(ident == step["id"] for step in quest["steps"])
                for quest in window.endgame._questlines()):
-            return lambda: window.open_atlas_tab("quests", ident)
+            return lambda: window.open_atlas_tab("quests", ident, from_lookup=True)
     entry = None
     if kind in {"faq", "constructs"}:
         if kind == "constructs" and not ident and window.lookup_category_available(kind):
@@ -500,18 +545,25 @@ def _related_guides(window, entry, language):
         return []
     terms, targets = lexicon_guides()
     links = []
+    actions = set()
     for ident in dict.fromkeys(terms.get(slug, ())):
         if target := targets.get(ident):
             label = localized_text(target["label"], language)
-            action = _native_guide(window, target.get("local") or {}, label, language)
+            local = target.get("local") or {}
+            action = _native_guide(window, local, label, language)
             url = _guide_url(target.get("url"), language)
             if label and (action or url):
+                if action:
+                    key = local.get("kind"), local.get("id")
+                    if key in actions:
+                        continue
+                    actions.add(key)
                 links.append((label, action, url))
     return links
 
 
 def _render_league_sections(guide, language, message, *, compact):
-    sections = {section["key"]: section["text"][language] for section in guide["sections"]}
+    sections = dict(league_sections(guide, language, compact=compact))
     headings = (
         ("play", ("So läuft die Begegnung ab", "So läuft die Begegnung ab", "How the encounter plays out"), "info"),
         ("purpose", ("Wann lohnt es sich?", "Wann lohnt es sich?", "When is it worth doing?"), "success"),
@@ -522,26 +574,35 @@ def _render_league_sections(guide, language, message, *, compact):
         if not sections.get(key):
             continue
         message(display_label(label, language), tone=tone)
-        if key == "play" and (steps := LEAGUE_STEPS.get(guide["slug"])):
+        if key == "play" and not compact and (steps := LEAGUE_STEPS.get(guide["slug"])):
             captions = [display_label(step, language) for step in steps]
             accent = LEAGUE_VISUALS[guide["slug"]][0]
             message(" → ".join(captions), manual_colors=dict.fromkeys(captions, accent), points=10)
-            if compact:
-                continue
         for paragraph in sections[key].split("\n\n"):
-            first, separator, _ = paragraph.partition(". ")
-            message(first + "." if compact and key in {"purpose", "scale"} and separator else paragraph)
+            message(paragraph)
 
 
-def _render_article(window, language, message, row, button, link, pages, *, picture=None, title=None, button_art=None):
+def _render_article(window, language, message, row, button, link, pages, *, picture=None, title=None,
+                    badge=None, button_art=None):
     entry = window.lookup_entry
     target = entry.target
     group = target["group"]
     record = target.get("row", {})
     en, de = language == "en", language == "de"
+    compact = getattr(window, "guide_mode", None) == "veteran"
+    kind = lookup_kind(entry)
+    tag = lookup_tag(entry, language)
 
     def text(german, english):
         return english if en else german
+
+    def details(values, *, points=9):
+        skip = {tag} if badge else set()
+        if badge and kind == "omen":
+            skip.add(display_label(ITEM_KINDS["currency"], language))
+        value = " · ".join(part for part in values if part and part not in skip)
+        if value:
+            message(value, tone="muted", points=points)
 
     def lines(values):
         for value in public_stats(values):
@@ -581,25 +642,31 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
 
     links = []
     originals = []
+    shown_links = set()
     url = None
+    precise_currency_link = None
     guide = league_guides().get(record.get("id")) if group == "terms" else None
     lineage = lineage_sources()
     lineage_location = lineage.locations.get(record["id"]) if group == "terms" else None
     lineage_support = group == "nodes" and target["facet"] == "support" and target["ident"] in lineage.by_support
     related_guides = _related_guides(window, entry, language)
-    summary, paragraphs = entry_copy(entry, language)
-    accent, ref = _entry_visual(entry)
+    summary, paragraphs = entry_copy(entry, language, compact=compact)
+    accent, ref = lexicon_entry_visual(entry)
     if title:
         title(entry.title, summary, ref=ref, body_color=accent)
     else:
         message(entry.title, body_color=accent)
     if ref and picture:
         picture(ref)
+    if badge:
+        marker = tag + " · Patch " + guide["patch"] if guide else tag
+        badge(marker, entry, accent)
     if group == "terms":
-        subtitle = _preview_subtitle(entry, language)
-        if guide:
-            subtitle += " · Patch " + guide["patch"]
-        message(subtitle, tone="muted", points=9)
+        if not badge:
+            subtitle = _preview_subtitle(entry, language)
+            if guide:
+                subtitle += " · Patch " + guide["patch"]
+            details((subtitle,))
         if language == "hybrid":
             titles = [name for name in dict.fromkeys(record["title"].values()) if name != entry.title]
             message(" · ".join(titles), tone="muted", points=10)
@@ -610,7 +677,7 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
             editorial_links(record)
             url = record.get("url")
     elif group == "nodes":
-        message(" · ".join(entry.details), tone="muted", points=9)
+        details(entry.details)
         if language == "hybrid" and record.get("de") != entry.title:
             message(record.get("de"), tone="muted", points=10)
         message(summary)
@@ -649,7 +716,7 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
             if not base_record or not base_record.get("de"):
                 originals.append(base_name)
             base_name = base_record.get("de") if base_record else None
-        message(" · ".join(filter(None, (*entry.details, base_name))), tone="muted", points=10)
+        details((*entry.details, base_name), points=10)
         message(summary)
         if article := target.get("article"):
             editorial_links(article)
@@ -666,11 +733,15 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
                     message(text("Fassungsgebunden", "Socket-bound"), tone="muted", points=9)
         lines(_item_lines(record, en, de))
         modifiers((record.get("item", {}).get("implicit") or "", *record.get("stats", ()), *record.get("variants", ())))
-        source((record.get("sourceDe") if de else None) or record.get("source"))
+        source_url = (record.get("sourceDe") if de else None) or record.get("source")
+        source(source_url)
+        if currency and source_url:
+            precise_currency_link = _link_identity(source_url)
         base = record if record.get("kind") in {None, "tablet", "waystone"} else base_items().get(record.get("base"))
         if base:
             def show_affixes():
                 browser = window.lexicon
+                window._remember_lookup()
                 browser.group, browser.facet, browser.query, browser.base = "mods", "", "", base
                 window._set_lookup()
             button(row(), text("Passende Affixe", "Applicable affixes"), show_affixes)
@@ -679,7 +750,7 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
         elif not currency:
             url = web_url(language, "affix-katalog")
     else:
-        message(" · ".join(entry.details), tone="muted", points=10)
+        details(entry.details, points=10)
         message(summary)
         variants = target["rows"]
         base = window.lexicon.base if window.lexicon.category == "mods" else None
@@ -726,11 +797,11 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
         for paragraph in paragraphs:
             message(paragraph)
     if guide:
-        _render_league_sections(guide, language, message, compact=window.guide_mode == "veteran")
+        _render_league_sections(guide, language, message, compact=compact)
         if guide["slug"] == "delirium":
             button(row(), text("Konstrukt-Fundorte", "Construct maps"),
                    lambda: window._set_lookup("constructs", query=""))
-        related = _league_related(guide, language, window.app.website_lexicon())
+        related = _league_related(guide, language, window.app.website_lexicon(), featured=True, compact=compact)
         if related:
             message(text("Im Lexikon nachschlagen", "Explore in the glossary"), tone="gold")
             controls = row()
@@ -756,7 +827,7 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
             widget = button(controls, item.title, lambda item=item: window._pick_lookup(item))
             widget.configure(fg=window.theme.accent, wraplength=window.layout.px(220), justify="left")
             if button_art:
-                _, ref = _entry_visual(item)
+                _, ref = lexicon_entry_visual(item)
                 button_art(widget, ref, 22)
             if note:
                 message(note)
@@ -774,12 +845,17 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
     if related_guides:
         message(text("Passende Guides", "Related guides"), tone="gold")
         controls = row()
-        for label, action, url in related_guides:
+        for label, action, guide_url in related_guides:
+            identity = _link_identity(guide_url)
+            if identity and identity in shown_links:
+                continue
+            if identity:
+                shown_links.add(identity)
             if action:
                 widget = button(controls, label, action)
                 widget.configure(fg=window.theme.accent, wraplength=window.layout.px(220), justify="left")
             else:
-                link(controls, label, url, wrap=220)
+                link(controls, label, guide_url, wrap=220)
     description = record.get("description") or {}
     if description and not description.get("en" if en else "de"):
         originals.extend(public_stats((description.get("de" if en else "en") or "",)))
@@ -796,21 +872,20 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
             lines(dict.fromkeys(originals))
     if url:
         links.insert(0, (text("Eintrag im Web", "Entry on the web"), url))
-    if links:
-        actions = row()
-        shown = set()
-        for name, url in links:
-            url = _localized_url(url, language)
-            parts = urlsplit(url)
-            identity = url
-            if parts.hostname == "poe2db.tw":
-                path = parts.path.strip("/").split("/")
-                if path[0] in ("us", "de", "en"):
-                    path = path[1:]
-                identity = parts.hostname, tuple(path), parts.query, parts.fragment
-            if identity not in shown:
-                link(actions, name, url)
-                shown.add(identity)
+    actions = None
+    for name, url in links:
+        url = _localized_url(url, language)
+        identity = _link_identity(url)
+        if not identity or identity in shown_links:
+            continue
+        if (precise_currency_link and precise_currency_link[0] == "poe2db.tw"
+                and precise_currency_link[1].casefold() != "currency"
+                and identity[0] == "poe2db.tw" and identity[1].casefold() == "currency"):
+            continue
+        if actions is None:
+            actions = row()
+        link(actions, name, url)
+        shown_links.add(identity)
     profiles = target.get("profiles", ())
     if len(profiles) > 1:
         count = len(profiles)

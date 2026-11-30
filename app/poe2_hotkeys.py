@@ -1,40 +1,161 @@
-"""Guide shortcut names and parsing of the configurable timer keys.
+"""Guide shortcut names and parsing of configurable keys.
 
-Platform neutral: the parsed bindings use the Windows modifier flags and
-virtual-key codes, which a future non-Windows backend translates itself.
+Platform neutral: named keys use Windows virtual-key codes where possible.
+Printable symbols are resolved against the native keyboard layout.
 """
 
 from __future__ import annotations
 
 import re
+from concurrent.futures import Future
+from queue import Empty, SimpleQueue
 
 
 HUD_HOTKEYS = {1: ("HUD anzeigen / verbergen", "F8"), 2: ("HUD bearbeiten", "F9"),
                3: ("Overlay beenden", "F10"), 4: ("Bedienung zurückholen", "Strg+Umschalt+F9"),
-               5: ("Start / Pause / Weiter", "F6"), 6: ("Timer zurücksetzen", "F7"),
-                 7: ("Boss-Zeit Start / Stopp", "F4")}
+               5: ("Start / Pause / Weiter", ""), 6: ("Timer zurücksetzen", ""),
+               7: ("Boss-Zeit Start / Stopp", ""), 8: ("Optionen öffnen", ""),
+               9: ("HUD-Inhalte ein- / ausblenden", ""), 10: ("Nachschlagen öffnen", ""),
+               11: ("Kompakt / Ausführlich umschalten", ""),
+               12: ("Maus bei gesperrtem HUD durchlassen", "")}
+
+TIMER_HOTKEY_ACTIONS = {5, 6, 7}
+SYMBOL_KEY = 0x10000
+KEYPAD_ENTER = 0x100
+
+MODIFIERS = {"ALT": 1, "CTRL": 2, "CONTROL": 2, "STRG": 2, "SHIFT": 4, "UMSCHALT": 4,
+             "WIN": 8, "WINDOWS": 8, "SUPER": 8, "META": 8}
+NAMED_KEYS = {
+    0x08: ("BACKSPACE", "RÜCKTASTE", "RÜCKSCHRITT"),
+    0x09: ("TAB", "TABULATOR"),
+    0x0C: ("CLEAR",),
+    0x0D: ("ENTER", "RETURN", "EINGABE"),
+    0x13: ("PAUSE", "BREAK"),
+    0x14: ("CAPSLOCK", "FESTSTELLTASTE"),
+    0x1B: ("ESC", "ESCAPE"),
+    0x20: ("SPACE", "SPACEBAR", "LEER", "LEERTASTE"),
+    0x21: ("PAGEUP", "PGUP", "BILDAUF", "BILDHOCH"),
+    0x22: ("PAGEDOWN", "PGDN", "BILDAB", "BILDRUNTER"),
+    0x23: ("END", "ENDE"),
+    0x24: ("HOME", "POS1"),
+    0x25: ("LEFT", "ARROWLEFT", "LINKS", "PFEILLINKS"),
+    0x26: ("UP", "ARROWUP", "OBEN", "PFEILHOCH", "PFEILOBEN"),
+    0x27: ("RIGHT", "ARROWRIGHT", "RECHTS", "PFEILRECHTS"),
+    0x28: ("DOWN", "ARROWDOWN", "UNTEN", "PFEILRUNTER", "PFEILUNTEN"),
+    0x2C: ("PRINTSCREEN", "PRINT", "PRTSC", "DRUCK"),
+    0x2D: ("INSERT", "INS", "EINFG", "EINFÜGEN"),
+    0x2E: ("DELETE", "DEL", "ENTF", "ENTFERNEN"),
+    0x5D: ("MENU", "CONTEXTMENU", "MENÜ", "KONTEXTMENÜ"),
+    0x6A: ("NUMMULTIPLY", "NUMASTERISK", "NUMMAL"),
+    0x6B: ("NUMADD", "NUMPLUS"),
+    0x6C: ("NUMSEPARATOR",),
+    0x6D: ("NUMSUBTRACT", "NUMMINUS"),
+    0x6E: ("NUMDECIMAL", "NUMDOT", "NUMPUNKT", "NUMKOMMA"),
+    0x6F: ("NUMDIVIDE", "NUMSLASH", "NUMGETEILT"),
+    0x90: ("NUMLOCK", "NUM"),
+    0x91: ("SCROLLLOCK", "ROLLEN"),
+    0xA6: ("BROWSERBACK",),
+    0xA7: ("BROWSERFORWARD",),
+    0xA8: ("BROWSERREFRESH",),
+    0xA9: ("BROWSERSTOP",),
+    0xAA: ("BROWSERSEARCH",),
+    0xAB: ("BROWSERFAVORITES",),
+    0xAC: ("BROWSERHOME",),
+    0xAD: ("VOLUMEMUTE", "MUTE", "STUMM"),
+    0xAE: ("VOLUMEDOWN", "LEISER"),
+    0xAF: ("VOLUMEUP", "LAUTER"),
+    0xB0: ("MEDIANEXT", "NEXTTRACK"),
+    0xB1: ("MEDIAPREVIOUS", "PREVIOUSTRACK"),
+    0xB2: ("MEDIASTOP",),
+    0xB3: ("MEDIAPLAYPAUSE", "PLAYPAUSE"),
+    0xB4: ("LAUNCHMAIL", "MAIL"),
+    KEYPAD_ENTER: ("NUMENTER", "NUMEINGABE", "NUMRETURN"),
+}
+KEY_ALIASES = {alias: key for key, aliases in NAMED_KEYS.items() for alias in aliases}
+KEY_ALIASES.update({f"NUM{digit}": 0x60 + digit for digit in range(10)})
+
+
+class HotkeyRegistrationError(ValueError):
+    def __init__(self, reason, action=None):
+        self.reason = reason
+        self.action = action
+        super().__init__({
+            "layout": "{key} kann auf dieser Tastatur nicht als eigenes globales Tastenkürzel verwendet werden.",
+            "duplicate": "{key} ist im Guide bereits belegt.",
+            "busy": "{key} konnte nicht global registriert werden. Die Taste oder Kombination ist möglicherweise belegt.",
+            "worker": "Globale Tastenkürzel sind momentan nicht verfügbar.",
+        }[reason])
+
+
+class HotkeyUpdates:
+    """Submit a preference change to the thread which owns the native hotkeys."""
+
+    def __init__(self):
+        self.requests = SimpleQueue()
+
+    def apply(self, bindings):
+        result = Future()
+        self.requests.put((bindings, result))
+        try:
+            result.result(timeout=1)
+        except TimeoutError:
+            if result.cancel():
+                raise HotkeyRegistrationError("worker") from None
+            # A started update must finish before another change can use its result.
+            result.result()
+
+    def take(self):
+        while True:
+            try:
+                bindings, result = self.requests.get_nowait()
+            except Empty:
+                return None, None
+            if result.set_running_or_notify_cancel():
+                return bindings, result
+
+
+def _parts(text):
+    if text == "+":
+        return [], "+"
+    *prefix, name = [piece.strip() for piece in text.split("+")]
+    if not name and prefix and not prefix[-1]:
+        return prefix[:-1], "+"
+    return prefix, name
+
+
+def _key_code(name):
+    upper = name.upper()
+    if re.fullmatch(r"F(?:[1-9]|1[0-9]|2[0-4])", upper):
+        return 0x6F + int(upper[1:])
+    if re.fullmatch(r"[A-Z0-9]", upper):
+        return ord(upper)
+    if len(name) == 1 and name.isprintable():
+        lower = name.lower()
+        return SYMBOL_KEY + ord(lower if len(lower) == 1 else name)
+    named = re.sub(r"[\s_-]+", "", upper)
+    for prefix in ("NUMPAD", "KEYPAD", "ZIFFERNBLOCK", "ZAHLENBLOCK"):
+        if named.startswith(prefix):
+            named = "NUM" + named[len(prefix):]
+            break
+    return KEY_ALIASES.get(named)
 
 
 def timer_bindings(values, translate=str):
     bindings = {}
     used = set()
-    modifiers = {"ALT": 1, "CTRL": 2, "STRG": 2, "SHIFT": 4, "UMSCHALT": 4, "WIN": 8}
     for action in HUD_HOTKEYS:
-        text = values.get(action, "").strip().upper()
+        text = values.get(action, "").strip()
         if not text:
             continue
-        *prefix, name = [piece.strip() for piece in text.split("+")]
-        if any(piece not in modifiers for piece in prefix):
+        prefix, name = _parts(text)
+        if any(piece.upper() not in MODIFIERS for piece in prefix):
             raise ValueError(translate("Unbekannte Kombination: {key}").format(key=text))
         flags = 0
         for piece in prefix:
-            flags |= modifiers[piece]
-        if re.fullmatch(r"F(?:[1-9]|1[0-9]|2[0-4])", name):
-            key = 0x6F + int(name[1:])
-        elif flags and re.fullmatch(r"[A-Z0-9]", name):
-            key = ord(name)
-        else:
-            raise ValueError(translate("Ungültige Taste {key}. Nutze z. B. F6 oder Strg+Alt+R.").format(key=text))
+            flags |= MODIFIERS[piece.upper()]
+        key = _key_code(name)
+        if key is None:
+            raise ValueError(translate("Ungültige Taste {key}. Nutze z. B. 9, F6 oder Strg+Alt+R.").format(key=text))
         binding = flags, key
         if binding in used:
             raise ValueError(translate("{key} ist im Guide bereits belegt.").format(key=text))

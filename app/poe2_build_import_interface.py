@@ -17,6 +17,9 @@ FILE_LIMIT = 8_000_000
 LOCAL_ID = re.compile(r"(?:build-import|planner)-[0-9a-f]{32}")
 LEVEL = re.compile(r"(?:^\s*(\d{1,3})(?:\s*[-–—]|\s*$)|\b(?:level|stufe|lvl\.?)\s*(\d{1,3})\b)", re.I)
 
+CLASS_DE = {"Ranger": "Waldläuferin", "Witch": "Hexe", "Sorceress": "Zauberin", "Mercenary": "Söldner",
+            "Warrior": "Krieger", "Monk": "Mönch", "Huntress": "Jägerin", "Druid": "Druide"}
+
 
 def blank_setup():
     return {"className": "", "ascendancy": "", "gear": {}, "gems": [],
@@ -135,10 +138,12 @@ def import_plans(path):
     return [read_website_export(validate_editor_export(data), LIMITS["lines"], LIMITS["line"])]
 
 
-def export_plan(build, path, website_language=None):
+def export_plan(build, path, website_language=None, *, local_origin=None):
     """Write the editable website contract atomically, including all source and language fields."""
     path = Path(path)
     data = editor_file(website_export(build, website_language) if website_language else build)
+    if local_origin is not None:
+        data["localOrigin"] = local_origin
     validate_editor_export(data)
     content = json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8")
     if len(content) > FILE_LIMIT:
@@ -155,24 +160,41 @@ def export_plan(build, path, website_language=None):
 class BuildImportStore:
     def __init__(self, directory):
         self.directory = directory / "build-import-interface"
+        self.legacy_directory = directory / "build-planner"
         self.plans = {}
+        self.origins = {}
         # Keep old IDs valid so saved HUD build selections still resolve after an update.
-        for folder in (directory / "build-planner", self.directory):
+        for folder in (self.legacy_directory, self.directory):
             for file in sorted(folder.glob("*.json")):
                 if LOCAL_ID.fullmatch(file.stem):
                     try:
-                        self.plans[file.stem] = validate_editor_export(_read(file))
+                        saved = _read(file)
+                        self.plans[file.stem] = validate_editor_export(saved)
+                        origin = saved.get("localOrigin")
+                        self.origins[file.stem] = origin if origin in ("own", "imported") else "local"
                     except (OSError, ContentError):
                         logging.exception("Build %s konnte nicht geladen werden.", file.name)
 
-    def save(self, build, key=None):
+    def save(self, build, key=None, *, origin=None):
         key = key or f"build-import-{uuid4().hex}"
         if not LOCAL_ID.fullmatch(key):
             raise ValueError("Ungültige lokale Plan-ID.")
         self.directory.mkdir(parents=True, exist_ok=True)
-        export_plan(build, self.directory / f"{key}.json")
+        origin = origin or self.origins.get(key, "own")
+        export_plan(build, self.directory / f"{key}.json", local_origin=origin)
         self.plans[key] = deepcopy(build)
+        self.origins[key] = origin
         return key
+
+    def delete(self, key):
+        if key not in self.plans:
+            return False
+        # Remove the older shadow copy first so it cannot reappear on restart.
+        for folder in (self.legacy_directory, self.directory):
+            (folder / f"{key}.json").unlink(missing_ok=True)
+        del self.plans[key]
+        self.origins.pop(key, None)
+        return True
 
 
 def _string(value):
@@ -291,7 +313,9 @@ def guide_build(key, build):
         cited = phase.get("sources", stage.get("sources", build.get("sources", [])))
         stage["sources"] = [f"{key}:{ref}" for ref in cited if isinstance(ref, str)] if isinstance(cited, list) else []
         stages.append(stage)
-    return {"id": key, "name": build["name"], "author": _string(build.get("author")) or "", "origin": "build-import",
+    return {"id": key, "name": build["name"], "author": _string(build.get("author")) or "",
+            "className": _string(build.get("className")) or LEGACY_BUILD_CLASSES.get(key, ""),
+            "origin": "build-import",
             "sources": [f"{key}:{ref}" for ref in build.get("sources", []) if isinstance(ref, str)]
             if isinstance(build.get("sources"), list) else [],
             "glossary": {key: value for key, value in _ref(build.get("glossary")).items() if isinstance(value, str)},

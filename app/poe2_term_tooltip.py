@@ -130,15 +130,20 @@ def tooltip_index(lexicon, language):
 def tooltip_art_ref(record, *, node_id=None):
     """Resolve exact local art for a catalogue record or editorial title."""
     if node_id:
-        icon = catalogue()["plannerTree"]["nodes"].get(node_id, {}).get("icon", -1)
+        node = catalogue()["plannerTree"]["nodes"].get(node_id, {})
+        icon = node.get("icon", -1)
+        if icon < 0 and node.get("frames"):
+            icon = node["frames"][0]
         return f"tree/{icon}" if icon >= 0 else ""
     if record.get("currencyId") and "title" in record:
         related = currencies().get(record["currencyId"],{})
         if related.get("imageLocal"):
             return related["imageLocal"]
     name = record.get("name") or record.get("title", {}).get("en", "")
+    variant = f"{name} ({record['base']})" if record.get("kind") == "unique" and record.get("base") else ""
     return (record.get("imageLocal") or record.get("icon")
             or currency_names().get(name.casefold(), {}).get("imageLocal")
+            or item_art_ref(variant)
             or item_art_ref(name))
 
 
@@ -405,6 +410,10 @@ class TermTooltips:
                 and top <= y < top + window.winfo_height() + 2 * margin)
 
     def _poll(self):
+        if self.app.locked_mouse_passthrough:
+            self.pending = None
+            self.hide()
+            return
         x, y = self.pointer()
         link_shown = self.shown is not None and isinstance(self.shown[1], tuple)
         if link_shown and self.over_window(x, y):

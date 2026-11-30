@@ -11,7 +11,10 @@ import struct
 import time
 from threading import Event, Thread
 
+from plattform import game_boss_header_region, game_panel_header_height, is_poe2_window, panel_bitmap
+from .windows_panel_ocr import WindowsPanelOCR
 from poe2_hotkeys import HUD_HOTKEYS, timer_bindings  # noqa: F401  (re-exported for older imports)
+from poe2_hotkeys import HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY
 from poe2_overlay_version import APP_NAME, BUILD, BUILD_LABEL, running_guide_build
 
 
@@ -66,6 +69,9 @@ class WindowsOverlay:
     TRANSPARENT_STYLE = 0x00000020
     NO_ACTIVATE = 0x08000000
     PASS_THROUGH = TRANSPARENT_STYLE | NO_ACTIVATE
+    game_panel_detection = True
+    boss_fight_detection = True
+    controller_panel_detection = True
 
     def __init__(self):
         user = c.WinDLL("user32", use_last_error=True)
@@ -93,6 +99,8 @@ class WindowsOverlay:
         self.set_layered = _bind(user, "SetLayeredWindowAttributes", w.BOOL, w.HWND, w.COLORREF, w.BYTE, w.DWORD)
         self.register = _bind(user, "RegisterHotKey", w.BOOL, w.HWND, c.c_int, w.UINT, w.UINT)
         self.unregister = _bind(user, "UnregisterHotKey", w.BOOL, w.HWND, c.c_int)
+        self.keyboard_layout = _bind(user, "GetKeyboardLayout", w.HANDLE, w.DWORD)
+        self.scan_key = _bind(user, "VkKeyScanExW", w.SHORT, w.WCHAR, w.HANDLE)
         self.peek = _bind(user, "PeekMessageW", w.BOOL, c.POINTER(Message), w.HWND, w.UINT, w.UINT, w.UINT)
         self.key_state = _bind(user, "GetAsyncKeyState", w.SHORT, c.c_int)
         self.mouse_proc = c.WINFUNCTYPE(c.c_ssize_t, c.c_int, w.WPARAM, w.LPARAM)
@@ -108,6 +116,10 @@ class WindowsOverlay:
         self.enum_windows = _bind(user, "EnumWindows", w.BOOL, self.window_enum_proc, w.LPARAM)
         self.window_pid = _bind(user, "GetWindowThreadProcessId", w.DWORD, w.HWND, c.POINTER(w.DWORD))
         self.window_title = _bind(user, "GetWindowTextW", c.c_int, w.HWND, w.LPWSTR, c.c_int)
+        self.foreground_window = _bind(user, "GetForegroundWindow", w.HWND)
+        self.client_rect = _bind(user, "GetClientRect", w.BOOL, w.HWND, c.POINTER(w.RECT))
+        self.client_to_screen = _bind(user, "ClientToScreen", w.BOOL, w.HWND, c.POINTER(w.POINT))
+        self._panel_ocr = WindowsPanelOCR()
         self.post_message = _bind(user, "PostMessageW", w.BOOL, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
         self.create_event = _bind(kernel, "CreateEventW", w.HANDLE, c.c_void_p, w.BOOL, w.BOOL, w.LPCWSTR)
         self.signal = _bind(kernel, "SetEvent", w.BOOL, w.HANDLE)
@@ -117,6 +129,7 @@ class WindowsOverlay:
         self.worker = None
         self.stop = Event()
         self.extra_hotkeys = {}
+        self.hotkey_updates = HotkeyUpdates()
         self.wheel_target = None
 
     def claim(self):
@@ -258,6 +271,110 @@ class WindowsOverlay:
             return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
         return None
 
+    def game_panel_view(self):
+        hwnd = self.foreground_window()
+        title = c.create_unicode_buffer(128)
+        if not hwnd or not self.window_title(hwnd, title, len(title)) or not is_poe2_window(title.value):
+            return None
+        rect, point = w.RECT(), w.POINT()
+        if not self.client_rect(hwnd, c.byref(rect)) or not self.client_to_screen(hwnd, c.byref(point)):
+            return None
+        width, height = rect.right, rect.bottom
+        if width < 640 or height < 360:
+            return None
+        return hwnd, point.x, point.y, width, height
+
+    def capture_game_panel_headers(self, view):
+        _, _, _, width, height = view
+        heading_height = game_panel_header_height(height, include_secondary_line=True)
+        footer_height = round(height * .075)
+        frame = self._capture_game_regions(view, ((0, 0, width, heading_height),
+                                                  (0, height - footer_height, width, footer_height)))
+        if frame:
+            out_w, out_h, data = frame
+            return panel_bitmap(out_w, out_h, data), round(heading_height * out_w / width)
+        return None
+
+    def capture_game_boss_header(self, view):
+        # Composited capture can include the Companion's own boss-guide title.
+        return self._capture_game_regions(view, (game_boss_header_region(*view[-2:]),),
+                                          include_layers=False, max_width=1536)
+
+    def _capture_game_regions(self, view, regions, *, include_layers=True, max_width=3840):
+        hwnd, screen_x, screen_y, _, _ = view
+        if self.foreground_window() != hwnd:
+            return None
+        user, gdi = c.WinDLL("user32"), c.WinDLL("gdi32")
+        hdc, handle, integer = w.HDC, w.HANDLE, c.c_int
+        get_dc = _bind(user, "GetDC", hdc, w.HWND)
+        release_dc = _bind(user, "ReleaseDC", integer, w.HWND, hdc)
+        create_dc = _bind(gdi, "CreateCompatibleDC", hdc, hdc)
+        delete_dc = _bind(gdi, "DeleteDC", w.BOOL, hdc)
+        select = _bind(gdi, "SelectObject", handle, hdc, handle)
+        delete = _bind(gdi, "DeleteObject", w.BOOL, handle)
+        dib = _bind(gdi, "CreateDIBSection", handle, hdc, c.c_void_p, w.UINT, c.POINTER(c.c_void_p), handle, w.DWORD)
+        scale = _bind(gdi, "SetStretchBltMode", integer, hdc, integer)
+        copy = _bind(gdi, "StretchBlt", w.BOOL, hdc, integer, integer, integer, integer, hdc,
+                     integer, integer, integer, integer, w.DWORD)
+        flush = _bind(gdi, "GdiFlush", w.BOOL)
+        # At 4K, rescaling a dark serif game title to half its size can erase thin strokes.
+        width = regions[0][2]
+        out_w = min(width, max_width)
+        heights = [round(region[3] * out_w / width) for region in regions]
+        out_h = sum(heights)
+        screen = get_dc(None)
+        if not screen:
+            return None
+        memory = None
+        bitmap = None
+        old = None
+        try:
+            memory = create_dc(screen)
+            if not memory:
+                return None
+            pixels = c.c_void_p()
+            header = c.create_string_buffer(struct.pack("<IiiHHIIiiII", 40, out_w, -out_h, 1, 32, 0, 0, 0, 0, 0, 0))
+            bitmap = dib(screen, header, 0, c.byref(pixels), None, 0)
+            if not bitmap or not pixels:
+                return None
+            old = select(memory, bitmap)
+            # SRCCOPY omits layered windows such as the HUD.
+            scale(memory, 4)  # HALFTONE
+            if old:
+                operations = (0x00CC0020, 0x40CC0020) if include_layers else (0x00CC0020,)
+                for operation in operations:
+                    out_y = 0
+                    for (x, y, region_w, region_h), out_height in zip(regions, heights):
+                        if not copy(memory, 0, out_y, out_w, out_height, screen, screen_x + x, screen_y + y,
+                                    region_w, region_h, operation):
+                            break
+                        out_y += out_height
+                    else:
+                        flush()
+                        data = c.string_at(pixels, out_w * out_h * 4)
+                        # A blank frame is common when the graphics driver withholds the game surface.
+                        if any(data[i:i+3] != data[:3] for i in range(0, out_w * heights[0] * 4, 4092)):
+                            return out_w, out_h, data
+            return None
+        finally:
+            if old:
+                select(memory, old)
+            if bitmap:
+                delete(bitmap)
+            if memory:
+                delete_dc(memory)
+            release_dc(None, screen)
+
+    def read_game_panel_headers(self, image):
+        bitmap, heading_height = image
+        return self._panel_ocr.read(bitmap, heading_height)
+
+    def read_game_boss_header(self, bitmap):
+        return self._panel_ocr.read(bitmap, 0)
+
+    def stop_game_panel_reader(self):
+        self._panel_ocr.close()
+
     def place(self, hwnd, x, y, width, height):
         if not self.window_pos(hwnd, None, x, y, width, height, 0x0004 | 0x0010):
             raise c.WinError(c.get_last_error())
@@ -324,8 +441,62 @@ class WindowsOverlay:
         self.worker = Thread(target=self._hotkeys, args=(queue,), daemon=True)
         self.worker.start()
 
-    def configure_hotkeys(self, bindings):
-        self.extra_hotkeys = dict(bindings)
+    def configure_hotkeys(self, bindings, *, strict=False):
+        if strict:
+            self.hotkey_updates.apply(dict(bindings))
+        else:
+            self.extra_hotkeys = dict(bindings)
+
+    def _resolve_hotkey(self, modifiers, key, layout):
+        if key < KEYPAD_ENTER:
+            return modifiers, key
+        if SYMBOL_KEY <= key < SYMBOL_KEY + 0x10000:
+            scan = self.scan_key(chr(key - SYMBOL_KEY), layout)
+            shift = scan >> 8
+            if scan != -1 and not shift & ~7:
+                # VkKeyScanEx uses SHIFT=1, CTRL=2, ALT=4, unlike RegisterHotKey.
+                modifiers |= (shift & 1) << 2 | (shift & 2) | (shift & 4) >> 2
+                return modifiers, scan & 0xFF
+        return None
+
+    def _install_hotkeys(self, wanted, previous, registered, fallback, *, strict=False):
+        layout = self.keyboard_layout(self.window_pid(self.foreground_window(), None))
+        existing = {binding: ident for ident, (_, binding) in registered.items()}
+        installed, polled, seen = {}, {}, set()
+        try:
+            for action, raw in wanted.items():
+                changed = strict and previous.get(action) != raw
+                binding = self._resolve_hotkey(*raw, layout)
+                if binding is None or binding in seen:
+                    reason = "layout" if binding is None else "duplicate"
+                    if changed or strict and reason == "duplicate":
+                        raise HotkeyRegistrationError(reason, action)
+                    logging.warning("Hotkey %s wird auf dieser Tastatur übersprungen (%s).", action, reason)
+                    continue
+                seen.add(binding)
+                if binding in existing:
+                    installed[existing[binding]] = action, binding
+                    continue
+                if not changed and fallback.get(action) == binding:
+                    polled[action] = binding
+                    continue
+                ident = next(value for value in range(0x100, 0xC000)
+                             if value not in registered and value not in installed)
+                modifiers, key = binding
+                if self.register(None, ident, modifiers | 0x4000, key):  # MOD_NOREPEAT
+                    installed[ident] = action, binding
+                elif changed:
+                    raise HotkeyRegistrationError("busy", action)
+                else:
+                    polled[action] = binding
+                    logging.warning("Hotkey %s belegt. Tastenzustand wird als Ersatz gelesen.", action)
+        except HotkeyRegistrationError:
+            for ident in installed.keys() - registered.keys():
+                self.unregister(None, ident)
+            raise
+        for ident in registered.keys() - installed.keys():
+            self.unregister(None, ident)
+        return installed, polled
 
     def set_wheel_target(self, owner, rect, exclude=None):
         if rect is not None:
@@ -354,7 +525,7 @@ class WindowsOverlay:
         callback = self.mouse_proc(lambda code, msg, address: self._wheel_event(queue, code, msg, address))
         hook = None
         wheel_active = False
-        bindings, registered, fallback, down = {}, set(), {}, {}
+        bindings, registered, fallback, down = {}, {}, {}, {}
         try:
             while not self.stop.is_set():
                 wanted_wheel = self.wheel_target is not None
@@ -367,33 +538,31 @@ class WindowsOverlay:
                     elif hook:
                         self.unhook_mouse(hook)
                         hook = None
-                wanted = self.extra_hotkeys
+                requested, result = self.hotkey_updates.take()
+                wanted = self.extra_hotkeys if result is None else requested
                 if wanted != bindings:
-                    for ident, binding in bindings.items():
-                        if wanted.get(ident) != binding:
-                            if ident in registered:
-                                self.unregister(None, ident)
-                                registered.remove(ident)
-                            fallback.pop(ident, None)
-                            down.pop(ident, None)
-                    for ident, (mods, key) in wanted.items():
-                        if bindings.get(ident) == (mods, key):
-                            continue
-                        if self.register(None, ident, mods | 0x4000, key):  # MOD_NOREPEAT
-                            registered.add(ident)
-                        else:
-                            fallback[ident] = mods, key
-                            down[ident] = True
-                            logging.warning("Hotkey %s belegt. Tastenzustand wird als Ersatz gelesen.", ident)
-                    bindings = wanted
+                    try:
+                        registered, wanted_fallback = self._install_hotkeys(
+                            wanted, bindings, registered, fallback, strict=result is not None)
+                    except HotkeyRegistrationError as error:
+                        result.set_exception(error)
+                        result = None
+                    else:
+                        down = {action: down.get(action, True) if fallback.get(action) == binding else True
+                                for action, binding in wanted_fallback.items()}
+                        fallback, bindings = wanted_fallback, wanted
+                if result is not None:
+                    self.extra_hotkeys = wanted
+                    result.set_result(None)
                 for ident, (mods, key) in fallback.items():
                     held = bool(self.key_state(key) & 0x8000)
                     if held and not down[ident] and self._modifiers() == mods:
                         queue.put(ident)
                     down[ident] = held
                 while self.peek(c.byref(message), None, 0x0312, 0x0312, 1):  # WM_HOTKEY, PM_REMOVE
-                    if int(message.wParam) in registered:
-                        queue.put(int(message.wParam))
+                    binding = registered.get(int(message.wParam))
+                    if binding:
+                        queue.put(binding[0])
                 if hook:
                     # Wake on sent mouse events rather than delaying them by the polling interval.
                     self.wait_input(0, None, 20, 0x0040 | 0x0080, 0x0004)

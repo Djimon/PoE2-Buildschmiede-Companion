@@ -7,9 +7,10 @@ import sys
 
 
 APP_NAME = "PoE2 Ingame Guide"
-BUILD = 227
+COMPANION_NAME = "Buildschmiede Companion (PoE2)"
+BUILD = 233
 INSTALLED_BUILD = getattr(sys, "frozen", False)
-VERSION = "0.24.0"
+VERSION = "0.25.5"
 BUILD_LABEL = f"v.{VERSION}"
 SERVER_NAME = "PoE2RaceControl/1.0"
 

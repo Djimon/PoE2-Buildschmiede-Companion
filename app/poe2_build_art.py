@@ -14,6 +14,9 @@ from poe2_hud_icons import hud_icon
 
 PACK = Path(__file__).with_name("poe2_build_art.zip")
 CURRENCY_PACK = PACK.with_name("poe2_currency_art.zip")
+CLASS_PACK = PACK.with_name("poe2_class_art.zip")
+TOPIC_PACK = PACK.with_name("poe2_topic_art.zip")
+ATLAS_PACK = PACK.with_name("poe2_atlas_art.zip")
 _CACHE_LIMIT = 256
 
 
@@ -29,6 +32,21 @@ def _currency_pack():
     if not CURRENCY_PACK.is_file():
         return None, {"refs": {}}
     return _read_pack(CURRENCY_PACK)
+
+
+@lru_cache(maxsize=1)
+def _class_pack():
+    return _read_pack(CLASS_PACK)
+
+
+@lru_cache(maxsize=1)
+def _topic_pack():
+    return _read_pack(TOPIC_PACK)
+
+
+@lru_cache(maxsize=1)
+def _atlas_pack():
+    return _read_pack(ATLAS_PACK)
 
 
 def _read_pack(path):
@@ -51,10 +69,10 @@ def item_art_ref(name, base=""):
 
 
 @lru_cache(maxsize=128)
-def _pixels(key):
+def _pixels(key, read_pack=_pack):
     name = "rgba/" + key
-    archive = _pack()[0]
-    if name not in archive.NameToInfo:
+    archive = read_pack()[0]
+    if read_pack is _pack and name not in archive.NameToInfo:
         archive = _currency_pack()[0]
         if archive is None:
             raise KeyError(name)
@@ -127,8 +145,16 @@ def build_icon(master, ref, size=32):
     """Return a filtered square PhotoImage; unknown art stays optional."""
     if not ref or not isinstance(ref, str):
         return None
+    if ref.startswith("art/classes/"):
+        read_pack = _class_pack
+    elif ref.startswith("topics/"):
+        read_pack = _topic_pack
+    elif ref.startswith("atlas/"):
+        read_pack = _atlas_pack
+    else:
+        read_pack = _pack
     try:
-        key = _pack()[1]["refs"].get(ref)
+        key = read_pack()[1]["refs"].get(ref)
         if not key and ref.startswith("currency/"):
             key = _currency_pack()[1]["refs"].get(ref)
     except (BadZipFile, KeyError, OSError, ValueError):
@@ -144,7 +170,7 @@ def build_icon(master, ref, size=32):
     entry = key, size
     if entry not in cache:
         try:
-            images = _pixels(key)
+            images = _pixels(key, read_pack)
             source = next((k for k in images if k >= size), max(images))
             pixels = images[source] if source == size else _resize(images[source], source, size)
             cache[entry] = tk.PhotoImage(master=root, data=_png(pixels, size), format="png")

@@ -7,7 +7,10 @@ import tkinter as tk
 from tkinter import filedialog
 import webbrowser
 
-from poe2_overlay_controls import FlowRow
+from poe2_build_art import build_icon
+from poe2_overlay_controls import FlowRow, GuideSearchEntry
+from poe2_overlay_lookup import search_text
+from poe2_overlay_theme_art import mix_color
 from poe2_regex import (
     BOUNDS, CATEGORIES, LIMIT, PRESETS, PROFILE_LIMIT, RARITIES, available, export_profile,
     fresh, load_export, preset_profile, query_length, search_query, type_names,
@@ -16,6 +19,22 @@ from poe2_regex import (
 
 MODS_PER_PAGE = 8
 REGEX_WEBSITE_URL = "https://buildschmiede.de/regex/"
+CATEGORY_APPEARANCE = {
+    "Vendor": ("inventory", "#e1c887"),
+    "Waystones": ("atlas_waystone", "#b6cadb"),
+    "Tablet": ("atlas_tablets", "#c5b49b"),
+    "Relic": ("endgame", "#b89378"),
+}
+TABLET_ART = {
+    "Abyss_Tablet": "atlas/abyss.webp",
+    "Breach_Tablet": "topics/breach.webp",
+    "Delirium_Tablet": "atlas/delirium.webp",
+    "Expedition_Tablet": "atlas/expedition.webp",
+    "Irradiated_Tablet": "atlas/tablet-generic.webp",
+    "Overseer_Tablet": "atlas/tablet-overseer.webp",
+    "Ritual_Tablet": "topics/ritual.webp",
+    "Temple_Tablet": "atlas/atziris-temple.webp",
+}
 ITEM_FAMILIES = (
     (("Waffen", "Weapons"), (
         "Claws", "Daggers", "Wands", "One_Hand_Swords", "One_Hand_Axes", "One_Hand_Maces",
@@ -80,10 +99,16 @@ def render_regex(window, parent):
         actions.pack(fill="x", padx=px(4), pady=(px(top), px(4)))
         return actions
 
-    def button(container, text, action, *, active=False, disabled=False):
+    def button(container, text, action, *, active=False, disabled=False, tone=None):
         control = window.small_button(container, text, action)
-        if active:
-            control.configure(bg=theme.selection_color, fg=theme.selection_text)
+        surface = theme.selection_color if active else theme.control
+        if tone:
+            surface = mix_color(theme.control, tone, .23)
+        ink = tone or (theme.selection_text if active else theme.text)
+        control.configure(anchor="w", justify="left", padx=px(7), pady=px(4),
+                          bg=surface, fg=ink, bd=0, relief="flat", overrelief="flat",
+                          activebackground=mix_color(surface, theme.accent, .2), activeforeground=theme.text,
+                          wraplength=max(px(72), window.layout.width - px(28)))
         if disabled:
             control.configure(state="disabled")
         return control
@@ -93,7 +118,9 @@ def render_regex(window, parent):
         window.refresh_guide()
 
     def toggle_panel(key):
-        setattr(state, key, not getattr(state, key))
+        opened = not getattr(state, key)
+        for panel in ("show_types", "show_presets", "show_filters"):
+            setattr(state, panel, opened and panel == key)
         window.refresh_guide()
 
     def panel_button(container, title, key):
@@ -104,10 +131,13 @@ def render_regex(window, parent):
         if key != category:
             state.set_profile(state.drafts.get(key) or fresh(key))
         state.category_open = True
+        state.show_presets = False
         window.refresh_guide()
 
     def back_to_categories():
         state.category_open = False
+        state.query, state.page = "", 0
+        state.show_types = state.show_presets = state.show_filters = False
         window.refresh_guide()
 
     def reset():
@@ -118,6 +148,8 @@ def render_regex(window, parent):
 
     def select_profile(value):
         state.set_profile(value)
+        state.category_open = True
+        state.show_presets = False
         window.refresh_guide()
 
     def edit(title, initial, update, validate=None):
@@ -151,43 +183,76 @@ def render_regex(window, parent):
             pass
         window.flash(label("Website konnte nicht geöffnet werden.", "Could not open the website."))
 
-    window.pack_message(parent, label("PoE 2 Regex-Tool", "PoE 2 Regex Tool"), tone="gold")
-    window.pack_message(parent, label("Client-Sprache: Deutsch", "Client language: German") if client == "de"
-                        else label("Client-Sprache: Englisch", "Client language: English"), tone="muted", points=9)
-    if result:
-        output = tk.Label(parent, text=result, anchor="w", justify="left", padx=px(4),
-                          bg=theme.field_color, fg=theme.text, font=window.layout.font("Courier", 9))
-        output.bind("<Configure>", lambda event: output.configure(wraplength=max(1, event.width - px(8))))
-        output.pack(fill="x", padx=px(4), pady=(0, px(4)))
-    actions = row()
-    button(actions, label("Regex kopieren", "Copy regex"), lambda: copy_regex(window, result, language),
-           active=copy_enabled, disabled=not copy_enabled)
-    website = button(actions, label("Ausführliche Web-Ansicht ↗", "Detailed web view ↗"), open_website)
-    website.configure(fg=theme.accent)
-    button(actions, label("Zurücksetzen", "Reset"), reset)
-    window.pack_message(parent, label("Wertebereich oder Mod prüfen.", "Check range or modifier.") if invalid
-                        else f"{length} / {LIMIT}", tone="danger" if invalid or length > LIMIT else "muted", points=9)
+    window.pack_message(parent, label("Regex-Tool", "Regex Tool"), tone="gold", points=12)
+    if not state.category_open:
+        window._lookup_grid(parent, (
+            (names[english], *CATEGORY_APPEARANCE[key], lambda key=key: choose_category(key))
+            for key, names in CATEGORIES.items()
+        ), roomy=True)
+    else:
+        navigation = row()
+        if state.show_types:
+            button(navigation, f"← {CATEGORIES[category][english]}", lambda: toggle_panel("show_types"))
+        else:
+            button(navigation, label("← Bereiche", "← Categories"), back_to_categories)
+            window.pack_message(parent, CATEGORIES[category][english], tone="gold", points=10)
+        button(navigation, label("Eingaben löschen", "Reset inputs"), reset)
+
+        def set_query(value):
+            state.query = value[:96]
+            state.page = 0
+            render_matches()
+
+        window.inline_search(parent, label("Mods suchen", "Search mods"), state.query, set_query)
+
+    if result or invalid:
+        output_card = tk.Frame(parent, bg=theme.field_color, padx=px(7), pady=px(5))
+        output_card.pack(fill="x", pady=(px(3), px(5)))
+        output_card.grid_columnconfigure(0, weight=1)
+        client_label = "Deutsch" if client == "de" else label("Englisch", "English")
+        warning = window.section_color("#ffbdb0")
+        tk.Label(output_card, text=label("Suchtext fürs Spiel", "In-game search") + f" · {client_label}",
+                 bg=theme.field_color, fg=theme.accent, font=window.title_font(10, "bold"),
+                 anchor="w", justify="left", wraplength=max(1, window.layout.width - px(34))).grid(
+                     row=0, column=0, columnspan=2, sticky="ew")
+        if result:
+            output = GuideSearchEntry(output_card, width=1, exportselection=False)
+            window._style_search_entry(output)
+            output.insert(0, result)
+            output.configure(state="readonly", readonlybackground=theme.field_color,
+                             font=window.layout.font("Courier", 9))
+            output.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(px(4), px(3)), ipady=px(2))
+            button(output_card, label("Regex kopieren", "Copy regex"), lambda: copy_regex(window, result, language),
+                   tone=theme.accent if copy_enabled else None, disabled=not copy_enabled).grid(row=2, column=0, sticky="w")
+            tk.Label(output_card, text=f"{length} / {LIMIT}", bg=theme.field_color,
+                     fg=warning if length > LIMIT else theme.text, font=window.ui_font(9), anchor="e").grid(
+                         row=2, column=1, sticky="e")
+        if invalid or length > LIMIT:
+            message = (label("Wertebereich oder Mod prüfen.", "Check range or modifier.") if invalid else
+                       label("Suchtext kürzen.", "Shorten the search text."))
+            tk.Label(output_card, text=message, bg=theme.field_color, fg=warning, font=window.ui_font(9),
+                     anchor="w").grid(row=3, column=0, columnspan=2, sticky="ew")
 
     if not state.category_open:
-        categories = row(distribute=True, top=4)
-        for key, names in CATEGORIES.items():
-            button(categories, names[english], lambda key=key: choose_category(key), active=key == category)
-        return
-
-    navigation = row(top=4)
-    if state.show_types:
-        button(navigation, f"← {CATEGORIES[category][english]}", lambda: toggle_panel("show_types"))
-    else:
-        button(navigation, label("← Bereiche", "← Categories"), back_to_categories)
-        window.pack_message(parent, CATEGORIES[category][english], tone="gold")
+        actions = row()
+        button(actions, label("Beispiele", "Presets"), lambda: toggle_panel("show_presets"),
+               active=state.show_presets)
+        button(actions, label("Web-Ansicht ↗", "Web version ↗"), open_website)
+        if result or invalid:
+            button(actions, label("Eingaben löschen", "Reset inputs"), reset)
+        if not state.show_presets:
+            return
+    elif not state.show_types:
         options = row()
-        panel_button(options, label("Beispiele", "Presets"), "show_presets")
         panel_button(options, label("Gegenstände", "Item types"), "show_types")
         panel_button(options, label("Filter & Profile", "Filters & profiles"), "show_filters")
-    if state.show_presets and not state.show_types:
+        panel_button(options, label("Beispiele", "Presets"), "show_presets")
+    if state.show_presets:
         presets = row()
         for preset in PRESETS:
             button(presets, preset[english], lambda preset=preset: select_profile(preset_profile(preset)))
+        if not state.category_open:
+            return
 
     names = type_names(category, client)
     chosen = profile["types"]
@@ -211,73 +276,93 @@ def render_regex(window, parent):
         for key in keys:
             name = names[key].replace("One Hand ", "1H ").replace("Two Hand ", "2H ")
             selected = key in chosen
-            button(types, f"✓ {name}" if selected else name,
-                   lambda key=key: toggle("types", key), active=selected)
+            control = button(types, f"✓ {name}" if selected else name,
+                             lambda key=key: toggle("types", key), active=selected)
+            if key in TABLET_ART:
+                size = window._icon_pixels(22)
+                control.hud_icon = build_icon(control, TABLET_ART[key], size)
+                if control.hud_icon is not None:
+                    control.configure(image=control.hud_icon, compound="left")
     if chosen:
         summary = " · ".join(names[key] for key in chosen)
         window.pack_message(parent, f"{label('Auswahl', 'Selected')} · {summary}", tone="muted", points=9)
 
     mods = available(profile)
     if state.show_filters:
-        _render_filters(window, profile, mods, copy_enabled, label, row, button, edit,
+        _render_filters(window, parent, profile, mods, copy_enabled, label, row, button, edit,
                         set_field, toggle, select_profile)
-
-    def set_query(value):
-        state.query = value[:96]
-        state.page = 0
-        window.refresh_guide()
-
-    search = row(top=6)
-    button(search, label("Mods suchen", "Search mods"), lambda: edit(
-        label("Mods durchsuchen", "Search mods"), state.query, set_query))
-    if state.query:
-        button(search, label("Suche leeren", "Clear search"), lambda: set_query(""))
-        window.pack_message(parent, state.query, tone="muted", points=9)
     selected = {rule["key"]: rule for rule in profile["rules"]}
+
+    matches = tk.Frame(parent, bg=parent.cget("background"))
+    matches.pack(fill="x")
+
+    def render_matches():
+        for child in matches.winfo_children():
+            child.destroy()
+        query = search_text(state.query).split()
+        if not query:
+            return
+        filtered = []
+        for key, mod in mods.items():
+            if key not in selected:
+                searchable = search_text(f"{mod['de']} {mod['en']} {key}")
+                if all(word in searchable for word in query):
+                    filtered.append((key, mod))
+        page = min(state.page, max(0, (len(filtered) - 1) // MODS_PER_PAGE))
+        start = page * MODS_PER_PAGE
+        if not filtered:
+            window.pack_message(matches, label("Keine passenden Mods.", "No matching mods."), tone="muted", points=9)
+            return
+
+        window.pack_message(matches, label("Mod hinzufügen", "Add a mod"), tone="gold", points=10)
+        result_wrap = max(1, window.layout.width - px(54))
+        for key, mod in filtered[start:start + MODS_PER_PAGE]:
+            control = button(matches, "+  " + mod[client], lambda key=key: set_field(
+                "rules", [*profile["rules"], {"key": key, "use": "want", "min": 0}]),
+                tone=window.section_color("#8eb6ff"))
+            control.configure(wraplength=result_wrap, pady=px(5))
+            control.pack(fill="x", padx=px(6), pady=(0, px(3)))
+
+        if len(filtered) > MODS_PER_PAGE:
+            pages = row(matches)
+
+            def go(offset):
+                state.page = page + offset
+                render_matches()
+
+            button(pages, label("Vorherige", "Previous"), lambda: go(-1), disabled=not page)
+            button(pages, label("Weiter", "Next"), lambda: go(1), disabled=start + MODS_PER_PAGE >= len(filtered))
+            window.pack_message(matches, f"{start + 1}–{min(start + MODS_PER_PAGE, len(filtered))} / {len(filtered)}",
+                                tone="muted", points=9)
+
+    render_matches()
     if selected:
-        window.pack_message(parent, label("Ausgewählte Mods", "Selected mods"), tone="gold")
+        window.pack_message(parent, label("Ausgewählte Mods", "Selected mods") + f" ({len(selected)})",
+                            tone="gold", points=10)
+        tones = {"want": window.section_color("#a0ee7d"), "avoid": window.section_color("#ffbdb0")}
         for key, rule in selected.items():
             mod = mods[key]
-            card = tk.Frame(parent, bg=theme.field_color, highlightthickness=1, highlightbackground=theme.edge)
-            card.guide_card_color = theme.field_color
+            color = tones[rule["use"]]
+            surface = mix_color(theme.control, color, .12)
+            card = tk.Frame(parent, bg=surface)
+            card.guide_card_color = surface
             card.pack(fill="x", padx=px(4), pady=(0, px(5)))
-            window.pack_message(card, mod[client], points=10)
+            window.pack_message(card, mod[client], points=10, font=window.ui_font(10, "bold"))
             group = row(card)
-            for use, title in (("want", label("Suchen", "Find")), ("avoid", label("Meiden", "Avoid"))):
+            for use, title in (("want", label("Einschließen", "Include")), ("avoid", label("Ausschließen", "Exclude"))):
                 active = use == rule["use"]
-                button(group, title, lambda rule=rule, use=use: _edit_rule(rule, "use", use, window), active=active)
+                button(group, title, lambda rule=rule, use=use: _edit_rule(rule, "use", use, window),
+                       tone=tones[use] if active else None)
             if mod.get(client + "Minimum") or rule["min"]:
                 button(group, f"Min. {rule['min']}" if rule["min"] else "Min.", lambda rule=rule: edit(
                     label("Mindestwert (0–9999)", "Minimum (0–9999)"), str(rule["min"]),
                     lambda value: _edit_rule(rule, "min", int(value or 0), window),
-                    lambda value: not value or (value.isascii() and value.isdecimal() and len(value) <= 4)))
+                    lambda value: not value or (value.isascii() and value.isdecimal() and len(value) <= 4)),
+                    active=bool(rule["min"]))
             button(group, label("Entfernen", "Remove"),
                    lambda key=key: set_field("rules", [rule for rule in profile["rules"] if rule["key"] != key]))
-
-    query = state.query.casefold()
-    filtered = [(key, mod) for key, mod in mods.items()
-                if key not in selected and query in (mod["de"] + " " + key).casefold()]
-    page = min(state.page, max(0, (len(filtered) - 1) // MODS_PER_PAGE))
-    start = page * MODS_PER_PAGE
-    window.pack_message(parent, label("Mod hinzufügen", "Add a mod"), tone="gold")
-    candidates = row()
-    for key, mod in filtered[start:start + MODS_PER_PAGE]:
-        control = button(candidates, mod[client], lambda key=key: set_field(
-            "rules", [*profile["rules"], {"key": key, "use": "want", "min": 0}]))
-        control.configure(wraplength=max(px(60), window.layout.width - px(48)), justify="left")
-    if not filtered:
-        window.pack_message(parent, label("Keine passenden Mods.", "No matching mods."), tone="muted", points=9)
-    if len(filtered) > MODS_PER_PAGE:
-        pages = row()
-
-        def go(offset):
-            state.page = page + offset
-            window.refresh_guide()
-
-        button(pages, label("Zurück", "Previous"), lambda: go(-1), disabled=not page)
-        button(pages, label("Weiter", "Next"), lambda: go(1), disabled=start + MODS_PER_PAGE >= len(filtered))
-        window.pack_message(parent, f"{start + 1}–{min(start + MODS_PER_PAGE, len(filtered))} / {len(filtered)}",
-                            tone="muted", points=9)
+    actions = row()
+    button(actions, label("Web-Ansicht ↗", "Web version ↗"), open_website)
 
 
 def _edit_rule(rule, key, value, window):
@@ -285,9 +370,11 @@ def _edit_rule(rule, key, value, window):
     window.refresh_guide()
 
 
-def _render_filters(window, profile, mods, copy_enabled, label, row, button, edit,
+def _render_filters(window, parent, profile, mods, copy_enabled, label, row, button, edit,
                     set_field, toggle, select_profile):
     category = profile["cat"]
+    window.pack_message(parent, label("Seltenheit & Zustand", "Rarity & state") if category == "Waystones" else
+                        label("Seltenheit", "Rarity"), tone="gold", points=10)
     flags = row()
     for key, names in RARITIES.items():
         button(flags, label(*names), lambda key=key: toggle("rarities", key), active=key in profile["rarities"])
@@ -296,7 +383,10 @@ def _render_filters(window, profile, mods, copy_enabled, label, row, button, edi
             button(flags, text, lambda key=key: set_field("state", "" if profile["state"] == key else key),
                    active=profile["state"] == key)
         button(flags, "Delirium", lambda: set_field("delirious", not profile["delirious"]), active=profile["delirious"])
-    bounds = row()
+    bounds = None
+    if BOUNDS[category]:
+        window.pack_message(parent, label("Wertebereiche", "Value ranges"), tone="gold", points=10)
+        bounds = row()
     for bound in BOUNDS[category]:
         name = label(bound.de, bound.en)
         low, high = profile["bounds"].get(bound.key, ("", ""))
@@ -316,6 +406,7 @@ def _render_filters(window, profile, mods, copy_enabled, label, row, button, edi
 
         button(bounds, f"{name} {low}–{high}" if low or high else name, edit_bound, active=bool(low or high))
 
+    window.pack_message(parent, label("Mod-Abgleich und Suchtext", "Match rules and search text"), tone="gold", points=10)
     actions = row()
     any_mode = profile["mode"] == "any"
     button(actions, label("Mind. ein Mod", "Any modifier") if any_mode else label("Alle Gruppen", "All groups"),
@@ -357,7 +448,8 @@ def _render_filters(window, profile, mods, copy_enabled, label, row, button, edi
         except OSError:
             window.flash(label("Profil konnte nicht gespeichert werden.", "Could not save profile."))
 
+    window.pack_message(parent, label("Profile", "Profiles"), tone="gold", points=10)
     profiles = row()
     button(profiles, label("Profil importieren", "Import profile"), import_file)
     button(profiles, label("Profil exportieren", "Export profile"), export_file, disabled=not copy_enabled)
-    button(profiles, label("Zurücksetzen", "Reset"), lambda: select_profile(fresh(category)))
+    button(profiles, label("Bereich zurücksetzen", "Reset category"), lambda: select_profile(fresh(category)))

@@ -232,15 +232,15 @@
         "grelwood"
       ],
       "cue": "Fluss zum Red Vale",
-      "instruction": "Wenn du auf den Fluss stößt, folge ihm bis zur Brücke und dem Eingang nach Red Vale.",
+      "instruction": "Wenn du auf den Fluss stößt, folge ihm flussaufwärts bis zum Eingang nach The Red Vale.",
       "target": "Red Vale",
       "kind": "Wegsignal",
       "status": "reference",
       "confidence": "Quellenstand",
       "mandatory": true,
       "note": "Die relative Lage von Red Vale auf der Weltkarte kann bei der Wahl der Kartenseite helfen.",
-      "veteranText": "Fluss entlang → Red Vale.",
-      "highlight": "bis zur Brücke"
+      "veteranText": "Flussaufwärts → The Red Vale.",
+      "highlight": "flussaufwärts"
     },
     {
       "id": "a1-grelwood-mushrooms",

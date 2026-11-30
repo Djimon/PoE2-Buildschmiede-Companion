@@ -4,6 +4,33 @@ import logging
 import tkinter as tk
 from tkinter import ttk
 
+from poe2_overlay_theme_art import mix_color
+
+
+class _GuidePointerTarget:
+    """Forward Windows overlay hit targets to the underlying widget."""
+
+    focus_on_press = False
+
+    def overlay_pointer(self, phase, event):
+        if phase == "press" and self.focus_on_press:
+            self.focus_force()
+        event_name = {"press": "ButtonPress-1", "motion": "B1-Motion", "release": "ButtonRelease-1"}[phase]
+        self.event_generate(f"<{event_name}>", x=event.x_root - self.winfo_rootx(),
+                            y=event.y_root - self.winfo_rooty(), rootx=event.x_root, rooty=event.y_root)
+
+
+class GuideSearchEntry(_GuidePointerTarget, tk.Entry):
+    focus_on_press = True
+
+
+class GuideNotesText(_GuidePointerTarget, tk.Text):
+    focus_on_press = True
+
+
+class GuideAreaTitle(_GuidePointerTarget, tk.Button):
+    pass
+
 
 class AutoHideScrollbar(ttk.Scrollbar):
     """A grid-managed scrollbar that only appears for overflowing content."""
@@ -14,6 +41,77 @@ class AutoHideScrollbar(ttk.Scrollbar):
             self.grid_remove()
         else:
             self.grid()
+
+
+class SettingsSwitch(tk.Frame):
+    """A native checkbutton with a switch indicator and a readable state."""
+
+    def __init__(self, parent, *, variable, language, px, **options):
+        super().__init__(parent)
+        self.variable = variable
+        self.language = language
+        self.px = px
+        self.theme = None
+        self.button = ttk.Checkbutton(self, variable=variable, style="Settings.Switch.TCheckbutton", **options)
+        self.indicator = tk.Canvas(self, width=px(69), height=px(24), bd=0, highlightthickness=0)
+        self.indicator.pack(side="left", padx=(0, px(6)))
+        self.button.pack(side="left", anchor="w")
+        self.indicator.bind("<ButtonRelease-1>", self._click_indicator)
+        self.indicator.bind("<Motion>", self._indicator_cursor)
+        self.traces = [(value, value.trace_add("write", self.draw)) for value in (variable, language)]
+
+    def _indicator_hit(self, event):
+        return (not self.button.instate(("disabled",)) and
+                bool(self.indicator.find_overlapping(event.x, event.y, event.x + 1, event.y + 1)))
+
+    def _click_indicator(self, event):
+        if self._indicator_hit(event):
+            self.button.invoke()
+
+    def _indicator_cursor(self, event):
+        cursor = "hand2" if self._indicator_hit(event) else "arrow"
+        if self.indicator.cget("cursor") != cursor:
+            self.indicator.configure(cursor=cursor)
+
+    def state(self, states):
+        self.button.state(states)
+        self.draw()
+
+    def apply_theme(self, theme, family):
+        self.theme, self.family = theme, family
+        self.configure(bg=theme.control)
+        self.indicator.configure(bg=theme.control)
+        self.draw()
+
+    def draw(self, *_):
+        theme = self.theme
+        if theme is None:
+            return
+        canvas, px = self.indicator, self.px
+        enabled = self.variable.get()
+        disabled = self.button.instate(("disabled",))
+        knob = theme.accent if enabled else theme.text
+        track = mix_color(theme.control, knob, 0.34 if enabled else 0.16)
+        status_color = knob if enabled else mix_color(theme.text, theme.control, 0.25)
+        if disabled:
+            knob, track, status_color = (mix_color(color, theme.control, 0.55)
+                                         for color in (knob, track, status_color))
+        cursor = "arrow" if disabled else "hand2"
+        self.button.configure(cursor=cursor)
+        canvas.configure(cursor="arrow")
+        canvas.delete("all")
+        canvas.create_line(px(10), px(12), px(26), px(12), width=px(17), capstyle="round", fill=track)
+        x = px(26 if enabled else 10)
+        y, radius = px(12), px(6)
+        canvas.create_oval(x-radius, y-radius, x+radius, y+radius, fill=knob, outline="")
+        off, on = ("Off", "On") if self.language.get() == "en" else ("Aus", "Ein")
+        canvas.create_text(px(42), y, text=on if enabled else off, anchor="w", fill=status_color,
+                           font=(self.family, -px(12)), tags="status")
+
+    def destroy(self):
+        for value, trace in self.traces:
+            value.trace_remove("write", trace)
+        super().destroy()
 
 
 class ScrollArrows(tk.Frame):
@@ -39,18 +137,21 @@ class ScrollArrows(tk.Frame):
             button.configure(bg=background, fg=accent, activebackground=background, activeforeground=accent,
                              disabledforeground="#706b61")
 
-    def extent(self, first, last):
+    def extent(self, first, last, *, manage=True):
         above, below = float(first) > 0.00001, float(last) < 0.99999
         if above or below:
-            if not self.winfo_manager():
+            if manage and not self.winfo_manager():
                 if self.inline:
                     self.grid(row=0, column=1, sticky="se", padx=(self.inset, 0))
                 else:
                     self.place(relx=1, rely=1, x=-self.inset, y=-3, anchor="se")
-            self.lift()
+            if manage:
+                self.lift()
             for button, enabled in zip(self.buttons, (above, below)):
-                button.configure(state="normal" if enabled else "disabled")
-        elif self.winfo_manager():
+                state = "normal" if enabled else "disabled"
+                if button.cget("state") != state:
+                    button.configure(state=state)
+        elif manage and self.winfo_manager():
             if self.inline:
                 self.grid_remove()
             else:
@@ -132,6 +233,232 @@ class BrassSlider(tk.Canvas):
             self.create_rectangle(x-w, y-h, x+w, y+h, fill=handle, outline=outline)
             self.create_line(x, y-h+2, x, y+h-2, fill=outline)
 
+
+
+class SettingsSearch(tk.Frame):
+    """Search the current settings controls and reveal the selected result."""
+
+    def __init__(self, parent, pages, page_names, select_page, viewport, sheet, px, normalize, aliases):
+        super().__init__(parent)
+        self.pages, self.page_names = pages, page_names
+        self.select_page = select_page
+        self.viewport, self.sheet = viewport, sheet
+        self.px, self.normalize = px, normalize
+        self.aliases = {normalize(label): normalize(terms) for labels, terms in aliases for label in labels}
+        self.matches = []
+        self.reveal_job = self.highlight_job = None
+        self.query = tk.StringVar(self)
+        self.caption = tk.Label(self, anchor="w", bd=0)
+        self.caption.pack(side="left", anchor="n", padx=(0, px(8)), pady=px(4))
+        self.field = tk.Frame(self)
+        self.field.pack(side="left", fill="both", expand=True)
+        self.entry = tk.Entry(self.field, textvariable=self.query)
+        self.entry.pack(fill="x", ipady=px(3))
+        self.result_panel = tk.Frame(self.field)
+        self.result_panel.columnconfigure(0, weight=1)
+        self.results = tk.Listbox(self.result_panel, height=1, activestyle="none", exportselection=False,
+                                  bd=0, highlightthickness=1)
+        self.results.grid(row=0, column=0, sticky="ew")
+        scroll = AutoHideScrollbar(self.result_panel, orient="vertical", command=self.results.yview,
+                                   style="Settings.Vertical.TScrollbar")
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.results.configure(yscrollcommand=scroll.set)
+        self.results.bind("<ButtonRelease-1>", self._click_result)
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.results.bind(sequence, self._scroll_results)
+        self.outline = [tk.Frame(sheet, bd=0, highlightthickness=0) for _ in range(4)]
+        self.trace = self.query.trace_add("write", self.refresh)
+        for sequence, step in (("<Up>", -1), ("<Down>", 1)):
+            self.entry.bind(sequence, lambda event, step=step: self._move_selection(step))
+            self.results.bind(sequence, lambda event, step=step: self._move_selection(step))
+        for widget in (self.entry, self.results):
+            widget.bind("<Return>", self._choose)
+            widget.bind("<Escape>", self._dismiss_results)
+        parent.bind("<Control-f>", self.focus_search)
+
+    def focus_search(self, _event=None):
+        self.entry.focus_set()
+        self.entry.selection_range(0, "end")
+        return "break"
+
+    def set_language(self, language):
+        self.english = language == "en"
+        self.caption.configure(text="Find a setting" if self.english else "Option suchen")
+        self.refresh()
+
+    def apply_theme(self, theme, family):
+        font = (family, -self.px(40 / 3))
+        self.configure(bg=theme.panel)
+        self.caption.configure(bg=theme.panel, fg=theme.text, font=font)
+        self.field.configure(bg=theme.panel)
+        self.result_panel.configure(bg=theme.panel)
+        self.entry.configure(bg=theme.field_color, fg=theme.text, insertbackground=theme.text,
+                             relief="flat", bd=0, highlightthickness=1,
+                             highlightbackground=theme.edge, highlightcolor=theme.accent, font=font)
+        self.results.configure(bg=theme.control, fg=theme.text, selectbackground=theme.active,
+                               selectforeground=theme.accent, highlightbackground=theme.edge,
+                               highlightcolor=theme.accent, font=font)
+        for line in self.outline:
+            line.configure(bg=theme.accent)
+
+    @staticmethod
+    def _label(widget):
+        variable = widget.cget("textvariable")
+        # Entry key bindings invoke the search trace inside a Tcl procedure.
+        # Widget textvariables belong to the global scope, outside that procedure.
+        return str(widget.tk.globalgetvar(variable) if variable else widget.cget("text")).strip()
+
+    def _entries(self, parent, group=""):
+        widgets = [widget for widget in parent.winfo_children()
+                   if widget.winfo_manager() or isinstance(parent, FlowRow)]
+        for widget in widgets:
+            if isinstance(widget, SettingsSwitch):
+                yield self._label(widget.button), group, widget, widget, ()
+            elif isinstance(widget, tk.Button):
+                yield self._label(widget), group, widget, widget, ()
+            elif isinstance(widget, tk.LabelFrame):
+                heading = self.nametowidget(str(widget.cget("labelwidget")))
+                title = self._label(heading)
+                yield from self._entries(widget, title)
+                yield title, "", heading, heading, ()
+            elif isinstance(widget, (ttk.Combobox, tk.Entry, BrassSlider)):
+                label = self._row_label(widget, widgets)
+                choices = widget.cget("values") if isinstance(widget, ttk.Combobox) else ()
+                if label is not None:
+                    yield self._label(label), group, label, widget, choices
+                elif group and isinstance(widget, ttk.Combobox):
+                    yield group, "", widget, widget, choices
+            elif isinstance(widget, tk.Frame):
+                yield from self._entries(widget, group)
+
+    @staticmethod
+    def _row_label(widget, siblings):
+        position = widget.grid_info()
+        if not position:
+            return None
+        row, column = int(position["row"]), int(position["column"])
+        labels = []
+        for sibling in siblings:
+            if isinstance(sibling, tk.Label):
+                other = sibling.grid_info()
+                if other and int(other["row"]) == row and int(other["column"]) < column:
+                    labels.append((int(other["column"]), sibling))
+        return max(labels, default=(0, None), key=lambda item: item[0])[1]
+
+    def refresh(self, *_):
+        query = self.normalize(self.query.get())
+        self.results.delete(0, "end")
+        self.matches = []
+        if not query:
+            self.result_panel.pack_forget()
+            return
+        matches = []
+        words = query.split()
+        seen = set()
+        for key, page in self.pages.items():
+            name = self.page_names[key][self.english]
+            for title, group, label, target, choices in self._entries(page):
+                if not title:
+                    continue
+                entry = key, title, group
+                if entry in seen:
+                    continue
+                seen.add(entry)
+                normalized_title = self.normalize(title)
+                title_terms = f"{normalized_title} {self.aliases.get(normalized_title, '')}"
+                scope = self.normalize(" ".join((group, name, *choices)))
+                if not all(word in title_terms or word in scope for word in words):
+                    continue
+                rank = (0 if normalized_title == query else 1 if normalized_title.startswith(query)
+                        else 2 if all(word in title_terms for word in words) else 3)
+                matches.append((rank, f"{name} › {title}", key, label, target))
+        matches.sort(key=lambda item: item[0])
+        self.matches = [match[2:] for match in matches]
+        for _, summary, *_ in matches:
+            self.results.insert("end", summary)
+        if matches:
+            self.results.selection_set(0)
+        else:
+            self.results.insert("end", "No settings found" if self.english else "Keine passende Option")
+        self.results.configure(height=min(5, max(1, len(matches))))
+        self.result_panel.pack(fill="x")
+
+    def _move_selection(self, step):
+        if self.matches:
+            current = self.results.curselection()
+            index = min(len(self.matches) - 1, max(0, (current[0] if current else 0) + step))
+            self.results.selection_clear(0, "end")
+            self.results.selection_set(index)
+            self.results.see(index)
+        return "break"
+
+    def _click_result(self, event):
+        index = self.results.nearest(event.y)
+        box = self.results.bbox(index)
+        if box and box[1] <= event.y < box[1] + box[3]:
+            return self._choose(index=index)
+        return "break"
+
+    def _scroll_results(self, event):
+        direction = -1 if event.num == 4 or event.delta > 0 else 1
+        self.results.yview_scroll(direction, "units")
+        return "break"
+
+    def _dismiss_results(self, _event):
+        if self.query.get():
+            self.query.set("")
+            return "break"
+
+    def _choose(self, _event=None, *, index=None):
+        selected = self.results.curselection()
+        index = index if index is not None else (selected[0] if selected else 0)
+        if index < len(self.matches):
+            key, label, target = self.matches[index]
+            self.query.set("")
+            self.clear_highlight()
+            self.select_page(key)
+            self.reveal_job = self.after_idle(lambda: self._reveal(label, target))
+        return "break"
+
+    def _reveal(self, label, target):
+        self.reveal_job = None
+        self.update_idletasks()
+        if not target.winfo_viewable():
+            return
+        sheet_x, sheet_y = self.sheet.winfo_rootx(), self.sheet.winfo_rooty()
+        pad = self.px(2)
+        left = min(label.winfo_rootx(), target.winfo_rootx()) - sheet_x - pad
+        top = min(label.winfo_rooty(), target.winfo_rooty()) - sheet_y - pad
+        right = max(widget.winfo_rootx() + widget.winfo_width() for widget in (label, target)) - sheet_x + pad
+        bottom = max(widget.winfo_rooty() + widget.winfo_height() for widget in (label, target)) - sheet_y + pad
+        region = self.viewport.bbox("all")
+        if region:
+            y = top - (self.viewport.winfo_height() - (bottom - top)) / 2
+            self.viewport.yview_moveto(y / max(1, region[3]))
+        width, height = right - left, bottom - top
+        for line, (x, y, w, h) in zip(self.outline, (
+                (left, top, width, pad), (left, bottom-pad, width, pad),
+                (left, top, pad, height), (right-pad, top, pad, height))):
+            line.place(x=x, y=y, width=w, height=h)
+            line.lift()
+        self.highlight_job = self.after(1750, self.clear_highlight)
+        self.entry.focus_set()
+
+    def clear_highlight(self):
+        if self.reveal_job is not None:
+            self.after_cancel(self.reveal_job)
+            self.reveal_job = None
+        if self.highlight_job is not None:
+            self.after_cancel(self.highlight_job)
+            self.highlight_job = None
+        for line in self.outline:
+            if line.winfo_exists():
+                line.place_forget()
+
+    def destroy(self):
+        self.clear_highlight()
+        self.query.trace_remove("write", self.trace)
+        super().destroy()
 
 
 class SearchCategories(tk.Frame):
@@ -218,9 +545,10 @@ class SearchCategories(tk.Frame):
 class FlowRow(tk.Frame):
     """Wrap controls within the width already assigned by the surrounding pane."""
 
-    def __init__(self, parent, *, bg, gap=4, distribute=False):
+    def __init__(self, parent, *, bg, gap=4, distribute=False, max_columns=None):
         super().__init__(parent, bg=bg, height=1)
         self.distribute = distribute
+        self.max_columns = max_columns
         self.gap = gap
         self.pending = None
         self.bind("<Configure>", self.reflow)
@@ -237,14 +565,16 @@ class FlowRow(tk.Frame):
         children = self.winfo_children()
         if self.distribute and children:
             minimum = max(child.winfo_reqwidth() for child in children)
-            columns = max(1, min(len(children), (available + self.gap) // (minimum + self.gap)))
+            columns = max(1, min(len(children), self.max_columns or len(children),
+                                 (available + self.gap) // (minimum + self.gap)))
             height = max(child.winfo_reqheight() for child in children)
             for start in range(0, len(children), columns):
                 row = children[start:start+columns]
-                usable = available - self.gap * (len(row)-1)
+                cells = columns if self.max_columns else len(row)
+                usable = available - self.gap * (cells-1)
                 for i, child in enumerate(row):
-                    left = i * usable // len(row)
-                    right = (i+1) * usable // len(row)
+                    left = i * usable // cells
+                    right = (i+1) * usable // cells
                     child.place(x=left+i*self.gap, y=(start//columns)*(height+self.gap),
                                 width=right-left, height=height)
             total = ((len(children)-1)//columns+1)*(height+self.gap)-self.gap
@@ -274,9 +604,58 @@ class FlowRow(tk.Frame):
         super().destroy()
 
 
+class AttributeGradientButton(ttk.Button):
+    """A native button whose background blends the class's two attribute colors."""
+
+    def __init__(self, parent, label, action, *, key, colors, surface, ink, font, padding, wraplength):
+        self.style_name = f"ClassTile{key}.TButton"
+        self.style = ttk.Style(parent)
+        root = parent._root()
+        if not hasattr(root, "class_tile_backgrounds"):
+            root.class_tile_backgrounds = {}
+        if key not in root.class_tile_backgrounds:
+            image = tk.PhotoImage(master=root, width=2, height=2)
+            root.class_tile_backgrounds[key] = image
+            element = f"ClassTile{key}.background"
+            self.style.element_create(element, "image", image, width=2, height=2, sticky="nsew")
+            label_element = ("Button.label", {"sticky": "nsew"})
+            padded = ("Button.padding", {"sticky": "nsew", "children": [label_element]})
+            focus = ("Button.focus", {"sticky": "nsew", "children": [padded]})
+            self.style.layout(self.style_name, [(element, {"sticky": "nsew", "children": [focus]})])
+        self.background_image = root.class_tile_backgrounds[key]
+        self.style.configure(self.style_name, width=0, anchor="w", padding=padding, font=font,
+                             foreground=ink, focuscolor=ink, wraplength=wraplength)
+        super().__init__(parent, text=label, command=action, style=self.style_name, cursor="hand2", compound="left")
+        self.fill_stops = tuple(mix_color(surface, color, .28) for color in colors)
+        self.bind("<Configure>", self._paint)
+
+    def set_wraplength(self, width):
+        if int(self.style.lookup(self.style_name, "wraplength")) != width:
+            self.style.configure(self.style_name, wraplength=width)
+
+    def _paint(self, event):
+        width, height = event.width, event.height
+        image = self.background_image
+        signature = width, height, self.fill_stops
+        if getattr(image, "gradient_signature", None) == signature:
+            return
+        image.configure(width=width, height=height)
+        steps = 64
+        fill = [mix_color(*self.fill_stops, i / steps) for i in range(steps + 1)]
+        horizontal = [x * steps / (2 * max(1, width - 1)) for x in range(width)]
+        rows = []
+        for y in range(height):
+            vertical = y * steps / (2 * max(1, height - 1))
+            colors = [fill[round(x + vertical)] for x in horizontal]
+            rows.append("{" + " ".join(colors) + "}")
+        image.put(" ".join(rows))
+        image.gradient_signature = signature
+
+
 class ClickTargets:
-    def __init__(self, guide):
+    def __init__(self, guide, *, locked_controls=()):
         self.guide = guide
+        self.locked_controls = locked_controls
         self.native = guide.app.native
         self.window = tk.Toplevel(guide.window, bg=guide.hud_bg)
         self.window.withdraw()
@@ -351,6 +730,14 @@ class ClickTargets:
             for child in widget.winfo_children():
                 yield from self._widgets(child, rect)
 
+    def _clickable_widgets(self, clip):
+        if self.guide.app.locked_mouse_passthrough:
+            for button in self.locked_controls:
+                if button.winfo_viewable():
+                    yield from self._widgets(button, clip)
+        else:
+            yield from self._widgets(self.guide.shell, clip)
+
     def sync(self):
         self.pending = None
         if not self.enabled or not self.guide.window.winfo_ismapped():
@@ -367,7 +754,7 @@ class ClickTargets:
             self.native_handle = handle
             self.signature = None
         x, y, right, bottom = self._size(self.guide.window)
-        rectangles = tuple(self._widgets(self.guide.shell, (x, y, right, bottom)))
+        rectangles = tuple(self._clickable_widgets((x, y, right, bottom)))
         if not self.guide.app.click_through:
             rectangles = ((self.guide.header, self._size(self.guide.header)), *rectangles)
         dialog = self.guide.lookup_dialog or self.guide.app.welcome or self.guide.app.settings
@@ -417,7 +804,7 @@ class ClickTargets:
         widget, self.pressed = self.pressed, None
         if self.dragging_header:
             self.dragging_header = False
-            self.guide.layout.finish()
+            self.guide._finish_gesture()
             return
         if widget is not None and widget.winfo_exists() and hasattr(widget, "overlay_pointer"):
             widget.overlay_pointer("release", event)
@@ -498,8 +885,9 @@ class InputRegion(ClickTargets):
     the whole guide should take mouse input (edit mode).
     """
 
-    def __init__(self, guide):
+    def __init__(self, guide, *, locked_controls=()):
         self.guide = guide
+        self.locked_controls = locked_controls
         self.native = guide.app.native
         self.window = guide.window
         self.signature = None
@@ -540,7 +928,7 @@ class InputRegion(ClickTargets):
             return
         if self.guide.app.click_through:
             x, y, right, bottom = self._size(self.window)
-            buttons = (rect for _, rect in self._widgets(self.guide.shell, (x, y, right, bottom)))
+            buttons = (rect for _, rect in self._clickable_widgets((x, y, right, bottom)))
             region = self.relative(buttons, (x, y))
         else:
             region = None

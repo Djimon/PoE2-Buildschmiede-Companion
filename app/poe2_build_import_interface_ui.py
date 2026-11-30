@@ -7,7 +7,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 import webbrowser
 
 from poe2_build_editorial import WEBSITE_TOPICS, phase_label
-from poe2_build_import_interface import blank_setup, export_plan, import_plans, new_plan
+from poe2_build_import_interface import CLASS_DE, blank_setup, export_plan, import_plans, new_plan
 from poe2_build_import_interface_tree import BuildImportTree
 from poe2_lexicon import catalogue
 from poe2_build_import_interface_inventory import BuildImportInventoryMixin
@@ -15,10 +15,6 @@ from poe2_build_import_interface_gems import BuildImportGemsMixin
 from poe2_build_import_interface_guide import BuildImportGuideMixin
 from poe2_hud_icons import hud_icon
 from poe2_website_content import BUILD_PLANNER_URL
-
-
-CLASS_DE = {"Ranger": "Waldläuferin", "Witch": "Hexe", "Sorceress": "Zauberin", "Mercenary": "Söldner",
-            "Warrior": "Krieger", "Monk": "Mönch", "Huntress": "Jägerin", "Druid": "Druide"}
 
 
 def _import_interface_bounds(work_area):
@@ -69,9 +65,11 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         tk.Label(header, text=self.text("Build Import Interface", "Build Import Interface"), bg=self.theme.panel,
                  fg=self.theme.accent, font=(app.brand_family, 17, "bold")).pack(side="left")
         self.saved = ttk.Combobox(header, state="readonly", width=18)
-        self.saved.pack(side="left", padx=10)
+        self.saved.pack(side="left", padx=(8, 4))
         self.saved.bind("<<ComboboxSelected>>", self.open_saved)
         self.saved_label = self.text("Plan öffnen …", "Open plan …")
+        self.delete_button = ttk.Button(header, text=self.text("Löschen", "Delete"), command=self.delete_saved)
+        self.delete_button.pack(side="left", padx=(0, 8))
         ttk.Button(header, text=self.text("Speichern", "Save"), style="Primary.BuildImport.TButton",
                    image=self.icon("save", self.theme.selection_text), compound="left", command=self.save).pack(side="right")
         exchange = ttk.Menubutton(header, text="Import / Export", style="BuildImport.TMenubutton")
@@ -298,10 +296,22 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
     def show_saved(self):
         bundled = getattr(self.app, "bundled_plans", {})
         self.saved_ids = [*self.store.plans, *bundled]
-        self.saved.configure(values=[self.saved_label, *(row["name"] for row in self.store.plans.values()),
+        local = self.text("Lokal", "Local")
+        self.saved.configure(values=[self.saved_label, *(f'{local} · {row["name"]}' for row in self.store.plans.values()),
                                      *("Guide · " + row["name"] for row in bundled.values())])
         key = self.key or self.hud_source_key
         self.saved.current(1 + self.saved_ids.index(key) if key in self.saved_ids else 0)
+        self.delete_button.state(["!disabled"] if self.key in self.store.plans else ["disabled"])
+
+    def delete_saved(self):
+        self.app.confirm_delete_imported_build(self.key, self.window)
+
+    def build_deleted(self, key):
+        if self.key == key:
+            self.load(new_plan())
+            self.give_status("Lokaler Build gelöscht.", "Local build deleted.")
+        else:
+            self.show_saved()
 
     def discard(self):
         self.build["name"] = self.name.get().strip()
@@ -397,7 +407,7 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
                 return
             for build in plans:
                 key = next((ident for ident, plan in self.store.plans.items() if plan == build), None)
-                key = key or self.store.save(build)
+                key = key or self.store.save(build, origin="imported")
                 self.app.update_imported_build(key)
                 written.append(key)
         except (OSError, ValueError) as error:

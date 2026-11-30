@@ -11,7 +11,9 @@ from tkinter import ttk
 import webbrowser
 
 from poe2_boss_clips import clip_id
+from poe2_build_art import build_icon
 from poe2_build_editorial import BUILD_TOPICS, PHASE_TOPICS, editorial_lines, phase_label, stage_view
+from poe2_build_import_interface import CLASS_DE
 from poe2_build_loadout import stage_loadout
 from poe2_build_loadout_ui import render_gems, render_items, render_tree_link
 from poe2_build_terms import equipped_gem_ids
@@ -19,13 +21,35 @@ from poe2_build_tree_ui import render_passive_list, render_passive_tree
 from poe2_clip_player import ClipPreview
 from poe2_gif import AnimatedGif
 from poe2_language import BOSS_LANGUAGES, area_label, boss_text, display_label, guide_edit, ui_text
+from poe2_lexicon import catalogue
 from poe2_shared_content import project
 from poe2_overlay_controls import FlowRow
 from poe2_r18_features import GUIDE, hud_check_id
-from poe2_website_content import BUILD_PLANNER_URL
+from poe2_website_content import BUILD_PLANNER_URL, LEGACY_BUILD_CLASSES
 
 
 GUIDE_IMAGES = Path(__file__).resolve().parent / "web" / "images"
+CLASS_ART_KEYS = {label.casefold(): key.casefold() for key, label in CLASS_DE.items()}
+BUILD_BROWSER_CLASS_DE = {**CLASS_DE, "Duelist": "Duellant", "Shadow": "Schatten"}
+
+
+def build_classes(language):
+    classes = catalogue().get("plannerTree", {}).get("classes", {})
+    names = dict.fromkeys([*(classes or CLASS_DE), "Duelist", "Shadow"])
+    return tuple((name, BUILD_BROWSER_CLASS_DE.get(name, name) if language == "de" else name) for name in names)
+
+
+def build_class_photo(master, class_key, size=32):
+    if not isinstance(class_key, str) or not class_key:
+        return None
+    key = class_key.casefold()
+    return build_icon(master, f"art/classes/{CLASS_ART_KEYS.get(key, key)}.webp", size)
+
+
+def build_entry_class(build):
+    return build.get("className") or LEGACY_BUILD_CLASSES.get(build.get("id")) or next(
+        (setup["className"] for stage in build.get("stages", [])
+         if (setup := stage.get("passiveSetup") or {}).get("className")), "")
 
 
 def load_companion(path: Path) -> dict:
@@ -249,7 +273,7 @@ class CompanionPanel:
         self.overlay.refresh_guide()
 
     def render(self, parent, section, mode, level):
-        if not self.data:
+        if section == "boss" and not self.data:
             self._row(parent, "Guide-Daten konnten nicht geladen werden.")
             return
         context = (section, self.boss_id) if section == "boss" else (section,)
@@ -257,14 +281,16 @@ class CompanionPanel:
             self.context = context
             self.expanded = False
         if section == "boss":
-            self._render_boss(parent, mode)
+            self.render_boss(parent, mode)
         else:
             self._render_build(parent, mode, level)
 
-    def _render_boss(self, parent, mode):
+    def render_boss(self, parent, mode, boss=None):
         language = self.overlay.app.language
         tr = lambda text: ui_text(text, language)
-        boss = next((row for row in self.data["bosses"] if row["id"] == self.boss_id), None)
+        inline = boss is not None
+        if boss is None:
+            boss = next((row for row in self.data["bosses"] if row["id"] == self.boss_id), None)
         if boss is None:
             self._row(parent, "This boss guide is unavailable." if language == "en" else
                       "Dieser Boss-Guide ist nicht verfügbar.", tone="muted")
@@ -288,7 +314,8 @@ class CompanionPanel:
                                           term_colors=terms, manual_colors=self.overlay.editor_colors(edit),
                                           **options)
 
-        if mode == "basis" or self.expanded:
+        detailed = mode == "basis" or (not inline and self.expanded)
+        if detailed:
             def has_field(key):
                 return bool(guide_edit("bossEdits", boss["id"], key).get(language, boss.get(key)))
 
@@ -322,7 +349,7 @@ class CompanionPanel:
                     line(body, ("compactSteps", index), step, marker=True)
             else:
                 line(body, ("quick",), boss.get("quick"), marker=True)
-        if mode == "veteran":
+        if mode == "veteran" and not inline:
             self._toggle(parent)
         kind = boss.get("rewardKind", "reward")
         title = {"none": "Fundort", "progress": "Fundort & Fortschritt", "nearby": "Fundort"}.get(kind, "Fundort & Belohnung")
@@ -338,7 +365,7 @@ class CompanionPanel:
         if kind != "none":
             line(body, ("rewardText",), boss.get("rewardText") or boss.get("reward"), label=labels.get(kind, "Belohnung"))
         line(body, ("afterFight",), boss.get("afterFight"), label="Nach dem Sieg")
-        if mode == "basis" or self.expanded:
+        if detailed:
             self._source_card(parent, context, boss.get("sources", []))
 
     def available_builds(self):
@@ -351,8 +378,7 @@ class CompanionPanel:
     def current_build(self, builds=None):
         if builds is None:
             builds = self.available_builds()
-        return next((build for build in builds if build["id"] == self.overlay.app.build_id),
-                    builds[0] if builds else None)
+        return next((build for build in builds if build["id"] == self.overlay.app.build_id), None)
 
     @staticmethod
     def auto_stage(build, level):
@@ -403,18 +429,98 @@ class CompanionPanel:
         window.flash("Could not open the browser." if window.app.language == "en"
                      else "Der Browser konnte nicht geöffnet werden.")
 
-    def planner_website_button(self, parent):
+    def _build_button(self, parent, label, icon, command, *, class_name=""):
         window = self.overlay
-        label = "Open web planner ↗" if window.app.language == "en" else "Web-Planer öffnen ↗"
-        button = window.small_button(parent, label, self.open_planner_website)
-        button.configure(fg=window.theme.accent, highlightbackground=window.theme.accent)
+        button = window.small_button(parent, label, command)
+        size = window.layout.px(18 if class_name else 15)
+        photo = build_class_photo(button, class_name, size)
+        if photo is None:
+            window._set_hud_icon(button, icon, size, window.theme.accent)
+        else:
+            button.configure(image=photo)
+            button.hud_icon = photo
+        button.configure(compound="left", anchor="w")
         return button
 
-    def _render_build(self, parent, mode, level):
+    def _build_heading(self, parent, build):
+        window, app = self.overlay, self.overlay.app
+        en = app.language == "en"
+        key = build["id"]
+        local = key in app.build_import_store.plans
+        source = ("Local" if en else "Lokal") if local else "Guide"
+        title_row = window._favorite_heading(parent, ("builds", key), build["name"], with_content=True)
+        show_labels = app.hud_icon_labels
+        if show_labels:
+            actions = FlowRow(parent, bg=window.hud_bg, gap=window.layout.px(4))
+            actions.pack(fill="x", pady=(0, window.layout.px(4)))
+        else:
+            actions = tk.Frame(title_row, bg=window.hud_bg)
+            actions.pack(side="right", anchor="n", padx=(window.layout.px(4), 0))
+        label = "Switch build" if en else "Build wechseln"
+        action = self._build_button(actions, label, "switch", window._lookup_home)
+        if show_labels:
+            actions.reflow()
+        else:
+            action.configure(compound="none", padx=window.layout.px(3))
+            action.pack(side="left")
+        heading = tk.Label(title_row, text=f"{build['name']}  ·  {source}",
+                           font=window.title_font(13, "bold"), fg=window.theme.accent,
+                           bg=window.hud_bg, anchor="w", justify="left")
+        heading.pack(side="left", fill="x", expand=True, pady=(0, window.layout.px(3)))
+        heading.bind("<Configure>", lambda event: heading.configure(wraplength=max(1, event.width)))
+
+    def _build_choices(self, parent, builds, *, manage_local=False):
+        window, app = self.overlay, self.overlay.app
+        en = app.language == "en"
+        open_build = app.show_build_guide if window.allows("campaign_tools") else app.select_build
+        origins = {"own": ("Eigener Build", "Own build"), "imported": ("Importiert", "Imported"),
+                   "local": ("Lokal", "Local")}
+        for build in builds:
+            key = build["id"]
+            local = key in app.build_import_store.plans and key not in app.bundled_plans
+            prefix = origins[app.build_import_store.origins.get(key, "local")][en] if local else ""
+            label = " · ".join(filter(None, (prefix, build["name"], build.get("author"))))
+            row = window._favorite_heading(parent, ("builds", key), build["name"], with_content=True)
+            if local and manage_local:
+                delete = window.small_button(row, "Delete" if en else "Löschen",
+                                             lambda key=key: app.confirm_delete_imported_build(key, window.window))
+                delete.pack(side="right", padx=(window.layout.px(4), 0))
+            button = self._build_button(row, label, "build", lambda key=key: open_build(key),
+                                        class_name=build_entry_class(build))
+            button.configure(justify="left")
+            button.pack(side="left", fill="x", expand=True, pady=(0, window.layout.px(3)))
+            button.bind("<Configure>", lambda event: event.widget.configure(
+                wraplength=max(1, event.width - window.layout.px(36))))
+
+    def render_build_browser(self, parent, class_name=None):
+        app = self.overlay.app
+        language = app.language
+        en = language == "en"
         builds = self.available_builds()
-        build = self.current_build(builds)
+        if class_name:
+            names = {class_name.casefold(), BUILD_BROWSER_CLASS_DE.get(class_name, class_name).casefold()}
+            builds = [build for build in builds if build_entry_class(build).casefold() in names]
+        if builds:
+            self._build_choices(parent, builds, manage_local=class_name is None)
+        elif class_name:
+            label = "No builds for this class yet." if en else "Für diese Klasse gibt es noch keine Builds."
+            self._row(parent, label, tone="muted")
+        else:
+            label = "No builds saved." if en else "Keine Builds gespeichert."
+            self._row(parent, label, tone="muted")
+
+    def _render_build(self, parent, mode, level):
+        window = self.overlay
+        language = window.app.language
+        english = language == "en"
+        build = self.current_build()
         if not build:
-            self._row(parent, "Build-Daten konnten nicht geladen werden.")
+            self.build_id = self.stage_id = ""
+            window.build_reference_context = ()
+            window.build_gem_ids = ()
+            window._favorite_heading(parent, ("menu", "build"), "Build guide" if english else "Build-Guide")
+            choose = "Choose build" if english else "Build auswählen"
+            window._lookup_tiles(parent, ((choose, "build", "#8eb6ff", window._lookup_home),))
             return
         if self.build_id != build["id"]:
             self.build_id = build["id"]
@@ -424,23 +530,17 @@ class CompanionPanel:
         if self.stage_id and not any(row["id"] == self.stage_id for row in stages):
             self.stage_id = ""
         selected = self.stage_for_level(build, level)
-        language = self.overlay.app.language
-        english = language == "en"
         stage = stage_view(selected, language, keep_references=True)
         self.overlay.build_reference_context = (build["id"], stage["id"])
         self.overlay.build_gem_ids = equipped_gem_ids(stage)
         gap = self.overlay.layout.px(3)
-        build_labels = [" · ".join(filter(None, (row["name"], row.get("author")))) for row in builds]
-        self._controls(parent, build_labels, builds.index(build),
-                       lambda index: self.overlay.app.select_build(builds[index]["id"]), gap=gap)
+        self._build_heading(parent, build)
         automatic = self.auto_stage(build, level)
         auto_mode = "Auto" if automatic["min_level"] <= min(level, 100) else ("Preview" if english else "Vorschau")
         auto_label = phase_label(automatic, language)
         self._controls(parent, [f"{auto_mode} · {auto_label}", *(phase_label(row, language) for row in stages)],
                        0 if not self.stage_id else stages.index(selected) + 1,
                        lambda index: self._pick_stage(stages[index - 1]["id"] if index else ""), gap=gap)
-        if self.overlay.allows("campaign_tools"):
-            self.planner_website_button(parent).pack(anchor="w", pady=(0, gap))
         self._build_overview(parent, ("build", build["id"]), build, language)
         context = ("build", build["id"], stage["id"])
         compact = mode == "veteran"

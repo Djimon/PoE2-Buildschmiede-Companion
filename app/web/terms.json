@@ -2299,13 +2299,14 @@
     "term.cold": {
       "role": "mod",
       "aliases": [
-        "+10 % Kälteresistenz"
+        "+10 % Kälteresistenz",
+        "+10 % Cold Resistance"
       ],
       "templateKey": "cold",
       "labels": {
         "de": "+10 % Kältewiderstand",
         "en": "+10% Cold Resistance",
-        "hybrid": "+10 % Kälteresistenz"
+        "hybrid": "+10 % Cold Resistance"
       }
     },
     "term.crop_circle": {

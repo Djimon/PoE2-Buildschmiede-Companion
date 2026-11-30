@@ -324,7 +324,7 @@
         "Frostkreise → raus · Eisnova → Lücke",
         "Tote Wölfe → Abstand"
       ],
-      "rewardText": "Benutze nach dem Kampf den Head of the Winter Wolf im Inventar für dauerhaft +10 % Kälteresistenz.",
+      "rewardText": "Benutze nach dem Kampf den Head of the Winter Wolf im Inventar für dauerhaft +10 % Cold Resistance.",
       "questRef": {
         "routeId": "a1-clearfell-exit",
         "checkId": "run:beira-reward"
@@ -834,7 +834,7 @@
       "reward": "Sprich im Lager mit dem Hooded One, um nach Akt 2 zu reisen.",
       "quick": "Im Nebel beim Ende jeder Zeile seitlich aus der Sturmlinie.",
       "window": "",
-      "prep": "Kältewiderstand hilft gegen die Frostangriffe der Wolfsgestalt. Falls du in Freythorn einen Sapphire Charm mitgenommen hast, rüste ihn hier aus.",
+      "prep": "Cold Resistance hilft gegen die Frostangriffe der Wolfsgestalt. Falls du in Freythorn einen Sapphire Charm mitgenommen hast, rüste ihn hier aus.",
       "attacks": [
         {
           "name": "Eiskäfig",
@@ -2001,7 +2001,7 @@
       ],
       "plan": "Zieh die ausgegrabenen Gegner vom pulsierenden Boden weg. So kannst du sie auf freier Fläche bekämpfen.",
       "build_tips": {
-        "whirling-assault": "Cascade kann hier wegen der Kälteresistenz länger brauchen. Nutze den freien Winkel oder lass das optionale Gefecht stehen."
+        "whirling-assault": "Cascade kann hier wegen der Cold Resistance des Gegners länger brauchen. Nutze den freien Winkel oder lass das optionale Gefecht stehen."
       },
       "rewardKind": "none"
     },

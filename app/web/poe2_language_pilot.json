@@ -212,6 +212,10 @@
       "de": "HUD bearbeiten",
       "en": "Edit HUD"
     },
+    "Maus bei gesperrtem HUD durchlassen": {
+      "de": "Maus bei gesperrtem HUD durchlassen",
+      "en": "Pass mouse input through when locked"
+    },
     "Overlay beenden": {
       "de": "Overlay beenden",
       "en": "Quit overlay"
@@ -298,12 +302,24 @@
       "en": "Start / stop boss timer",
       "de": "Kampfzeit starten / stoppen"
     },
-    "Beispiele  F6 · F7 · Strg+Alt+R  |  leer = aus": {
-      "en": "Examples  F6 · F7 · Ctrl+Alt+R  |  blank = disabled"
+    "Beispiele  9 · F6 · Strg+Alt+R · Num9  |  leer = aus": {
+      "en": "Examples  9 · F6 · Ctrl+Alt+R · Num9  |  blank = disabled"
     },
     "Hotkeys speichern": {
       "en": "Save hotkeys",
       "de": "Tastenkürzel speichern"
+    },
+    "Optionen öffnen": {
+      "en": "Open settings"
+    },
+    "HUD-Inhalte ein- / ausblenden": {
+      "en": "Show / hide HUD content"
+    },
+    "Nachschlagen öffnen": {
+      "en": "Open lookup"
+    },
+    "Kompakt / Ausführlich umschalten": {
+      "en": "Switch compact / detailed view"
     },
     "Kontrollzentrum": {
       "en": "Control centre"
@@ -426,7 +442,7 @@
       "en": "Fight plan"
     },
     "Signal": {
-      "en": "Tell"
+      "en": "Watch for"
     },
     "Reaktion": {
       "en": "Response"
@@ -516,11 +532,20 @@
     "Unbekannte Kombination: {key}": {
       "en": "Unknown combination: {key}"
     },
-    "Ungültige Taste {key}. Nutze z. B. F6 oder Strg+Alt+R.": {
-      "en": "Invalid key {key}. Try F6 or Ctrl+Alt+R."
+    "Ungültige Taste {key}. Nutze z. B. 9, F6 oder Strg+Alt+R.": {
+      "en": "Invalid key {key}. Try 9, F6 or Ctrl+Alt+R."
     },
     "{key} ist im Guide bereits belegt.": {
       "en": "{key} is already assigned in the guide."
+    },
+    "{key} kann auf dieser Tastatur nicht als eigenes globales Tastenkürzel verwendet werden.": {
+      "en": "{key} cannot be assigned as a distinct global shortcut on this keyboard."
+    },
+    "{key} konnte nicht global registriert werden. Die Taste oder Kombination ist möglicherweise belegt.": {
+      "en": "{key} could not be registered as a global shortcut. The key or combination may already be in use."
+    },
+    "Globale Tastenkürzel sind momentan nicht verfügbar.": {
+      "en": "Global shortcuts are currently unavailable."
     },
     "Begriffe erklären": {
       "en": "Explain terms"
@@ -1521,7 +1546,7 @@
           "tone": "success",
           "lines": [
             {
-              "hybrid": "Suche bei den vereisten Baumstämmen nach Beira of the Rotten Pack. Besiege sie und benutze den Head of the Winter Wolf für dauerhaft +10 % Kälteresistenz.",
+              "hybrid": "Suche bei den vereisten Baumstämmen nach Beira of the Rotten Pack. Besiege sie und benutze den Head of the Winter Wolf für dauerhaft +10 % Cold Resistance.",
               "de": "Suche bei den vereisten Baumstämmen nach Beira des Verrotteten Rudels. Besiege sie und benutze den Kopf des Winterwolfs für dauerhaft +10 % Kältewiderstand.",
               "en": "Look for Beira of the Rotten Pack near the frozen logs. Defeat her and use the Head of the Winter Wolf for permanent +10% Cold Resistance.",
               "checkId": "run:beira-reward",
@@ -1539,7 +1564,7 @@
                 "hybrid": {
                   "Beira of the Rotten Pack": "term.beira",
                   "Head of the Winter Wolf": "quest_item.head_of_the_winter_wolf",
-                  "+10 % Kälteresistenz": "term.cold"
+                  "+10 % Cold Resistance": "term.cold"
                 }
               }
             }
@@ -1654,7 +1679,7 @@
         },
         {
           "section": "Permanenter Bonus",
-          "hybrid": "Beira besiegen → Head of the Winter Wolf benutzen → +10 % Kälteresistenz",
+          "hybrid": "Beira besiegen → Head of the Winter Wolf benutzen → +10 % Cold Resistance",
           "de": "Beira besiegen → Kopf des Winterwolfs benutzen → +10 % Kältewiderstand",
           "en": "Defeat Beira → use the Head of the Winter Wolf → +10% Cold Resistance",
           "checkId": "run:beira-reward",
@@ -1672,7 +1697,7 @@
             "hybrid": {
               "Beira": "term.beira",
               "Head of the Winter Wolf": "quest_item.head_of_the_winter_wolf",
-              "+10 % Kälteresistenz": "term.cold"
+              "+10 % Cold Resistance": "term.cold"
             }
           }
         },
@@ -4115,9 +4140,9 @@
     },
     "a1-grelwood-river": {
       "text": {
-        "hybrid": "Suche zuerst an einer Außenecke den Ausgang nach The Red Vale. Dort sammelst du die drei Runen für Renly. Die Karte ist rautenförmig. Die vier Orte im Inneren bilden eine kleinere Raute.",
-        "de": "Suche zuerst an einer Außenecke den Ausgang ins Rote Tal. Dort sammelst du die drei Runen für Renly. Die Karte ist rautenförmig. Die vier Orte im Inneren bilden eine kleinere Raute.",
-        "en": "First, look for the exit to The Red Vale at an outer corner. You’ll collect three runes there for Renly. The map is diamond-shaped, with four landmarks forming a smaller diamond inside.",
+        "hybrid": "Sobald du den Fluss findest, folge ihm flussaufwärts bis zum Eingang nach The Red Vale. Dort sammelst du die drei Runen für Renly. Die Karte ist rautenförmig, und die vier Orte im Inneren bilden eine kleinere Raute.",
+        "de": "Sobald du den Fluss findest, folge ihm flussaufwärts bis zum Eingang ins Rote Tal. Dort sammelst du die drei Runen für Renly. Die Karte ist rautenförmig, und die vier Orte im Inneren bilden eine kleinere Raute.",
+        "en": "When you find the river, follow it upstream to the entrance to The Red Vale. Collect the three runes for Renly there. The map is diamond-shaped, with four landmarks forming a smaller diamond inside.",
         "termRefs": {
           "de": {
             "Rote Tal": "area.red_vale",
@@ -4137,9 +4162,9 @@
         }
       },
       "compact": {
-        "hybrid": "Außenecke → The Red Vale · 3 Runen für Renly",
-        "de": "Außenecke → Rotes Tal · 3 Runen für Renly",
-        "en": "Outer corner → The Red Vale · 3 runes for Renly",
+        "hybrid": "Flussaufwärts → The Red Vale · 3 Runen für Renly",
+        "de": "Flussaufwärts → Rotes Tal · 3 Runen für Renly",
+        "en": "River upstream → The Red Vale · 3 runes for Renly",
         "termRefs": {
           "de": {
             "Rotes Tal": "area.red_vale",
@@ -7305,7 +7330,7 @@
           "tone": "optional",
           "lines": [
             {
-              "hybrid": "Beim Elemental Offering kannst du eine der drei Truhen wählen. Rubin gibt Feuerwiderstand, Saphir Kältewiderstand und Topas Blitzwiderstand. Topas ist praktisch, wenn dir vor Jamanra Blitzwiderstand fehlt.",
+              "hybrid": "Beim Elemental Offering kannst du eine der drei Truhen wählen. Rubin gibt Feuerwiderstand, Saphir Cold Resistance und Topas Blitzwiderstand. Topas ist praktisch, wenn dir vor Jamanra Blitzwiderstand fehlt.",
               "de": "Beim Elementaropfer kannst du eine der drei Truhen wählen. Rubin gibt Feuerwiderstand, Saphir Kältewiderstand und Topas Blitzwiderstand. Topas ist praktisch, wenn dir vor Jamanra Blitzwiderstand fehlt.",
               "en": "At the Elemental Offering, choose one of three chests. Ruby gives Fire Resistance, Sapphire Cold Resistance and Topaz Lightning Resistance. Topaz is useful if you need Lightning Resistance before Jamanra.",
               "checkId": "route:a2-buried-offering",
@@ -7325,7 +7350,7 @@
                 "hybrid": {
                   "Elemental Offering": "act2.offering",
                   "Feuerwiderstand": "modifier.fire_resistance",
-                  "Kältewiderstand": "modifier.cold_resistance",
+                  "Cold Resistance": "modifier.cold_resistance",
                   "Blitzwiderstand": "modifier.lightning_resistance"
                 }
               }
@@ -13850,22 +13875,28 @@
           "tone": "quest",
           "lines": [
             {
-              "hybrid": "Bring eine Humming Pearl zu Rog. Er tauscht sie gegen ein seltenes Perlmuttamulett mit Widerstand gegen alle Elemente.",
-              "de": "Bring eine Summende Perle zu Rog. Er tauscht sie gegen ein seltenes Perlmuttamulett mit Widerstand gegen alle Elemente.",
-              "en": "Give Rog a Humming Pearl for a rare Pearlescent Amulet with resistance to all elements.",
+              "hybrid": "Bring die Humming Pearl, die du nach dem Hinterhalt an der Beckoning Clam in den Singing Caverns findest, zu Rog. Er tauscht sie gegen ein seltenes Perlmuttamulett mit Widerstand gegen alle Elemente.",
+              "de": "Bring die Summende Perle, die du nach dem Hinterhalt an der Lockenden Muschel in den Singenden Höhlen findest, zu Rog. Er tauscht sie gegen ein seltenes Perlmuttamulett mit Widerstand gegen alle Elemente.",
+              "en": "Give Rog the Humming Pearl you find at the Beckoning Clam in the Singing Caverns after clearing the ambush. He trades it for a rare Pearlescent Amulet with resistance to all elements.",
               "checkId": "run:a4-town-pearl",
               "termRefs": {
                 "de": {
+                  "Lockenden Muschel": "act4.clam",
+                  "Singenden Höhlen": "act4.singing",
                   "Summende Perle": "act4.pearl",
                   "Rog": "npc.rog",
                   "seltenes Perlmuttamulett": "rare.rare_pearlescent_amulet"
                 },
                 "en": {
+                  "Beckoning Clam": "act4.clam",
+                  "Singing Caverns": "act4.singing",
                   "Rog": "npc.rog",
                   "Humming Pearl": "act4.pearl",
                   "rare Pearlescent Amulet": "rare.rare_pearlescent_amulet"
                 },
                 "hybrid": {
+                  "Beckoning Clam": "act4.clam",
+                  "Singing Caverns": "act4.singing",
                   "Humming Pearl": "act4.pearl",
                   "Rog": "npc.rog",
                   "seltenes Perlmuttamulett": "rare.rare_pearlescent_amulet"
@@ -16157,7 +16188,7 @@
           "tone": "success",
           "lines": [
             {
-              "hybrid": "Schließe jeden Prüfplatz, den du brauchst, ab und tausche die leere Tätowierung beim Totem ein. Tawhoa gibt +5 Geschick oder +5 % Blitzwiderstand, Tasalio +5 Intelligenz oder +5 % Kältewiderstand, Ngamahu +5 Stärke oder +5 % Feuerwiderstand. Benutze die gewählte Tätowierung dauerhaft.",
+              "hybrid": "Schließe jeden Prüfplatz, den du brauchst, ab und tausche die leere Tätowierung beim Totem ein. Tawhoa gibt +5 Geschick oder +5 % Blitzwiderstand, Tasalio +5 Intelligenz oder +5 % Cold Resistance, Ngamahu +5 Stärke oder +5 % Feuerwiderstand. Benutze die gewählte Tätowierung dauerhaft.",
               "de": "Schließe jeden Prüfplatz, den du brauchst, ab und tausche die leere Tätowierung beim Totem ein. Tawhoa gibt +5 Geschick oder +5 % Blitzwiderstand, Tasalio +5 Intelligenz oder +5 % Kältewiderstand, Ngamahu +5 Stärke oder +5 % Feuerwiderstand. Benutze die gewählte Tätowierung dauerhaft.",
               "en": "Complete each test you want and trade its blank tattoo at the totem. Tawhoa gives +5 Dexterity or +5% Lightning Resistance, Tasalio +5 Intelligence or +5% Cold Resistance, and Ngamahu +5 Strength or +5% Fire Resistance. Use each chosen tattoo to apply it permanently.",
               "checkId": "run:a4-halls-tattoos",
@@ -16174,7 +16205,7 @@
                 },
                 "hybrid": {
                   "Blitzwiderstand": "modifier.lightning_resistance",
-                  "Kältewiderstand": "modifier.cold_resistance",
+                  "Cold Resistance": "modifier.cold_resistance",
                   "Feuerwiderstand": "modifier.fire_resistance"
                 }
               }
