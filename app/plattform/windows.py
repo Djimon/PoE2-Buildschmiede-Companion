@@ -15,11 +15,11 @@ from plattform import game_boss_header_region, game_panel_header_height, is_poe2
 from .windows_panel_ocr import WindowsPanelOCR
 from poe2_hotkeys import HUD_HOTKEYS, timer_bindings  # noqa: F401  (re-exported for older imports)
 from poe2_hotkeys import HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY
-from poe2_overlay_version import APP_NAME, BUILD, BUILD_LABEL, running_guide_build
+from poe2_overlay_version import APP_NAME, BUILD, BUILD_LABEL, LEGACY_WINDOW_TITLES, running_guide_build
 
 
 WM_MOUSEWHEEL = 0x020A
-GUIDE_WINDOWS = {f"{APP_NAME} – Kampagne", f"{APP_NAME} – Endgame & Atlas"}
+GUIDE_WINDOWS = LEGACY_WINDOW_TITLES | {APP_NAME, f"{APP_NAME} – Kampagne", f"{APP_NAME} – Endgame & Atlas"}
 
 
 def _bind(dll, name, result, *args):
@@ -65,6 +65,8 @@ class WindowsOverlay:
     color_key = True  # the HUD's TRANSPARENT colour is invisible and lets clicks through
     COLOR_KEY = 0x00010101
     LAYERED = 0x00080000
+    APP_WINDOW = 0x00040000
+    TOPMOST = 0x00000008
     TOOL_WINDOW = 0x00000080
     TRANSPARENT_STYLE = 0x00000020
     NO_ACTIVATE = 0x08000000
@@ -89,9 +91,11 @@ class WindowsOverlay:
         self.monitor_from_rect = _bind(user, "MonitorFromRect", w.HMONITOR, c.POINTER(w.RECT), w.DWORD)
         self.monitor_info = _bind(user, "GetMonitorInfoW", w.BOOL, w.HMONITOR, c.POINTER(MonitorInfo))
         self.cursor_pos = _bind(user, "GetCursorPos", w.BOOL, c.POINTER(w.POINT))
+        self.window_from_point = _bind(user, "WindowFromPoint", w.HWND, w.POINT)
         self.window_rect = _bind(user, "GetWindowRect", w.BOOL, w.HWND, c.POINTER(w.RECT))
         self.window_pos = _bind(user, "SetWindowPos", w.BOOL,
                                 w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT)
+        self.redraw_window = _bind(user, "RedrawWindow", w.BOOL, w.HWND, c.POINTER(w.RECT), w.HRGN, w.UINT)
         self.get_style = _bind(user, "GetWindowLongW", w.LONG, w.HWND, c.c_int)
         self.set_style = _bind(user, "SetWindowLongW", w.LONG, w.HWND, c.c_int, w.LONG)
         set_window_long = "SetWindowLongPtrW" if c.sizeof(c.c_void_p) == 8 else "SetWindowLongW"
@@ -153,12 +157,12 @@ class WindowsOverlay:
                             raise c.WinError(c.get_last_error())
                         return False
                     if pid not in requested and self._request_guide_close(pid):
-                        logging.info("Vorherigen PoE2 Ingame Guide zum Schließen aufgefordert.")
+                        logging.info("Vorheriges Runbook-Fenster zum Schließen aufgefordert.")
                         requested.add(pid)
             finally:
                 self.close_handle(handle)
             if time.monotonic() >= deadline:
-                raise RuntimeError(f"Ein anderer Ingame Guide läuft noch. Beende ihn mit F10 und starte {BUILD_LABEL} erneut.")
+                raise RuntimeError(f"Eine andere Runbook-Instanz läuft noch. Beende ihn mit F10 und starte {BUILD_LABEL} erneut.")
             time.sleep(.08)
 
     def _running_overlay(self):
@@ -417,7 +421,7 @@ class WindowsOverlay:
             if not self.set_window_long_ptr(hwnd, -8, self.hwnd(owner)) and c.get_last_error():  # GWLP_HWNDPARENT
                 raise c.WinError(c.get_last_error())
         original = self._style(hwnd)
-        desired = (original | self.LAYERED | self.TOOL_WINDOW) & ~self.PASS_THROUGH
+        desired = (original | self.LAYERED | self.TOOL_WINDOW) & ~(self.PASS_THROUGH | self.APP_WINDOW)
         if enabled:
             desired |= self.PASS_THROUGH
         elif no_activate:
@@ -436,6 +440,26 @@ class WindowsOverlay:
         except OSError:
             self._set_extended_style(hwnd, original)
             raise
+
+    def set_desktop_mode(self, window):
+        hwnd = self.hwnd(window)
+        original = self._style(hwnd)
+        desired = (original | self.APP_WINDOW) & ~(self.LAYERED | self.TOOL_WINDOW | self.PASS_THROUGH)
+        was_topmost = bool(original & self.TOPMOST)
+        if original == desired and not was_topmost:
+            return
+        if original != desired:
+            self._set_extended_style(hwnd, desired)
+        flags = 0x0001 | 0x0002 | 0x0010 | 0x0020  # NOSIZE | NOMOVE | NOACTIVATE | FRAMECHANGED
+        insert_after = w.HWND(-2) if was_topmost else None  # HWND_NOTOPMOST
+        if not was_topmost:
+            flags |= 0x0004  # NOZORDER
+        if not self.window_pos(hwnd, insert_after, 0, 0, 0, 0, flags):
+            raise c.WinError(c.get_last_error())
+        if original & self.LAYERED:
+            # Discard the old composited HUD surface and repaint the desktop frame and its children.
+            flags = 0x0001 | 0x0004 | 0x0080 | 0x0400  # INVALIDATE | ERASE | ALLCHILDREN | FRAME
+            self.redraw_window(hwnd, None, None, flags)
 
     def start_hotkeys(self, queue):
         self.worker = Thread(target=self._hotkeys, args=(queue,), daemon=True)
@@ -498,22 +522,27 @@ class WindowsOverlay:
             self.unregister(None, ident)
         return installed, polled
 
-    def set_wheel_target(self, owner, rect, exclude=None):
+    def set_wheel_target(self, owner, rect, exclude=None, *, hover_window=None):
         if rect is not None:
-            self.wheel_target = (owner, rect, exclude)
+            hwnd = self.hwnd(hover_window) if hover_window is not None else None
+            self.wheel_target = (owner, rect, exclude, hwnd)
         elif self.wheel_target is not None and self.wheel_target[0] is owner:
             self.wheel_target = None
 
     def _wheel_event(self, queue, code, message, address):
         target = self.wheel_target
         if code >= 0 and message == WM_MOUSEWHEEL and target is not None:
-            owner, (left, top, right, bottom), exclude = target
+            owner, (left, top, right, bottom), exclude, hover_hwnd = target
             mouse = c.cast(address, c.POINTER(MouseEvent)).contents
             x, y = mouse.point.x, mouse.point.y
             covered = exclude and exclude[0] <= x < exclude[2] and exclude[1] <= y < exclude[3]
             if not covered and left <= x < right and top <= y < bottom:
                 delta = c.c_short(mouse.data >> 16).value
-                if delta:
+                # The active desktop window already receives normal Tk events.
+                # Use the actual window under the pointer when the guide is in the background.
+                if delta and (hover_hwnd is None or (
+                        self.foreground_window() != hover_hwnd
+                        and self.ancestor(self.window_from_point(mouse.point), 2) == hover_hwnd)):
                     queue.put((owner, delta))
                     return 1
         return self.next_mouse_hook(None, code, message, address)

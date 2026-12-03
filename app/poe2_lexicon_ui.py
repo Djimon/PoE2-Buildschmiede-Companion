@@ -1,6 +1,6 @@
 """Native browser for the public Lexicon inside the HUD search."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 import tkinter as tk
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
@@ -8,16 +8,18 @@ import webbrowser
 
 from poe2_affix_catalog import tag_label
 from poe2_build_art import build_icon
+from poe2_hud_icons import hud_icon
 from poe2_term_tooltip import tooltip_art_ref
 from poe2_language import display_label
-from poe2_lexicon_explain import augments, currencies, entry_copy, league_sections
+from poe2_lexicon_explain import augments, compact_league_copy, compact_practice, currencies, entry_copy, league_sections
 from poe2_lexicon import (AFFIX_SIDES, GERMAN_ITEM_TYPES, GROUPS, ITEM_KINDS, MECHANICS_LABELS, NODE_KINDS, TOPICS,
-                          affix_weight, base_items, bundled_lexicon, catalogue, german_stat_translations, league_guides,
+                          affix_weight, base_items, bundled_lexicon, catalogue, gem_tags, german_stat_translations, league_guides,
                           lexicon_guides, lineage_sources, public_name, public_stats, web_url)
-from poe2_overlay_controls import FlowRow
+from poe2_overlay_controls import FlowRow, detail_action, detail_variant
 from poe2_overlay_lookup import (AFFIX_TIPS, GEM_ATTRIBUTE_BADGES, PAGE_SIZE, catalogue_entries, editorial_entries, find_entries,
                                  lexicon_search_entries, lexicon_terms_and_items, lineage_support_entries,
-                                 lookup_gem_attributes, lookup_kind, lookup_tag, make, modifier_entries, published_terms)
+                                 lookup_alternate_title, lookup_favorite_path, lookup_gem_attributes, lookup_kind, lookup_tag,
+                                 make, modifier_entries, published_terms, search_entries)
 from poe2_overlay_theme_art import mix_color
 from poe2_r18_features import PALETTE
 from poe2_website_content import localized_text
@@ -39,7 +41,7 @@ LEAGUE_VISUALS = {
     "ritual": ("#f09baa", "currency.an-audience-with-the-king"),
     "essence": ("#83caee", "currency.essence-of-the-body"),
     "azmeri-spirit": ("#7fd6b2", "currency.wolf-idol"),
-    "breach": ("#e1a0e4", "currency.breach-splinter"),
+    "breach": ("#e1a0e4", "topics/breach.webp"),
     "expedition": ("#edc482", "currency.expedition-logbook"),
     "aldur": ("#8bd4dd", "currency.the-runefathers-alloy"),
     "atziri": ("#f6a08a", "currency.vaal-armourers-infuser"),
@@ -132,10 +134,6 @@ def _is_game_mechanic(record):
     return record.get("mechanic") and record["id"] not in league_guides()
 
 
-def _is_lineage_support(record):
-    return "Lineage" in (tag.strip() for tag in (record.get("tags") or "").split(","))
-
-
 @dataclass
 class LexiconBrowser:
     query: str = ""
@@ -144,6 +142,7 @@ class LexiconBrowser:
     variant_page: int = 0
     base: dict | None = None
     show_original: bool = False
+    detail_overrides: dict = field(default_factory=dict)
 
     @property
     def category(self):
@@ -155,6 +154,7 @@ class LexiconBrowser:
         if website is None:
             website = bundled_lexicon()
         group = self.category
+        mechanics = self.group == "mechanics" or (group == "terms" and self.facet == "mechanics")
         # The default search may look across tabs. A selected tab or base
         # can still narrow that same query.
         if group == "all" and self.query:
@@ -171,20 +171,21 @@ class LexiconBrowser:
             entries = modifier_entries(language, self.base)
         else:
             entries = published_terms(language, website)
-            if self.group == "mechanics" or (group == "terms" and self.facet == "mechanics"):
+            if mechanics:
                 entries = (entry for entry in entries if _is_game_mechanic(entry.target["row"]))
-                return find_entries(entries, self.query, "lexicon")
-            if group == "league":
+            elif group == "league":
                 entries = (entry for entry in entries if entry.target["row"]["id"] in league_guides())
-        if self.facet:
+        if self.facet and not mechanics:
             def facet(entry):
                 if group == "terms":
                     return entry.target["row"].get("topic")
                 if group == "supports":
-                    return "lineage" if _is_lineage_support(entry.target["row"]) else ""
+                    return "lineage" if lookup_kind(entry) == "lineage" else ""
                 return entry.target.get("side" if group == "mods" else "facet")
             entries = (entry for entry in entries if facet(entry) == self.facet)
-        return find_entries(entries, self.query, "lexicon")
+        if self.query:
+            return search_entries(entries, self.query, browse_scopes=True, limit=None, complete=True)
+        return find_entries(entries, "", "lexicon")
 
 
 def gem_attribute_badges(window, parent, entry):
@@ -226,6 +227,18 @@ def render_lexicon(window, parent):
 
         canvas.detail_at_point = title_at_point
         window.app.term_tips.register(canvas)
+
+    def article_detail_action(label, callback, *, compact):
+        widget = window.small_button(parent, label, callback)
+        accent = theme.accent
+        icon = hud_icon(widget, "detailed" if compact else "compact", window._icon_pixels(15), accent)
+        widget.configure(image=icon, compound="left", fg=accent, activeforeground=accent,
+                         bg=mix_color(theme.control, accent, .18), activebackground=mix_color(theme.control, accent, .30),
+                         padx=px(8), pady=px(3), highlightthickness=px(1),
+                         highlightbackground=mix_color(theme.edge, accent, .48), highlightcolor=accent,
+                         wraplength=px(180), justify="left")
+        widget.icon = icon
+        widget.pack(anchor="w", padx=px(8), pady=(px(1), px(6)))
 
     def article_badge(value, entry, accent):
         color = window.lookup_badge_color(entry, accent)
@@ -276,7 +289,8 @@ def render_lexicon(window, parent):
 
     if window.lookup_entry:
         _render_article(window, language, message, row, button, link, pages, picture=picture,
-                        title=article_title, badge=article_badge, button_art=button_art)
+                        title=article_title, badge=article_badge, button_art=button_art,
+                        detail_control=article_detail_action)
         return
 
     def set_facet(facet):
@@ -320,12 +334,12 @@ def render_lexicon(window, parent):
     end = min(start + PAGE_SIZE, len(matches))
     message(f"{start + 1}–{end} / {len(matches)}", tone="muted", points=9)
     for entry in matches[start:end]:
+        alternate = lookup_alternate_title(entry, language) if browser.query else ""
         if entry.target["group"] in {"pools", "affixes"}:
-            render_modifier_preview(window, parent, entry, language)
+            render_modifier_preview(window, parent, entry, language, alternate=alternate)
             continue
         accent, ref = lexicon_entry_visual(entry)
-        subtitle = _preview_subtitle(entry, language)
-        caption = f"{entry.title}\n{subtitle}" if subtitle else entry.title
+        caption = "\n".join(filter(None, (entry.title, alternate, _preview_subtitle(entry, language))))
         result = tk.Frame(parent, bg=parent.cget("background"))
         result.pack(fill="x", padx=px(4), pady=(0, px(3)))
         widget = button(result, caption, lambda entry=entry: window._pick_lookup(entry))
@@ -405,8 +419,10 @@ def _lineage_related(target, language, website):
 
 
 def league_visual(slug):
-    accent, icon_id = LEAGUE_VISUALS.get(slug, (None, ""))
-    return accent, currencies().get(icon_id, {}).get("imageLocal")
+    accent, icon_ref = LEAGUE_VISUALS.get(slug, (None, ""))
+    if icon_ref.startswith("currency."):
+        icon_ref = currencies().get(icon_ref, {}).get("imageLocal")
+    return accent, icon_ref or None
 
 
 @lru_cache(maxsize=2)
@@ -440,8 +456,6 @@ def lexicon_entry_visual(entry):
 
 def _preview_subtitle(entry, language):
     target = entry.target
-    if target.get("facet") == "support" and _is_lineage_support(target["row"]):
-        return display_label(LINEAGE_LABELS, language)
     if target["group"] != "terms":
         return " · ".join(entry.details)
     record = target["row"]
@@ -473,7 +487,7 @@ def _modifier_tags(window, row, tags, language, *, context=(), action=None):
         pill(tag_label(tag, language), color if color != style.get("defaultTagColor") else None)
 
 
-def render_modifier_preview(window, parent, entry, language):
+def render_modifier_preview(window, parent, entry, language, *, alternate=""):
     px = window.layout.px
     card = tk.Frame(parent, bg=window.theme.control)
     card.pack(fill="x", padx=px(4), pady=(0, px(3)))
@@ -482,7 +496,7 @@ def render_modifier_preview(window, parent, entry, language):
         window._pick_lookup(entry)
         return "break"
 
-    title = window.small_button(card, entry.title, open_entry)
+    title = window.small_button(card, "\n".join(filter(None, (entry.title, alternate))), open_entry)
     title.configure(anchor="w", justify="left", padx=px(8), pady=px(3), takefocus=True,
                     activeforeground=window.theme.text)
     title.bind("<Configure>", lambda event: title.configure(wraplength=max(1, event.width - px(20))))
@@ -562,8 +576,8 @@ def _related_guides(window, entry, language):
     return links
 
 
-def _render_league_sections(guide, language, message, *, compact):
-    sections = dict(league_sections(guide, language, compact=compact))
+def _render_league_sections(guide, sections, language, message, *, compact):
+    sections = dict(sections)
     headings = (
         ("play", ("So läuft die Begegnung ab", "So läuft die Begegnung ab", "How the encounter plays out"), "info"),
         ("purpose", ("Wann lohnt es sich?", "Wann lohnt es sich?", "When is it worth doing?"), "success"),
@@ -583,13 +597,13 @@ def _render_league_sections(guide, language, message, *, compact):
 
 
 def _render_article(window, language, message, row, button, link, pages, *, picture=None, title=None,
-                    badge=None, button_art=None):
+                    badge=None, button_art=None, detail_control=None):
     entry = window.lookup_entry
     target = entry.target
     group = target["group"]
     record = target.get("row", {})
     en, de = language == "en", language == "de"
-    compact = getattr(window, "guide_mode", None) == "veteran"
+    default_compact = getattr(window, "guide_mode", None) == "veteran"
     kind = lookup_kind(entry)
     tag = lookup_tag(entry, language)
 
@@ -648,9 +662,28 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
     guide = league_guides().get(record.get("id")) if group == "terms" else None
     lineage = lineage_sources()
     lineage_location = lineage.locations.get(record["id"]) if group == "terms" else None
-    lineage_support = group == "nodes" and target["facet"] == "support" and target["ident"] in lineage.by_support
+    has_lineage_drops = kind == "lineage" and target["ident"] in lineage.by_support
     related_guides = _related_guides(window, entry, language)
-    summary, paragraphs = entry_copy(entry, language, compact=compact)
+    summary, content = entry_copy(entry, language)
+    if guide:
+        content = tuple(league_sections(guide, language))
+        short_copy = compact_league_copy(guide, language)
+    else:
+        short = compact_practice(entry, language)
+        short_copy = (summary, (short,)) if short else ()
+    long_copy = (summary, content) if content or (guide and summary) else ()
+    overrides = window.lexicon.detail_overrides
+    key = lookup_favorite_path(entry) if short_copy else ()
+    compact, switch = detail_variant(short_copy, long_copy, default_compact=default_compact,
+                                     overrides=overrides, key=key)
+    if compact and short_copy:
+        summary, content = short_copy
+
+    def toggle_detail():
+        overrides[key] = not compact
+        window.refresh_guide()
+
+    action = detail_action(compact, language, toggle_detail) if switch else None
     accent, ref = lexicon_entry_visual(entry)
     if title:
         title(entry.title, summary, ref=ref, body_color=accent)
@@ -688,22 +721,25 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
                 family = (record.get("familyDe") if de else None) or family
                 message(text("Familie", "Family") + " · " + family, tone="muted", points=10)
         weapon = record.get("weapon") or ""
+        type_tags = {"support", "lineage", "unterstützung", "abstammung"} if target["facet"] == "support" else set()
+        traits = ", ".join(tag for tag in gem_tags(record) if tag.casefold() not in type_tags)
+        traits_de = ", ".join(tag for tag in gem_tags(record, "tagsDe") if tag.casefold() not in type_tags)
         if de:
             weapons = [GERMAN_ITEM_TYPES.get(name.strip()) for name in weapon.split(",")]
             message(", ".join(filter(None, weapons)))
             if weapon and not all(weapons):
                 originals.append(weapon)
-            if tags := record.get("tagsDe"):
-                message(tags)
-            elif tags := record.get("tags"):
-                originals.append(tags)
+            if traits_de:
+                message(traits_de)
+            elif traits:
+                originals.append(traits)
         else:
-            lines([record.get("tags") or "", weapon])
+            lines([traits, weapon])
         if positions := target["positions"]:
             message(text("Positionen im Passivbaum", "Positions in the passive tree") + f" · {sum(positions.values())}",
                     tone="muted", points=10)
         source(record.get("source"))
-        if lineage_support:
+        if kind == "lineage":
             url = web_url(language, "support-" + target["ident"], thema="supports")
         elif target["facet"] != "support":
             fragment = ("skill-" if target["facet"] == "skill" else "passiv-") + target["ident"]
@@ -792,12 +828,16 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
         pages(page, VARIANTS_PER_PAGE, len(variants), go)
         source(target.get("url"))
         url = web_url(language, "affix-katalog")
-    if paragraphs and not guide and (not lineage_location or record.get("article")):
+    has_explanation = content and not guide and (not lineage_location or record.get("article"))
+    if has_explanation:
         message(text("Erklärung & Praxis", "Explanation & examples"), tone="gold")
-        for paragraph in paragraphs:
+    if detail_control and action and (has_explanation or guide):
+        detail_control(*action, compact=compact)
+    if has_explanation:
+        for paragraph in content:
             message(paragraph)
     if guide:
-        _render_league_sections(guide, language, message, compact=compact)
+        _render_league_sections(guide, content, language, message, compact=compact)
         if guide["slug"] == "delirium":
             button(row(), text("Konstrukt-Fundorte", "Construct maps"),
                    lambda: window._set_lookup("constructs", query=""))
@@ -814,7 +854,7 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
                 preview = (item.title, entry_copy(item, language)[0], None, ref)
                 widget.detail_at_point = lambda x, y, preview=preview: (preview[0], preview)
                 window.app.term_tips.register(widget)
-    website = window.app.website_lexicon() if lineage_location or lineage_support else {}
+    website = window.app.website_lexicon() if lineage_location or has_lineage_drops else {}
     related = _lineage_related(target, language, website) if website else []
     if related:
         headline = (display_label(LINEAGE_LABELS, language) if lineage_location

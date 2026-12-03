@@ -14,6 +14,7 @@ from poe2_build_import_interface_inventory import BuildImportInventoryMixin
 from poe2_build_import_interface_gems import BuildImportGemsMixin
 from poe2_build_import_interface_guide import BuildImportGuideMixin
 from poe2_hud_icons import hud_icon
+from poe2_overlay_version import APP_NAME
 from poe2_website_content import BUILD_PLANNER_URL
 
 
@@ -44,7 +45,7 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         self.build = new_plan()
         self.checkpoint = deepcopy(self.build)
         self.window = tk.Toplevel(app.root)
-        self.window.title(self.text("Build Import Interface · PoE2 Companion", "Build Import Interface · PoE2 Companion"))
+        self.window.title(f"Build Import Interface · {APP_NAME}")
         work = None
         if getattr(app, "native", None):
             layout = app.current.layout
@@ -119,7 +120,7 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         footer.pack(side="bottom", fill="x", pady=(6, 0))
         self.status = ttk.Label(footer, style="Muted.BuildImport.TLabel", anchor="w", wraplength=400)
         self.status.pack(side="left", fill="x", expand=True)
-        self.use_button = ttk.Button(footer, text=self.text("Im HUD verwenden →", "Use in HUD →"), command=self.use_in_hud)
+        self.use_button = ttk.Button(footer, text=self.text("Im Runbook verwenden →", "Use in Runbook →"), command=self.use_in_hud)
         self.use_button.pack(side="right", padx=(8, 0))
         self.guide_link = tk.Button(content, anchor="w", justify="left", cursor="hand2", relief="flat", bd=0,
                                     padx=7, pady=3, bg=self.theme.control, fg=self.theme.accent,
@@ -207,8 +208,8 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         if phases:
             index = next((i for i, row in enumerate(phases) if row["id"] == phase_id), None)
             if index is None:
-                self.give_status("Diese HUD-Phase ist in deinem Entwurf nicht mehr vorhanden.",
-                                 "This HUD phase is no longer present in your draft.")
+                self.give_status("Diese Runbook-Phase ist in deinem Entwurf nicht mehr vorhanden.",
+                                 "This Runbook phase is no longer present in your draft.")
                 return
             if index != self.phase:
                 self.phase = index
@@ -475,8 +476,8 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
     def use_in_hud(self):
         if self.save():
             self.app.show_build_guide(self.key)
-            self.give_status("Build im HUD aktiv. Die Phase folgt deiner Charakterstufe.",
-                             "Build active in the HUD. The phase follows your character level.")
+            self.give_status("Build im Runbook aktiv. Die Phase folgt deiner Charakterstufe.",
+                             "Build active in Runbook. The phase follows your character level.")
 
     def refresh(self):
         for key, value in blank_setup().items():

@@ -60,7 +60,7 @@ try {
     if (-not $python) { throw 'Python 3.10+ mit Tcl/Tk fehlt. Oeffne "Voraussetzungen installieren.cmd".' }
     if ($Install) {
         Write-Host "Python und Tcl/Tk funktionieren: $python"
-        Write-Host 'Du kannst jetzt "PoE2 Guide starten.cmd" oeffnen.'
+        Write-Host 'Du kannst jetzt "Buildschmiede Runbook starten.cmd" oeffnen.'
     } else {
         $guide = Join-Path $AppDirectory 'poe2_standalone_overlay.py'
         $windowed = Join-Path (Split-Path -Parent $python) 'pythonw.exe'

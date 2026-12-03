@@ -181,12 +181,14 @@
       "en": "Area sections"
     },
     "HUD testen": {
-      "de": "HUD testen",
-      "en": "Test HUD"
+      "de": "Spielansicht testen",
+      "hybrid": "Spielansicht testen",
+      "en": "Test the in-game view"
     },
     "HUD anzeigen": {
-      "de": "HUD anzeigen",
-      "en": "Show HUD"
+      "de": "Runbook anzeigen",
+      "hybrid": "Runbook anzeigen",
+      "en": "Show Runbook"
     },
     "Beenden": {
       "de": "Beenden",
@@ -205,20 +207,24 @@
       "en": "Maximum height"
     },
     "HUD anzeigen / verbergen": {
-      "de": "HUD anzeigen / verbergen",
-      "en": "Show / hide HUD"
+      "de": "Runbook anzeigen / verbergen",
+      "hybrid": "Runbook anzeigen / verbergen",
+      "en": "Show / hide Runbook"
     },
     "HUD bearbeiten": {
-      "de": "HUD bearbeiten",
-      "en": "Edit HUD"
+      "de": "Spielansicht bearbeiten",
+      "hybrid": "Spielansicht bearbeiten",
+      "en": "Edit in-game view"
     },
     "Maus bei gesperrtem HUD durchlassen": {
-      "de": "Maus bei gesperrtem HUD durchlassen",
+      "de": "Klicks bei gesperrter Spielansicht durchlassen",
+      "hybrid": "Klicks bei gesperrter Spielansicht durchlassen",
       "en": "Pass mouse input through when locked"
     },
     "Overlay beenden": {
-      "de": "Overlay beenden",
-      "en": "Quit overlay"
+      "de": "Runbook beenden",
+      "hybrid": "Runbook beenden",
+      "en": "Quit Runbook"
     },
     "Bedienung zurückholen": {
       "de": "Bedienung zurückholen",
@@ -313,7 +319,9 @@
       "en": "Open settings"
     },
     "HUD-Inhalte ein- / ausblenden": {
-      "en": "Show / hide HUD content"
+      "de": "Runbook-Inhalte ein- / ausblenden",
+      "hybrid": "Runbook-Inhalte ein- / ausblenden",
+      "en": "Show / hide Runbook content"
     },
     "Nachschlagen öffnen": {
       "en": "Open lookup"
@@ -325,7 +333,9 @@
       "en": "Control centre"
     },
     "Overlay-Fehlerprotokoll öffnen": {
-      "en": "Open overlay error log"
+      "de": "Runbook-Fehlerprotokoll öffnen",
+      "hybrid": "Runbook-Fehlerprotokoll öffnen",
+      "en": "Open the Runbook error log"
     },
     "F8  Anzeigen · F9  Bearbeiten · F10  Beenden": {
       "en": "F8  Show · F9  Edit · F10  Quit"

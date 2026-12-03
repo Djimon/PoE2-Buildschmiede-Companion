@@ -1,4 +1,4 @@
-"""PoE2 Ingame Guide with a shared HUD for campaign, builds, Atlas, and search."""
+"""Buildschmiede Runbook for campaign, builds, Atlas, and search."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from pathlib import Path
 from tkinter import filedialog, font as tkfont, messagebox, ttk
 import webbrowser
 from datetime import datetime
+from itertools import chain
 from threading import Thread
 from typing import NamedTuple
 from urllib.parse import quote
@@ -22,37 +23,44 @@ from weakref import WeakSet
 import server
 from poe2_affix_ui import AffixBrowser, render_affix_tip, render_affix_tool
 from poe2_crafting_helper import CraftingHelperState, render_craft_helper
-from poe2_build_import_interface import BuildImportStore, bundled_plans, guide_build, import_plans
-from poe2_companion_ui import CompanionPanel, build_class_photo, build_classes, build_entry_class, load_companion
+from poe2_build_import_interface import BuildImportStore, bundled_plans, guide_build, guide_sources, import_plans
+from poe2_companion_ui import (
+    CompanionPanel, build_class_photo, build_classes, build_entry_class, load_companion,
+)
 from poe2_shared_content import campaign_section_rows, sections_for_mode
 from poe2_boss_clips import BossClipStore
 from poe2_endgame_atlas_ui import ATLAS_TABS, EndgamePanel
-from poe2_experience import DEFAULT_GUIDE_MODE, EXPERIENCE_LEVELS, experience_allows, saved_experience
+from poe2_experience import DEFAULT_GUIDE_MODE, EXPERIENCE_LEVELS, experience_allows, focus_detail_mode, saved_experience
 from poe2_feedback import feedback_url
-from poe2_focus_route import focus_view
+from poe2_focus_route import focus_view, focus_zone_key
 from poe2_game_panels import BOSS_FIGHT, CONTROLLER_PANEL, CONTROLLER_PANEL_NAME, GamePanelDetection, PANEL_NAMES, PANEL_STATUS
+from poe2_game_settings_ui import render_game_settings, render_settings_panel
 from poe2_gif import AnimatedGif, preview_size
 from poe2_hud_icons import hud_icon
 from poe2_market import (MARKET_ICONS, MARKET_START_TYPES, MARKET_TYPES, MARKET_UNITS, MarketStore,
                         PAGE_SIZE as MARKET_PAGE_SIZE, format_price, market_art, market_league_options, market_rows,
                         market_url)
 from poe2_overlay_controls import (
-    AttributeGradientButton, BackgroundMirror, BrassSlider, ClickTargets, FlowRow, GuideAreaTitle, GuideNotesText, GuideSearchEntry,
-    InputRegion, ScrollArrows, SettingsSearch, SettingsSwitch,
+    AttributeGradientButton, AutoHideScrollbar, BackgroundMirror, BrassSlider, ClickTargets, FlowRow, GuideAreaTitle,
+    GuideNotesText, GuideSearchEntry, InputRegion, ScrollArrows, SettingsSearch, SettingsSwitch, WHEEL_EVENTS,
+    bind_wheel, detail_action, detail_variant,
 )
-from poe2_overlay_layout import HUD_MIN_SIZE, HUD_SIZE, OverlayLayout
-from poe2_overlay_lookup import (AFFIX_TIPS, CATEGORIES, FAQ_TOPICS, PAGE_SIZE, QUERY_LIMIT, SHORTCUT_TOPICS, construct_catalog,
-                                 editorial_entries, find_entries, lineage_support_entries, lookup_entries,
-                                 lookup_favorite_path, lookup_kind, lookup_tag, make, published_terms, search_entries, search_text,
-                                 shortcut_entries)
-from poe2_overlay_theme_art import CLASSIC, ThemeTreatment, mix_color, paint_header, paint_rule
+from poe2_overlay_layout import HUD_MIN_SIZE, HUD_SIZE, VERTICAL_HUD_MIN_HEIGHT, OverlayLayout
+from poe2_overlay_lookup import (AFFIX_TIPS, CATEGORIES, FAQ_TOPICS, GAME_SETTINGS_GUIDE, PAGE_SIZE, QUERY_LIMIT,
+                                 SHORTCUT_TOPICS, construct_catalog,
+                                 editorial_entries, find_entries, game_settings_guide, lineage_support_entries, lookup_entries,
+                                 lookup_alternate_title, lookup_favorite_path, lookup_kind, lookup_tag, make, published_terms,
+                                 search_entries, search_filter_selected, search_text, shortcut_entries, toggle_search_filter)
+from poe2_overlay_theme_art import (BUILD_GUIDE_ACCENT, BUILD_GUIDE_EDGE, BUILD_GUIDE_INK, BUILD_GUIDE_SELECTED,
+                                    BUILD_GUIDE_SURFACE, BUILD_TOPIC_ACCENTS, CLASSIC, ThemeTreatment,
+                                    mix_color, paint_header, paint_rule)
 from poe2_regex_ui import RegexState, render_regex
-from poe2_speedrun import elapsed as timer_elapsed
+from poe2_speedrun import area_segment, elapsed as timer_elapsed
 from poe2_speedrun_hud import SpeedrunHUD
 from poe2_lexicon import league_guides, lineage_sources, merge_published_lexicon, web_url
 from poe2_lexicon_ui import LEAGUE_VISUALS, LexiconBrowser, gem_attribute_badges, lexicon_entry_visual, render_lexicon
 from poe2_build_art import build_icon
-from poe2_overlay_version import APP_NAME, BUILD, BUILD_LABEL, COMPANION_NAME, INSTALLED_BUILD
+from poe2_overlay_version import APP_NAME, BUILD, BUILD_LABEL, INSTALLED_BUILD
 from poe2_companion_update import UpdateError, check_for_update, stage_setup, verified_setup
 from poe2_r18_features import PALETTE, bundled, hud_check_id, hub_kind, item_spans
 from poe2_r18_features import AREA_TERM_ALIASES, ITEM_COLORS, TERM_CATALOG, term_aliases, term_key, term_labels, term_matches
@@ -64,6 +72,7 @@ from poe2_website_content import WebsiteContent, merge_builds
 from poe2_term_tooltip import TermTooltips
 from poe2_term_links import link_index, link_spans
 from plattform import IS_WINDOWS, create_native_overlay, data_dir, register_bundled_fonts, set_app_id
+from poe2_files import replace_file
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -89,6 +98,7 @@ GUIDE_BLUE = "#8eb6ff"
 SUCCESS = "#a0ee7d"
 DANGER = "#ffbdb0"
 HUD_COLLAPSED_RED = "#ff615b"
+HUD_UNLOCK_REMINDER_SECONDS = 60
 BUILD_STRENGTH = "#f09890"
 BUILD_DEXTERITY = "#a7dd86"
 BUILD_INTELLIGENCE = "#91baff"
@@ -110,9 +120,10 @@ HUD_TABS = {
     "lookup": ("Nachschlagen", "Lookup", None),
     "endgame": ("Endgame", "Endgame", "atlas"),
 }
+SEARCH_BAR_SECTIONS = {**HUD_TABS, "notes": ("Notizen", "Notes", None)}
 SETTINGS_TABS = {
     "general": ("Allgemein", "General"),
-    "hud": ("HUD & Bedienung", "HUD & Controls"),
+    "hud": ("Spielansicht", "In-game view"),
     "design": ("Design", "Appearance"),
     "campaign": ("Spiel", "Gameplay"),
     "website": ("Website & Clips", "Website & Clips"),
@@ -120,8 +131,8 @@ SETTINGS_TABS = {
 }
 ENDGAME_READER_PAGES = frozenset((*ATLAS_TABS, "boss"))
 HUD_QUICK = {
-    "lock": ("HUD verschieben", "Move HUD", None),
-    "eye": ("HUD-Inhalte", "HUD content", None),
+    "lock": ("Spielansicht verschieben", "Move in-game view", None),
+    "eye": ("Runbook-Inhalte", "Runbook content", None),
 }
 PANEL_POLL_MS = 350
 PANEL_VISIBILITY_MODES = {
@@ -163,11 +174,6 @@ class Theme(NamedTuple):
         return self.menu or self.control
 
 
-def companion_title(language):
-    brand = "Buildforge" if language == "en" else "Buildschmiede"
-    return f"{brand} Companion | PoE2"
-
-
 DEFAULT_THEME = "Buildschmiede"
 
 CARD_BACKGROUNDS = {
@@ -203,11 +209,24 @@ SECTION_PALETTES = {
         GOLD: "#edc36b", OPTIONAL: "#c4a9f5", BOSS_MARKER: "#ff6e69", DANGER: "#ff907f",
     },
 }
+LOOKUP_SEARCH_FILTERS = (
+    ("league", "Liga-Mechaniken", "League mechanics", "market_endgame"),
+    ("currency", "Währungen", "Currency", "market_currency"),
+    ("active", "Fertigkeiten", "Skills", "filter_skill"),
+    ("support", "Unterstützungen", "Support Gems", "filter_support"),
+    ("lineage", "Abstammungsgemmen", "Lineage Gems", "filter_lineage"),
+    ("passive", "Passive", "Passives", "filter_passive"),
+    ("item", "Gegenstände", "Items", "filter_item"),
+    ("endgame", "Endgame", "Endgame", "atlas_waystone"),
+    ("affix", "Affixe", "Affixes", "atlas_mod_list"),
+)
 LOOKUP_VISUALS = {
     "overlay-menu": ("settings", GOLD),
     "campaign": ("quest", QUEST),
     "boss": ("boss", BOSS_MARKER),
     "builds": ("build", GUIDE_BLUE),
+    "build-section": ("build", BUILD_GUIDE_ACCENT),
+    "market": ("market_currency", GOLD),
     "shortcuts": ("keyboard", SUCCESS),
     "faq": ("faq", QUEST),
     "tools": ("settings", "#ffad75"),
@@ -227,7 +246,7 @@ LOOKUP_VISUALS = {
     "waystone": ("atlas_progression", INFO),
     "tablet": ("atlas_tablets", INFO),
     "skill": ("gem", "#8ad9be"),
-    "support": ("gem", "#abd889"),
+    **dict.fromkeys(("support", "lineage"), ("gem", "#abd889")),
     "socket": ("empty_socket", GUIDE_BLUE),
     **dict.fromkeys(("small", "notable", "keystone"), ("passive", GUIDE_BLUE)),
 }
@@ -241,6 +260,11 @@ MARKET_TONES = {
     "Breach": OPTIONAL, "Verisium": "#8ad9be", "PrecursorTablets": INFO, "UniqueTablets": GOLD,
 }
 HUD_ICON_ART = {
+    "filter_skill": ("game/skill-ancestralcryplayer.webp", "gem"),
+    "filter_support": ("art/gems/support-0cdd4e3a6b4d3a81.webp", "gem"),
+    "filter_lineage": ("art/gems/support-6b5c428673fde016.webp", "gem"),
+    "filter_passive": ("topics/lexicon-passive.webp", "passive"),
+    "filter_item": ("topics/gear-sceptre.webp", "inventory"),
     "atlas_mod_list": ("atlas/mod-badge.png", "modifier"),
     "atlas_tablets": ("atlas/tablet-generic.webp", "atlas_tablets"),
     "atlas_waystone": ("topics/waystones.webp", "atlas_progression"),
@@ -328,6 +352,18 @@ class WelcomeSample(NamedTuple):
     intensity: str
     experience_level: str = "maps"
     fixed_size: bool = False
+    focus_detail: str | None = None
+
+
+class SearchOrigin(NamedTuple):
+    section: str
+    notes: bool
+    endgame_mode: bool
+    scroll: float
+    lookup: tuple | None
+    build: tuple | None
+    atlas: tuple | None
+    boss: tuple | None
 
 
 CAMPAIGN_ACTS = tuple(f"Act {act}" for act in range(1, 7))
@@ -435,13 +471,15 @@ TRACKER_TOPICS = {
     "Settings / Gameplay": ("Gameplay", "Gameplay", "settings"),
     "Boss-Guide": ("Bossguide", "Boss guide", "boss"),
 }
-VERTICAL_ICON_WIDTH = 38
-VERTICAL_ICON_ROW = 24
+VERTICAL_ICON_WIDTH = 30
+VERTICAL_ICON_ROW = 21
 VERTICAL_NAV_COLUMNS = 2
-VERTICAL_NAV_TILE = 44
-VERTICAL_NAV_ROW = 34
+VERTICAL_NAV_TILE = 32
+VERTICAL_NAV_ROW = 24
+VERTICAL_SHELL_PADDING = 3
+OBJECTIVE_INSET = 8
 HUD_LAYOUTS = {
-    "standard": ("Klassisches HUD", "Classic HUD"),
+    "standard": ("Klassische Spielansicht", "Classic in-game view"),
     "top_bar": ("Vertikale Symbolleisten", "Vertical icon bars"),
 }
 
@@ -453,12 +491,15 @@ class GuideWindow:
         self.welcome_sample = welcome_sample
         self.objective_details = False
         self.objective_check = None
+        self.objective_previous_check = None
         self.objective_topics_key = None
         self.objective_topics = {}
         self.objective_fit_job = None
         self.live_tracker_context = None
         self.live_tracker_section = ""
-        self.live_tracker_detailed = False
+        self.live_tracker_compact_override = None
+        self.focus_confirmation_context = None
+        self.focus_confirmations = []
         self.live_tracker_feedback_check = None
         self.live_tracker_feedback_job = None
         self.preview_moved = False
@@ -466,9 +507,9 @@ class GuideWindow:
         self.window = tk.Toplevel(app.root)
         self.live_tracker_feedback = tk.StringVar(self.window)
         self.window.withdraw()
-        self.window.title(f"{TITLE} – Kampagne")
-        self.window.overrideredirect(True)
-        self.window.attributes("-topmost", True)
+        self.layout = OverlayLayout(self.window, app.directory, app.native,
+                                    second_monitor=welcome_sample is None and app.second_monitor_mode)
+        self._configure_window_frame()
         self.window.protocol("WM_DELETE_WINDOW", app.close)
         if welcome_sample is None:
             for letter, action in (("B", app._open_build_import_interface), ("K", app._open_data_exchange)):
@@ -477,10 +518,8 @@ class GuideWindow:
         self.backdrop_states = {}
         self.backdrops = {}
         self.backdrop_job = None
-        self.hud_bg = TRANSPARENT if app.color_key or app.mirrored_background else PREVIEW_BG
+        self.hud_bg = self._window_background()
         self.window.configure(bg=self.hud_bg)
-        self.layout = OverlayLayout(self.window, app.directory, app.native,
-                                    second_monitor=welcome_sample is None and app.second_monitor_mode)
         self.guide_section = "quest"
         self.endgame_mode = False
         self.endgame_page = "home"
@@ -491,7 +530,10 @@ class GuideWindow:
         self.missing_layout_images = set()
         self.measuring = None
         self.resize_job = None
+        self.desktop_save_job = None
+        self.restoring_window = False
         self.feedback_job = None
+        self.lock_reminder_visible = False
         self.wheel_job = None
         self.wheel_remainder = 0
         self.area_name = ""
@@ -509,10 +551,20 @@ class GuideWindow:
         self.lookup_category = "all"
         self.lookup_subcategory = ""
         self.lookup_history = []
+        self.lookup_search_context = None
+        self.search_origin = None
+        self.lookup_launch = None
+        self.build_from_lookup = False
+        self.game_settings_filter = "", ""
+        self.game_settings_expanded = set()
         self.lexicon = LexiconBrowser()
         self.affix_browser = AffixBrowser()
         self.lookup_query = ""
         self.lookup_draft = tk.StringVar(self.window)
+        self.lookup_preview_job = None
+        self.lookup_filter_controls = None
+        self.lookup_filters_open = False
+        self.lookup_filter_operator = "#"
         self.lookup_entry = None
         self.lookup_campaign_result = False
         self.lookup_page = 0
@@ -525,18 +577,59 @@ class GuideWindow:
         self.companion = CompanionPanel(self, app.companion)
         self.click_targets = None
         self._build()
-        if app.native and welcome_sample is None:
-            targets = ClickTargets if app.color_key else InputRegion
-            self.click_targets = targets(self, locked_controls=(self.lock_button, self.options_button, self.eye_button))
-        self.background_shape = BackgroundMirror(self) if app.mirrored_background else None
+        if app.native and welcome_sample is None and not self.desktop_mode:
+            self._create_click_targets()
+        self.background_shape = BackgroundMirror(self) if app.mirrored_background and not self.desktop_mode else None
         self.window.bind("<Configure>", self._configured, add="+")
         self.window.bind("<Map>", self._mapped, add="+")
         self.window.bind("<Unmap>", self._schedule_targets, add="+")
         self.window.bind("<ButtonRelease-1>", self._finish_gesture, add="+")
-        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        for event in WHEEL_EVENTS:
             self.window.bind(event, self.scroll_guide, add="+")
 
     zone_key = staticmethod(zone_key)
+
+    @property
+    def desktop_mode(self):
+        return self.layout.second_monitor
+
+    def _configure_window_frame(self):
+        desktop = self.desktop_mode
+        self.window.title(APP_NAME if desktop else f"{TITLE} – Kampagne")
+        self.window.overrideredirect(not desktop)
+        self.window.attributes("-topmost", not desktop)
+        if desktop:
+            # Windows changes opacity together with its native input styles.
+            if not self.app.color_key:
+                self.window.attributes("-alpha", 1)
+            self.window.minsize(*(self.layout.px(dimension) for dimension in HUD_MIN_SIZE))
+        else:
+            self.window.minsize(1, 1)
+
+    def _create_click_targets(self):
+        targets = ClickTargets if self.app.color_key else InputRegion
+        self.click_targets = targets(self, locked_controls=(self.lock_button, self.options_button, self.eye_button))
+
+    def _window_background(self):
+        if self.desktop_mode:
+            return self.theme.panel
+        return TRANSPARENT if self.app.color_key or self.app.mirrored_background else PREVIEW_BG
+
+    def _refresh_window_background(self):
+        previous = self.hud_bg
+        self.hud_bg = self._window_background()
+        if self.hud_bg == previous:
+            return
+        self.window.configure(bg=self.hud_bg)
+        widgets = [self.shell]
+        while widgets:
+            widget = widgets.pop()
+            widgets.extend(widget.winfo_children())
+            options = widget.keys()
+            colors = {key: self.hud_bg for key in ("background", "activebackground", "highlightbackground")
+                      if key in options and widget.cget(key) == previous}
+            if colors:
+                widget.configure(**colors)
 
     @property
     def view_mode(self):
@@ -545,6 +638,13 @@ class GuideWindow:
     @property
     def guide_mode(self):
         return "veteran" if self.view_mode == "focus" else self.view_mode
+
+    @property
+    def default_focus_compact(self):
+        sample = self.welcome_sample
+        level = sample.experience_level if sample else self.app.experience_level
+        preferred = sample.focus_detail if sample else self.app.prefs.get("focus_detail_mode")
+        return focus_detail_mode(level, preferred) == "veteran"
 
     @property
     def display_language(self):
@@ -597,7 +697,7 @@ class GuideWindow:
         return True
 
     def lookup_category_available(self, category):
-        if category == "builds":
+        if category in {"builds", "build-section"}:
             return self.allows("campaign_tools")
         if category == "atlas":
             return self.allows("atlas")
@@ -608,8 +708,16 @@ class GuideWindow:
         return self.guide_section == "endgame" and self.endgame_page in ENDGAME_READER_PAGES
 
     @property
+    def active_guide_tab(self):
+        return self.boss_return_section if self.guide_section == "boss" else self.guide_section
+
+    @property
+    def vertical_hud(self):
+        return self.welcome_sample is None and not self.desktop_mode and self.app.hud_layout == "top_bar"
+
+    @property
     def showing_objective_bar(self):
-        return self.welcome_sample is None and self.app.hud_layout == "top_bar" and self.guide_section == "quest"
+        return self.vertical_hud and self.guide_section == "quest"
 
     @property
     def theme(self):
@@ -699,6 +807,8 @@ class GuideWindow:
         return SECTION_PALETTES[self.color_intensity].get(color, color)
 
     def guide_section_accent(self, tone):
+        if tone == "build":
+            return BUILD_GUIDE_INK
         accent = {"quest": QUEST, "info": INFO, "optional": OPTIONAL, "success": SUCCESS,
                   "gameplay_title": GAMEPLAY_TITLE, "danger": BOSS_MARKER, "gold": self.theme.accent,
                   "gem": "#86d6ca" if self.color_intensity == "soft" else "#57e0c9"}.get(tone, GOLD)
@@ -709,13 +819,17 @@ class GuideWindow:
                    header_status=False, neutral=False):
         theme = self.theme
         accent = self.guide_section_accent(tone)
+        build = tone == "build"
         effects = self.welcome_sample.accents if self.welcome_sample else self.app.card_accents
-        heading_color = accent if effects in {"headings", "both"} else theme.text
-        tinted = not neutral and effects in {"cards", "both"} and self.card_background != "off"
+        heading_color = accent if build or effects in {"headings", "both"} else theme.text
+        tinted = not (neutral or build) and effects in {"cards", "both"} and self.card_background != "off"
         strong = self.color_intensity == "strong"
         backdrop_color = mix_color(theme.control, accent, 0.43 if strong else 0.25) if tinted else theme.control
         surface = theme.control if neutral else self.card_surface
-        if tinted:
+        if build:
+            backdrop_color = BUILD_GUIDE_SURFACE
+            surface = self._card_surface(backdrop_color)
+        elif tinted:
             if self.card_background == "opaque":
                 surface = mix_color(theme.control, accent, 0.28 if strong else 0.16)
             elif not self.app.color_key:
@@ -738,6 +852,13 @@ class GuideWindow:
         if header_action:
             label, callback = header_action
             action = self.small_button(heading_parent, label if isinstance(label, str) else "", callback)
+
+            def invoke_header_action(_event):
+                action.invoke()
+                return "break"
+
+            action.bind("<Return>", invoke_header_action)
+            action.bind("<KP_Enter>", invoke_header_action)
             if not isinstance(label, str):
                 action.configure(textvariable=label)
             if prominent_action:
@@ -777,8 +898,12 @@ class GuideWindow:
             button.bind("<Configure>", fit_title)
         else:
             button.pack(fill="x", pady=(top_pad, 0))
-        rule = (tk.Frame(card, bg=self.divider_color, height=self.layout.px(2)) if treatment == CLASSIC
-                else self._theme_rule(card, surface=surface))
+        if build:
+            rule = tk.Frame(card, bg=BUILD_GUIDE_EDGE, height=self.layout.px(1))
+        elif treatment == CLASSIC:
+            rule = tk.Frame(card, bg=self.divider_color, height=self.layout.px(2))
+        else:
+            rule = self._theme_rule(card, surface=surface)
         rule.pack(fill="x", padx=4, pady=(0, 4))
         body = tk.Frame(card, bg=surface)
         body.guide_card_color = surface
@@ -793,8 +918,10 @@ class GuideWindow:
     def _build(self):
         self.shell = tk.Frame(self.window, bg=self.hud_bg)
         self.shell.pack(fill="both", expand=True, padx=self.layout.px(6), pady=self.layout.px(5))
-        self.shell.grid_columnconfigure(0, weight=1, minsize=1)
-        self.shell.grid_rowconfigure(5, weight=1)
+        # Without the tab row, the remaining widgets can request a width of one pixel.
+        # Tk then skips the follow-up grid layout after a geometry request.
+        self.shell.grid_columnconfigure(0, weight=1, minsize=2)
+        self.shell.grid_rowconfigure(6, weight=1)
 
         self.header = tk.Canvas(self.shell, bg=self.theme.control, bd=0, highlightthickness=0, width=1, height=39)
         self.header.grid(row=0, column=0, sticky="ew")
@@ -812,22 +939,23 @@ class GuideWindow:
         if self.favorites_visible:
             self.notes_favorite = self.favorite_button(self.header, ("menu", "notes"), "Notizen")
         self.quick_settings = quick = tk.Frame(self.header, bg=self.theme.control)
-        self.brand_label = tk.Label(quick, bd=0, highlightthickness=0, padx=0, pady=0)
-        self._drag_target(self.brand_label, "move")
+        self.brand_label = GuideAreaTitle(quick, command=self._open_brand_website, bd=0,
+                                         highlightthickness=0, padx=0, pady=0, relief="flat")
+        self.brand_label.bind("<ButtonPress-1>", self._press_area_title)
+        self.brand_label.bind("<B1-Motion>", self._move_gesture)
+        self.brand_label.bind("<ButtonRelease-1>", self._release_brand)
         self.options_button = self.small_button(quick, "Optionen", self.app.open_settings)
         self.quick_visibility = visibility = tk.Frame(self.header, bg=self.theme.control)
-        self.lock_button = self.small_button(visibility, "HUD position", self.app.toggle_click_mode)
-        self.eye_button = self.small_button(visibility, "HUD-Inhalte", self.toggle_content)
+        self.lock_button = self.small_button(visibility, "In-game view position", self.app.toggle_click_mode)
+        self.eye_button = self.small_button(visibility, "Runbook-Inhalte", self.toggle_content)
         self.quick_buttons = (self.options_button, self.eye_button, self.lock_button)
 
         self.navigation = tk.Frame(self.shell, bg=self.theme.edge)
         self.navigation.grid(row=2, column=0, sticky="ew", pady=(0, self.layout.px(5)))
         self.tabs = {}
-        phase_actions = {"quest": self._return_to_campaign, "endgame": self._open_endgame_home}
         for view in HUD_TABS:
-            action = phase_actions.get(view) or (lambda view=view: self.select_guide_section(view))
             self.tabs[view] = self.small_button(self.navigation, HUD_TABS[view][0],
-                                                 action)
+                                                 lambda view=view: self._activate_hud_tab(view))
         self.nav_dividers = [tk.Frame(self.navigation) for _ in range(len(self.tabs) - 1)]
         self.navigation.bind("<Configure>", self._style_nav_icons)
         self._style_chrome()
@@ -845,19 +973,23 @@ class GuideWindow:
         self.level_status = tk.Label(self.telemetry, bg=self.hud_bg, anchor="w", width=1,
                                      font=self.ui_font(9, "bold"), padx=4, pady=2)
         self.feedback = tk.Label(self.shell, bg=self.theme.control, fg=self.theme.accent, font=self.ui_font(9), padx=5, pady=2)
+        self.feedback.bind("<Configure>", self._fit_lock_reminder)
 
         self.body = tk.Frame(self.shell, bg=self.hud_bg)
-        self.body.grid(row=5, column=0, sticky="nsew")
+        self.body.grid(row=6, column=0, sticky="nsew")
         self.objective_bar = tk.Frame(self.header, bg=self.hud_bg)
         self.objective_bar.columnconfigure(0, weight=1)
-        self.objective_bar.rowconfigure(0, weight=1)
+        self.objective_bar.rowconfigure(1, weight=1)
         self.objective_text = tk.Label(self.objective_bar, anchor="w", justify="left", width=1,
                                        bd=0, highlightthickness=0)
-        self.objective_text.grid(row=0, column=0, sticky="ew")
+        self.objective_text.grid(row=1, column=0, sticky="ew")
+        self.objective_level = tk.Label(self.objective_bar, anchor="w", bd=0, highlightthickness=0)
+        self._drag_target(self.objective_level, "move")
         self._drag_target(self.objective_bar, "move")
         self._drag_target(self.objective_text, "move")
         self.objective_actions = tk.Frame(self.header, bg=self.hud_bg)
         self.objective_done = self.small_button(self.objective_actions, "", self._confirm_objective)
+        self.objective_undo = self.small_button(self.objective_actions, "", self._undo_objective)
         self.objective_topic_buttons = {
             heading: self.small_button(self.objective_actions, "", lambda heading=heading: self._show_objective_topic(heading))
             for heading in TRACKER_TOPICS
@@ -904,13 +1036,13 @@ class GuideWindow:
         self.notes_text = GuideNotesText(self.body, wrap="word", undo=True, width=1, height=1, relief="flat", bd=0)
         self.notes_text.bind("<<Modified>>", self._notes_modified)
         self.notes_text.bind("<FocusOut>", self._save_notes)
-        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        for event in WHEEL_EVENTS:
             self.notes_text.bind(event, self._notes_wheel)
         self._style_notes()
 
     def _style_chrome(self):
         px = self.layout.px
-        self.shell.pack_configure(padx=px(6), pady=px(5))
+        self.shell.pack_configure(padx=px(6), pady=px(VERTICAL_SHELL_PADDING if self.vertical_hud else 5))
         for widget in (self.header, self.quick_settings, self.quick_visibility, self.navigation):
             widget.configure(bg=self.menu_surface)
         self.navigation.configure(pady=px(2))
@@ -931,6 +1063,8 @@ class GuideWindow:
                 if self.section_available(name) and (self.welcome_sample or name not in hidden)]
 
     def _visible_quick_buttons(self):
+        if self.desktop_mode:
+            return (self.options_button,)
         hidden = () if self.welcome_sample else self.app.prefs.get("hidden_hud_quick", ())
         if not self.welcome_sample and not self.app.prefs.get("hud_quick_visible", True):
             return (self.options_button,)
@@ -938,13 +1072,30 @@ class GuideWindow:
             ("eye", self.eye_button), ("lock", self.lock_button),
         ) if name not in hidden)
 
+    def hud_hover_actions(self):
+        if self.welcome_sample is not None or self.app.click_through or self.layout.gesture:
+            return ()
+        english = self.display_language == "en"
+        visibility = (("Runbook-Inhalte einblenden", "Show Runbook content") if self.content_hidden else
+                      ("Runbook-Inhalte einklappen", "Collapse Runbook content"))
+        return (
+            (self.brand_label, ("Buildschmiede-Website öffnen", "Open Buildschmiede website")[english]),
+            (self.options_button, ("Runbook-Optionen öffnen", "Open Runbook settings")[english]),
+            (self.eye_button, visibility[english]),
+            (self.lock_button, ("Spielansicht sperren", "Lock in-game view")[english]),
+            (self.speedrun_clock, ("Timer-Details ein- oder ausblenden", "Toggle timer details")[english]),
+            *((button, button.cget("text")) for button in
+              (self.lookup_search, self.lookup_clear, self.lookup_hide, self.lookup_home, self.lookup_back)),
+            *((button, HUD_TABS[name][english]) for name, button in self.tabs.items()),
+        )
+
     def _layout_controls(self):
         buttons = self._nav_buttons()
         self.navigation.place_forget()
         if self.content_hidden or not buttons:
             self.navigation.grid_remove()
             return
-        vertical = self.showing_objective_bar
+        vertical = self.vertical_hud
         names = {name for name, _ in buttons}
         for name, button in self.tabs.items():
             if name not in names:
@@ -995,16 +1146,16 @@ class GuideWindow:
         self.refresh_guide()
 
     def _icon_pixels(self, size):
-        return self.layout.px(size * self.layout.scale / 100)
+        return self.layout.content_px(size * self.layout.scale / 100)
 
-    def _set_hud_icon(self, button, name, size, color):
-        key = name, size, color
+    def _set_hud_icon(self, button, name, size, color, *, artwork=""):
+        key = artwork or name, size, color
         if getattr(button, "hud_icon_key", None) != key:
             if name == "brand":
                 image = self.app.brand_mark(size)
             else:
                 ref, fallback = HUD_ICON_ART.get(name, ("", name))
-                image = build_icon(button, ref, size) or hud_icon(button, fallback, size, color)
+                image = build_icon(button, artwork or ref, size) or hud_icon(button, fallback, size, color)
             button.configure(image=image)
             button.hud_icon_key = key
             button.hud_icon = image
@@ -1016,12 +1167,12 @@ class GuideWindow:
         buttons = self._nav_buttons()
         width = self.navigation.winfo_width()
         english = self.display_language == "en"
-        vertical = self.showing_objective_bar
+        vertical = self.vertical_hud
         labels = {name: HUD_TABS[name][english] for name, _ in buttons
                   if (self.app.hud_icon_labels or (name == "quest" and not self.allows("campaign_tools")))}
         if vertical:
             labels = {}
-            size = min(self._icon_pixels(30), px(VERTICAL_NAV_ROW - 4))
+            size = px(VERTICAL_NAV_ROW - 4)
         font = self.ui_font(8, "bold")
         if width > 1 and buttons and not vertical:
             tile_width = (width - (len(buttons) - 1) * px(2)) // len(buttons)
@@ -1030,17 +1181,18 @@ class GuideWindow:
                 if all(font.measure(label) <= tile_width - px(4) for label in labels.values()):
                     break
                 font = self.ui_font(points, "bold")
-        height = px(VERTICAL_NAV_ROW) if vertical else max(px(25), size) + 2 * px(theme.treatment.tab_padding)
+        tab_padding = theme.treatment.tab_padding + (2 if self.desktop_mode else 0)
+        height = px(VERTICAL_NAV_ROW) if vertical else max(px(25), size) + 2 * px(tab_padding)
         if labels:
             height += font.metrics("linespace") + px(2)
         self.navigation.rowconfigure(0, minsize=height)
-        current = self.boss_return_section if self.guide_section == "boss" else self.guide_section
+        current = self.active_guide_tab
         for name, button in buttons:
             endgame_tab = name == "endgame" and self.endgame_mode
             campaign_tab = name == "quest" and not self.endgame_mode
             active = name == current
             color = theme.accent if active else theme.text
-            background = theme.active if active and self.app.menu_background == "opaque" else self.menu_surface
+            background = theme.active if active and self.menu_background == "opaque" else self.menu_surface
             hover, border = theme.active, theme.accent if active else self.menu_surface
             hover_color = theme.accent
             if endgame_tab:
@@ -1051,7 +1203,7 @@ class GuideWindow:
                 color = hover_color = self.section_color(GUIDE_BLUE)
                 border = mix_color(theme.edge, color, .46 if active else .29)
                 hover = mix_color(theme.control, color, .27)
-                if self.app.menu_background == "opaque":
+                if self.menu_background == "opaque":
                     background = mix_color(theme.control, color, .17 if active else .10)
             button.configure(bg=background, fg=color, activebackground=hover,
                              activeforeground=hover_color,
@@ -1068,18 +1220,19 @@ class GuideWindow:
         english = self.display_language == "en"
         locked = self.welcome_sample is not None or self.app.click_through
         visible = self._visible_quick_buttons()
-        vertical = self.showing_objective_bar
-        logo_width = px(VERTICAL_ICON_WIDTH if vertical else 24)
-        size = min(self._icon_pixels(22 if vertical else 18), px(VERTICAL_ICON_ROW - 4 if vertical else 23))
+        vertical = self.vertical_hud
+        content_px = self.layout.content_px
+        logo_width = content_px(VERTICAL_ICON_WIDTH if vertical else 24)
+        size = px(VERTICAL_ICON_ROW - 4) if vertical else min(self._icon_pixels(18), content_px(23))
         space = max(1, available - logo_width)
         tile_width = px(VERTICAL_ICON_WIDTH) if vertical else max(1, min(size + px(8), space // len(visible)))
         size = max(1, min(size, tile_width - px(4)))
         controls = (
-            (self.options_button, "settings", "Settings" if english else "Optionen", "#ffffff", False),
-            (self.eye_button, "eye", "HUD content" if english else "HUD-Inhalte",
-             HUD_COLLAPSED_RED if self.content_hidden else theme.text, False),
+            (self.options_button, "settings", "Settings" if english else "Optionen", "#ffffff"),
+            (self.eye_button, "eye", "Runbook content" if english else "Runbook-Inhalte",
+             HUD_COLLAPSED_RED if self.content_hidden else theme.text),
             (self.lock_button, "locked" if locked else "unlocked", "Lock" if english else "Schloss",
-             theme.text if locked else theme.accent, not locked),
+             GOLD if locked else HUD_COLLAPSED_RED),
         )
         font = self.ui_font(8, "bold")
         show_labels = self.app.hud_icon_labels and not vertical
@@ -1087,25 +1240,29 @@ class GuideWindow:
             for points in (8, 7, 6):
                 font = self.ui_font(points, "bold")
                 if sum(max(tile_width, font.measure(label) + px(6))
-                       for button, _, label, _, _ in controls if button in visible) <= space:
+                       for button, _, label, _ in controls if button in visible) <= space:
                     break
             else:
                 show_labels = False
-        height = px(VERTICAL_ICON_ROW) if vertical else max(px(25), size + px(6))
+        height = px(VERTICAL_ICON_ROW) if vertical else max(content_px(25), size + px(6))
         if show_labels:
             height += font.metrics("linespace") + px(1)
         for rail in (self.quick_settings, self.quick_visibility):
             for index in range(2):
                 rail.rowconfigure(index, minsize=0, weight=0, uniform="")
                 rail.columnconfigure(index, minsize=0)
-        self._set_hud_icon(self.brand_label, "brand", px(22 if vertical else 18), GOLD)
-        self.brand_label.configure(bg=self.menu_surface)
+        self._set_hud_icon(self.brand_label, "brand", size if vertical else content_px(18), GOLD)
+        clickable = self._brand_clickable
+        # Tk stipples the logo in the disabled state. The command gates interaction.
+        self.brand_label.configure(bg=self.menu_surface, activebackground=self.menu_surface,
+                                   takefocus=clickable,
+                                   cursor="hand2" if clickable else "arrow")
         self.brand_label.grid(row=0, column=0, sticky="nsew")
         self.quick_settings.columnconfigure(0, minsize=logo_width)
         self.quick_settings.rowconfigure(0, minsize=height)
         left_width, right_width = logo_width, 0
         right_index = 0
-        for column, (button, icon, label, color, active) in enumerate(controls):
+        for column, (button, icon, label, color) in enumerate(controls):
             if button not in visible:
                 button.grid_remove()
                 continue
@@ -1121,9 +1278,8 @@ class GuideWindow:
                 right_width += button_width
                 right_index += 1
             self._set_hud_icon(button, icon, size, color)
-            background = theme.active if active and self.app.menu_background == "opaque" else self.menu_surface
             button.configure(text=label if show_labels else "", compound="top", fg=color,
-                             disabledforeground=color, activeforeground=color, bg=background, font=font,
+                             disabledforeground=color, activeforeground=color, bg=self.menu_surface, font=font,
                              state="disabled" if self.welcome_sample else "normal")
         if vertical:
             self.quick_settings.rowconfigure(0, weight=1)
@@ -1134,6 +1290,7 @@ class GuideWindow:
 
     def apply_theme(self):
         theme = self.theme
+        self._refresh_window_background()
         self._style_chrome()
         self._style_notes()
         self.speedrun_clock.configure(fg=theme.accent, activeforeground=theme.accent, font=self.ui_font(9, "bold"))
@@ -1149,6 +1306,7 @@ class GuideWindow:
         effects = self.welcome_sample.accents if self.welcome_sample else self.app.card_accents
         colors = {"progression": ATLAS_WAYSTONE_TONE, "quests": QUEST, "crafting": "#eaaf79", "affixes": OPTIONAL,
                   "tablets": ATLAS_TABLET_TONE, "boss": DANGER}
+        self.endgame.palette["bg"] = self.hud_bg
         self.endgame.apply_theme(self.theme, surface=self.card_surface,
                                  body_family=self.app.theme_font(theme=self.theme), heading_family=self.app.theme_font(theme=self.theme, heading=True),
                                  control_family=self.app.theme_font(theme=self.theme, fallback=self.app.ui_family),
@@ -1164,6 +1322,8 @@ class GuideWindow:
 
     @property
     def card_background(self):
+        if self.desktop_mode:
+            return "opaque"
         return self.welcome_sample.background if self.welcome_sample else self.app.card_background
 
     def _translucent(self, color, opacity):
@@ -1173,10 +1333,14 @@ class GuideWindow:
         return mix_color(self.hud_bg, color, opacity)
 
     @property
+    def menu_background(self):
+        return "opaque" if self.desktop_mode else self.app.menu_background
+
+    @property
     def menu_surface(self):
-        if self.app.menu_background == "opaque":
+        if self.menu_background == "opaque":
             return self.theme.menu_color
-        if self.app.menu_background == "translucent" and not self.app.color_key:
+        if self.menu_background == "translucent" and not self.app.color_key:
             return self._translucent(self.theme.menu_color, MENU_TRANSLUCENT_OPACITY)
         return self.hud_bg
 
@@ -1196,21 +1360,60 @@ class GuideWindow:
     def enter(self):
         if self.app.welcome is not None and not self.welcome_sample:
             return
-        if self.background_shape and not self.background_shape.stopped:
-            # Linux mirror: the picture comes from the ARGB mirror, the Tk window stays invisible.
-            self.window.attributes("-alpha", 1/255)
-        elif not self.app.color_key:
-            self.window.attributes("-alpha", self.app.overlay_alpha()/255)
-        self.window.deiconify()
-        self.window.update_idletasks()
-        dpi = self.layout.dpi
-        self.layout.restore()
+        if not self.app.color_key:
+            if self.desktop_mode:
+                self.window.attributes("-alpha", 1)
+            elif self.background_shape and not self.background_shape.stopped:
+                # Linux mirror: the ARGB mirror draws the guide, while the Tk window takes input.
+                self.window.attributes("-alpha", 1/255)
+            else:
+                self.window.attributes("-alpha", self.app.overlay_alpha()/255)
+        self.restoring_window = True
+        try:
+            self.window.deiconify()
+            self.window.update_idletasks()
+            dpi = self.layout.dpi
+            self.layout.restore()
+        finally:
+            self.restoring_window = False
         if self.layout.dpi != dpi:
             self._style_chrome()
             self._draw_header()
         self._apply_entry_click_mode()
         self._schedule_targets()
         self.update(self.app.state)
+
+    def switch_window_mode(self, enabled):
+        was_shown = self.window.state() != "withdrawn"
+        if enabled and self.objective_details:
+            self.objective_details = False
+            self.live_tracker_compact_override = None
+        if self.desktop_mode:
+            self._flush_desktop_geometry()
+        if self.content_hidden:
+            self.toggle_content(automatic=True)
+        self._clear_wheel_target()
+        if self.click_targets:
+            self.click_targets.hide()
+            if self.app.color_key:
+                # Tk rebuilds the native owner when changing window decorations.
+                # The old owned hit window cannot be mapped again after that.
+                self.click_targets.window.destroy()
+                self.click_targets = None
+        if self.background_shape:
+            self.background_shape.close()
+            self.background_shape = None
+        self._hide_backdrops()
+        self.window.withdraw()
+        self.layout.set_second_monitor(enabled)
+        self._configure_window_frame()
+        if not enabled and self.app.native and self.click_targets is None:
+            self._create_click_targets()
+        if not enabled and self.app.mirrored_background:
+            self.background_shape = BackgroundMirror(self)
+        self.apply_theme()
+        if was_shown:
+            self.enter()
 
     def _apply_entry_click_mode(self):
         try:
@@ -1225,6 +1428,7 @@ class GuideWindow:
 
     def leave(self):
         self._save_notes()
+        self._flush_desktop_geometry()
         self._clear_wheel_target()
         self.layout.finish()
         if self.click_targets:
@@ -1244,6 +1448,7 @@ class GuideWindow:
     def close(self):
         self._clear_live_tracker_feedback()
         self._save_notes()
+        self._flush_desktop_geometry()
         if self.lookup_dialog:
             self.lookup_dialog.destroy()
         self._clear_wheel_target()
@@ -1252,7 +1457,7 @@ class GuideWindow:
             self.click_targets.hide()
         if self.background_shape:
             self.background_shape.close()
-        for job in (self.resize_job, self.feedback_job, self.measuring, self.wheel_job, self.backdrop_job,
+        for job in (self.resize_job, self.feedback_job, self.measuring, self.wheel_job, self.backdrop_job, self.lookup_preview_job,
                     self.objective_fit_job):
             if job:
                 self.window.after_cancel(job)
@@ -1261,6 +1466,14 @@ class GuideWindow:
         self.window.destroy()
 
     def set_click_mode(self, enabled):
+        if self.desktop_mode:
+            desktop_mode = getattr(self.app.native, "set_desktop_mode", None)
+            if desktop_mode:
+                desktop_mode(self.window)
+                self.app.native.style_dialog(self.window, palette=(self.theme.edge, self.theme.panel, self.theme.text))
+            self.header.configure(cursor="arrow")
+            self._draw_header()
+            return
         if self.app.native:
             self.app.native.set_click_mode(self.window, enabled, alpha=self.app.overlay_alpha())
         if not enabled or self.app.locked_mouse_passthrough:
@@ -1284,7 +1497,7 @@ class GuideWindow:
         if self.click_targets and self.window.winfo_viewable():
             # Even with an opaque toolbar, guide controls may have a colour-key
             # background. Keep their hit areas available while moving the HUD.
-            if self.app.color_key or self.app.click_through or self.app.menu_background != "opaque":
+            if not self.desktop_mode and (self.app.color_key or self.app.click_through or self.menu_background != "opaque"):
                 self.click_targets.show()
             else:
                 self.click_targets.hide()
@@ -1292,7 +1505,7 @@ class GuideWindow:
     def _mapped(self, event):
         # On Windows Tk can replace the native wrapper when first mapping a
         # toplevel. Styles applied by enter() to the old handle do not survive.
-        if (event.widget is self.window and self.app.color_key and not self.welcome_sample
+        if (event.widget is self.window and (self.app.color_key or self.desktop_mode) and not self.welcome_sample
                 and self.app.current is self and self.app.visible and self.app.welcome is None):
             self._apply_entry_click_mode()
         self._schedule_targets()
@@ -1302,8 +1515,9 @@ class GuideWindow:
             return
         if self.feedback_job:
             self.window.after_cancel(self.feedback_job)
-        self.feedback.configure(text=message)
-        self.feedback.grid(row=4, column=0, sticky="w", pady=(0, 3))
+        self.lock_reminder_visible = False
+        self.feedback.configure(text=message, width=0, wraplength=0)
+        self.feedback.grid(row=5, column=0, sticky="w", pady=(0, 3))
         if self.layout.top_bar:
             self._fit_objective_bar()
         self.feedback_job = self.window.after(1800, self._clear_feedback)
@@ -1314,12 +1528,60 @@ class GuideWindow:
         if self.layout.top_bar:
             self._fit_objective_bar()
 
+    def _fit_lock_reminder(self, event):
+        if self.lock_reminder_visible:
+            width = max(1, event.width - 2 * self.feedback.winfo_pixels(self.feedback.cget("padx")))
+            if self.feedback.winfo_pixels(self.feedback.cget("wraplength")) != width:
+                self.feedback.configure(wraplength=width)
+
+    def sync_lock_reminder(self):
+        if self.feedback_job:
+            return
+        unlocked_at = self.app.hud_unlocked_at
+        due = (unlocked_at is not None and time.monotonic() - unlocked_at >= HUD_UNLOCK_REMINDER_SECONDS
+               and self.app.hud_visible and not self.desktop_mode and not self.content_hidden)
+        if due:
+            message = ("Please lock the in-game view again. Some Runbook features may be limited while it is unlocked."
+                       if self.display_language == "en" else
+                       "Bitte sperre die Spielansicht wieder. Sonst können Runbook-Funktionen eingeschränkt sein.")
+            if self.lock_reminder_visible and self.feedback.winfo_manager() and self.feedback.cget("text") == message:
+                return
+            self.lock_reminder_visible = True
+            self.feedback.configure(text=message, width=1, anchor="w", justify="left")
+            self.feedback.grid(row=5, column=0, sticky="ew", pady=(0, 3))
+        elif self.lock_reminder_visible:
+            self.lock_reminder_visible = False
+            self.feedback.grid_remove()
+        else:
+            return
+        if self.layout.top_bar:
+            self._fit_objective_bar()
+
     def _configured(self, event):
         self._schedule_targets()
         if event.widget is self.window and not self.resize_job:
             self.resize_job = self.window.after_idle(self._update_dpi)
-            if self.lookup_bar.winfo_manager():
+            if self.desktop_mode or self.lookup_bar.winfo_manager():
                 self._refit_route()
+
+    def _queue_desktop_geometry(self):
+        if self.restoring_window or not self.layout.capture_desktop_geometry():
+            return
+        if self.desktop_save_job is not None:
+            self.window.after_cancel(self.desktop_save_job)
+        self.desktop_save_job = self.window.after(250, self._save_desktop_geometry)
+
+    def _save_desktop_geometry(self):
+        self.desktop_save_job = None
+        self.layout.save()
+
+    def _flush_desktop_geometry(self):
+        changed = self.layout.capture_desktop_geometry()
+        if self.desktop_save_job is not None:
+            self.window.after_cancel(self.desktop_save_job)
+            changed = True
+        if changed:
+            self._save_desktop_geometry()
 
     def sync_backdrop(self):
         try:
@@ -1329,7 +1591,7 @@ class GuideWindow:
 
     def _draw_backdrop(self):
         native = self.app.native
-        if not self.app.color_key or not self.window.winfo_viewable():
+        if self.desktop_mode or not self.app.color_key or not self.window.winfo_viewable():
             if self.backdrop_states:
                 self._hide_backdrops()
             return
@@ -1346,9 +1608,9 @@ class GuideWindow:
                 if x1 < x2 and y1 < y2:
                     rectangles.append((x1-origin_x, y1-origin_y, x2-origin_x, y2-origin_y, color))
 
-        if self.app.menu_background == "translucent":
+        if self.menu_background == "translucent":
             clip = ClickTargets._size(self.window)
-            menu = self.header_menu if self.showing_objective_bar else self.header
+            menu = self.header_menu if self.vertical_hud else self.header
             shade(menu, clip, menu_rectangles, self.theme.menu_color)
             shade(self.navigation, clip, menu_rectangles, self.theme.menu_color)
         if self.card_background == "translucent" and not self.content_hidden:
@@ -1425,16 +1687,18 @@ class GuideWindow:
         self.backdrop_states[layer] = state
 
     def _schedule_targets(self, event=None):
+        if self.app.native and self.wheel_job is None:
+            self.wheel_job = self.window.after_idle(self._sync_wheel_target)
+        if self.desktop_mode:
+            return
         translucent = (self.guide_section == "lookup" or self.card_background == "translucent"
-                       or self.app.menu_background == "translucent")
+                       or self.menu_background == "translucent")
         if self.app.color_key and (translucent or self.backdrop_states) and self.backdrop_job is None:
             self.backdrop_job = self.window.after_idle(self.sync_backdrop)
         if self.click_targets:
             self.click_targets.schedule()
         if self.background_shape:
             self.background_shape.schedule()
-        if self.app.native and self.wheel_job is None:
-            self.wheel_job = self.window.after_idle(self._sync_wheel_target)
 
     def _scroll_widget(self):
         if self.notes_open:
@@ -1466,19 +1730,27 @@ class GuideWindow:
         self.wheel_job = None
         widget = self._scroll_widget()
         dialog = self.lookup_dialog or self.app.welcome or self.app.settings
-        if (self.app.current is self and self.app.visible and self.app.click_through and
-                not self.app.locked_mouse_passthrough and
-                widget.winfo_ismapped() and widget.yview() != (0.0, 1.0) and
+        if (self.app.current is self and self.app.hud_visible
+                and (self.desktop_mode or (self.app.click_through and not self.app.locked_mouse_passthrough))
+                and widget.winfo_ismapped() and widget.yview() != (0.0, 1.0) and
                 not self.window.tk.call("grab", "current", str(self.window))):
             x, y = widget.winfo_rootx(), widget.winfo_rooty()
             exclude = ClickTargets._size(dialog) if dialog and dialog.winfo_ismapped() else None
-            self.app.native.set_wheel_target(self, (x, y, x + widget.winfo_width(), y + widget.winfo_height()), exclude)
+            rect = (x, y, x + widget.winfo_width(), y + widget.winfo_height())
+            if self.desktop_mode:
+                self.app.native.set_wheel_target(self, rect, exclude, hover_window=self.window)
+            else:
+                self.app.native.set_wheel_target(self, rect, exclude)
         else:
             self._clear_wheel_target()
 
     def _update_dpi(self):
         self.resize_job = None
+        if self.desktop_mode:
+            self._queue_desktop_geometry()
         if self.window.winfo_ismapped() and self.layout.sync_dpi():
+            if self.desktop_mode:
+                self.window.minsize(*(self.layout.px(dimension) for dimension in HUD_MIN_SIZE))
             self._style_chrome()
             self._draw_header()
             self.refresh_guide()
@@ -1487,6 +1759,8 @@ class GuideWindow:
                 layout.place(layout.x, layout.y, layout.width, layout.height)
                 if self.app.settings_open():
                     self.app.settings.sync_hud_dimensions()
+        elif self.desktop_mode and self.window.winfo_ismapped() and not self.notes_open:
+            self._update_metrics(self.app.state, self.app.state.get("levelCheck", {}))
 
     def _header_inset(self):
         decorated = self.theme.treatment.motif in {"precision", "temple", "terminal", "ledger"}
@@ -1494,7 +1768,7 @@ class GuideWindow:
 
     def _header_min_points(self):
         # Keep a readable floor even when a large HUD zoom meets a narrow monitor.
-        return min(10, 1000 // self.layout.scale)
+        return min(10, int(1000 / (self.layout.scale * self.layout.content_scale)))
 
     def _header_text(self):
         language = self.display_language
@@ -1512,17 +1786,18 @@ class GuideWindow:
         if width <= 1:
             return
         inset = self._header_inset()
-        if self.showing_objective_bar:
+        if self.vertical_hud:
             controls_width, right_width, _ = self._style_quick_icons(width)
-            gap = size(8)
+            show_objective = not self.content_hidden and self.showing_objective_bar
+            gap = size(5)
             start = controls_width + gap
             nav_width = int(self.navigation.place_info()["width"]) if self.navigation.winfo_manager() == "place" else 0
             end = width - nav_width
-            points = 12 if width >= size(600) else min(12, round(1320 / self.layout.scale))
+            points = 12 if width >= size(600) else min(10, round(1100 / self.layout.scale))
             font = self.title_font(points, "bold")
-            title_limit = min(font.measure("MMMMMMMMMM"), (end - start) // 4)
+            title_limit = min(font.measure("MMMMMMMM"), (end - start) // 4) if show_objective else end - start
             title_width = max(1, min(font.measure(title) + gap, title_limit + gap))
-            menu_end = start + title_width
+            menu_end = start + title_width if show_objective else end
             self.header.configure(bg=self.hud_bg)
             self.header.delete("all")
             self.header_menu.configure(bg=self.menu_surface)
@@ -1536,8 +1811,9 @@ class GuideWindow:
             self.area_title.configure(text=title, font=font, fg=theme.accent, bg=self.menu_surface,
                                       wraplength=max(1, title_width - gap), justify="left", anchor="w",
                                       activeforeground=theme.text, activebackground=self.menu_surface)
-            self.area_title.place(x=start, rely=0, anchor="w", width=title_width, height="")
-            if not self.content_hidden:
+            title_x = start if show_objective else start + max(0, end - start - title_width) // 2
+            self.area_title.place(x=title_x, rely=0, anchor="w", width=title_width, height="")
+            if show_objective:
                 objective_start = menu_end
                 objective_width = max(1, end - objective_start)
                 self.objective_bar.place(x=objective_start, y=0, rely=0, anchor="nw", width=objective_width)
@@ -1597,7 +1873,8 @@ class GuideWindow:
                                   wraplength=0,
                                   activeforeground=theme.text, activebackground=self.menu_surface,
                                   disabledforeground=foreground, state="disabled" if self.welcome_sample else "normal")
-        self.area_title.place(x=title_x, rely=0.5,
+        # Clear the absolute offset from the vertical HUD before centering.
+        self.area_title.place(x=title_x, y=0, rely=0.5,
                               width=max(1, min(usable, font.measure(title) + size(8))),
                               height=font.metrics("linespace") + size(4), anchor="w" if left else "center")
 
@@ -1611,6 +1888,26 @@ class GuideWindow:
     def _press_area_title(self, event):
         if not self.welcome_sample:
             self._begin_gesture("move", event)
+        return "break"
+
+    @property
+    def _brand_clickable(self):
+        return self.welcome_sample is None and not self.app.click_through
+
+    def _open_brand_website(self):
+        if self._brand_clickable:
+            webbrowser.open(BRAND_URL)
+
+    def _release_brand(self, event):
+        gesture = self.layout.gesture
+        if gesture:
+            _, (start_x, start_y), _ = gesture
+            x, y = self.layout.pointer(event)
+            self._finish_gesture()
+            if max(abs(x - start_x), abs(y - start_y)) > self.layout.px(4):
+                return "break"
+        if 0 <= event.x < self.brand_label.winfo_width() and 0 <= event.y < self.brand_label.winfo_height():
+            self._open_brand_website()
         return "break"
 
     def _release_area_title(self, event):
@@ -1664,7 +1961,7 @@ class GuideWindow:
         temporary = self.notes_path.with_name(f".{self.notes_path.name}.{os.getpid()}.tmp")
         try:
             temporary.write_text(value, encoding="utf-8", newline="\n")
-            temporary.replace(self.notes_path)
+            replace_file(temporary, self.notes_path)
         except OSError:
             logging.exception("Eigene Notizen konnten nicht gespeichert werden.")
             self.flash("Could not save local notes." if self.display_language == "en"
@@ -1672,7 +1969,7 @@ class GuideWindow:
             return
         self.saved_notes = value
 
-    def toggle_notes(self, *, from_pointer=False):
+    def toggle_notes(self, *, from_pointer=False, search_result=False):
         if self.welcome_sample is not None:
             return
         if self.notes_open:
@@ -1680,6 +1977,9 @@ class GuideWindow:
             return
         if self.app.locked_mouse_passthrough:
             return
+        if not search_result:
+            self.search_origin = None
+            self.lookup_launch = None
         if self.lookup_dialog:
             self.lookup_dialog.destroy()
         self.notes_previous_collapse = self.content_hidden
@@ -1690,6 +1990,7 @@ class GuideWindow:
         self.notes_previous_scroll = self._scroll_widget().yview()[0]
         self.notes_open = True
         self._sync_objective_bar()
+        self._lookup_controls()
         self.notes_previous_height = self.layout.height
         self.route_scroll.pack_forget()
         self.notes_previous_body = tuple((child, child.pack_info()) for child in self.body.pack_slaves())
@@ -1719,7 +2020,7 @@ class GuideWindow:
         self.notes_previous_body = ()
         if restore_collapse and self.content_hidden != self.notes_previous_collapse:
             self.toggle_content(automatic=True)
-        if not self.content_hidden and self.notes_previous_height is not None:
+        if not self.desktop_mode and not self.content_hidden and self.notes_previous_height is not None:
             layout = self.layout
             layout.place(layout.x, layout.y, layout.width, self.notes_previous_height)
         self.notes_previous_height = None
@@ -1730,9 +2031,11 @@ class GuideWindow:
         self._schedule_targets()
 
     @staticmethod
-    def _ink(canvas, x, y, value, font, fg, *, anchor="nw", width=0):
-        canvas.create_text(x, y + 1, text=value, font=font, fill="#100e0b", anchor=anchor,
-                           width=width, tags="ink")
+    def _ink(canvas, x, y, value, font, fg, *, anchor="nw", width=0, outline=False):
+        shadow = ((-1, 0), (1, 0), (0, -1), (0, 1)) if outline else ((0, 1),)
+        for dx, dy in shadow:
+            canvas.create_text(x + dx, y + dy, text=value, font=font, fill="#100e0b", anchor=anchor,
+                               width=width, tags="ink")
         canvas.create_text(x, y, text=value, font=font, fill=fg, anchor=anchor, width=width, tags="ink")
 
     def pack_message(self, parent, value, *, tone="text", points=11, padding=3, marker=False, highlight=None,
@@ -1740,11 +2043,12 @@ class GuideWindow:
                      lead="", lead_tone="info", term_refs=None):
         palette = {"text": self.theme.text, "gold": self.theme.accent, "muted": MUTED, "info": INFO, "quest": QUEST, "optional": OPTIONAL,
                    "danger": DANGER, "success": SUCCESS, "gameplay": self.theme.text,
-                   "gameplay_title": GAMEPLAY_TITLE}
+                   "gameplay_title": GAMEPLAY_TITLE, "build": BUILD_GUIDE_ACCENT}
         color = palette[tone]
         canvas = tk.Canvas(parent, bg=getattr(parent, "guide_card_color", self.hud_bg), bd=0, highlightthickness=0, width=1, height=1)
         if font is None:
-            font = self.ui_font(points, "bold" if tone in {"gold", "danger", "info", "quest", "success"} else "normal")
+            font = self.ui_font(points, "bold" if tone in {"gold", "danger", "info", "quest", "success", "build"}
+                                else "normal")
             if tone in {"gold", "quest"}:
                 font = self.title_font(points, "bold")
         prefix = lead + " · " if lead else ""
@@ -1753,6 +2057,7 @@ class GuideWindow:
         build_spans = []
         is_build = (self.guide_section == "build" or (self.guide_section == "lookup"
                     and getattr(self.lookup_entry, "category", None) == "builds"))
+        outline_text = is_build and self.card_background != "opaque"
         if is_build:
             value, build_spans = self.app.term_tips.build_markup(value, getattr(self, "build_gem_ids", ()),
                                                                  getattr(self, "build_reference_context", ()))
@@ -1769,7 +2074,9 @@ class GuideWindow:
             links = [(a, b, dest) for a, b, dest in links
                      if all(b <= start or a >= end for start, end, _, _ in build_spans)]
             links.extend((a, b, target) for a, b, target, _ in build_spans)
-            accents = [(a, b, shade) for a, b, _, shade in build_spans if shade] + accents
+            link_inks = {PALETTE["gem"]: BUILD_TOPIC_ACCENTS["gem"], PALETTE["support"]: BUILD_TOPIC_ACCENTS["gem"],
+                         PALETTE["mod"]: BUILD_TOPIC_ACCENTS["passive"], PALETTE["normal"]: BUILD_GUIDE_INK}
+            accents = [(a, b, link_inks.get(shade, shade)) for a, b, _, shade in build_spans if shade] + accents
             accents.extend((a, b, self.theme.accent) for a, b, _, shade in build_spans if not shade)
         if not self.allows("campaign_tools"):
             links = [(a, b, target) for a, b, target in links if target[0] in ("item", "boss")]
@@ -1842,7 +2149,7 @@ class GuideWindow:
                         y += font.metrics("linespace")
                     for a, b, accent in parts:
                         left = x if a == word_start else x + ink_font.measure(value[word_start:a])
-                        self._ink(canvas, left, y, value[a:b], ink_font, self.section_color(accent))
+                        self._ink(canvas, left, y, value[a:b], ink_font, self.section_color(accent), outline=outline_text)
                     for start, end, target in destinations:
                         left = x + ink_font.measure(value[word_start:max(word_start, start)])
                         right_edge = x + ink_font.measure(value[word_start:min(word_end, end)])
@@ -1876,7 +2183,7 @@ class GuideWindow:
                     self.app.term_tips.register(canvas)
             else:
                 self._ink(canvas, line_x, line_y, value, font, self.section_color(body_color or color),
-                          width=max(20, right - line_x))
+                          width=max(20, right - line_x), outline=outline_text)
             bounds = canvas.bbox("ink")
             if bounds:
                 height = max(1, bounds[3] + size(padding))
@@ -2017,14 +2324,15 @@ class GuideWindow:
         self._draw_header()
         if self.content_hidden:
             self.window.update_idletasks()
-            self.layout.collapsed_height = self.shell.winfo_reqheight() + self.layout.px(10)
+            padding = 2 * self.layout.px(VERTICAL_SHELL_PADDING) if self.vertical_hud else self.layout.px(10)
+            self.layout.collapsed_height = self.shell.winfo_reqheight() + padding
             self.layout.place(self.layout.x, self.layout.y, self.layout.width, self.layout.collapsed_height)
         if self.app.settings_open():
             self.app.settings.sync_zoom(self)
         self.refresh_guide()
 
     def _refit_route(self, event=None):
-        if not self.measuring:
+        if not self.measuring and not self.app.closed:
             self.measuring = self.window.after_idle(self._flow_route)
 
     def _route_scroll_extent(self, first, last):
@@ -2038,13 +2346,13 @@ class GuideWindow:
 
     def fit_height(self, wanted):
         layout = self.layout
-        if self.content_hidden or (self.welcome_sample and self.welcome_sample.fixed_size):
+        if self.desktop_mode or self.content_hidden or (self.welcome_sample and self.welcome_sample.fixed_size):
             return
         if not self.window.winfo_ismapped() or layout.gesture:
             return
         _, top, _, bottom = layout._work_area(layout.x, layout.y, layout.width, layout.height)
         if layout.top_bar:
-            if self.objective_details and not self.notes_open:
+            if not self.notes_open and (self.objective_details or not self.showing_objective_bar):
                 minimum = layout.top_bar_height + self._objective_detail_space()
                 height = min(bottom - layout.y, max(minimum, min(self.height_limit(), int(wanted))))
                 if layout.height != height:
@@ -2074,16 +2382,15 @@ class GuideWindow:
                 button.configure(wraplength=wrap)
         if float(self.route_canvas.itemcget(self.route_window, "width")) != width:
             self.route_canvas.itemconfigure(self.route_window, width=width)
-        search_height = (self.lookup_bar.winfo_reqheight() + self.layout.px(3)
-                         if self.lookup_bar.winfo_manager() else 0)
-        chrome = self.route.winfo_rooty() - self.window.winfo_rooty() + self.layout.px(5) - search_height
+        chrome = self.route.winfo_rooty() - self.window.winfo_rooty() + self.layout.px(5)
         content_height = self.route_rows.winfo_reqheight()
         if self.guide_section == "lookup" and content_height <= 1 and self.route_rows.winfo_children():
             # A newly mounted page has not requested its final height yet.
             return
         footer = self.route_links.winfo_reqheight()
-        self.fit_height(chrome + search_height + footer + content_height)
-        space = self.layout.height - chrome - footer - search_height
+        self.fit_height(chrome + footer + content_height)
+        height = self.window.winfo_height() if self.desktop_mode else self.layout.height
+        space = height - chrome - footer
         if content_height > space:
             if not self.route_scroll.winfo_manager():
                 self.route_scroll.pack(anchor="e")
@@ -2103,6 +2410,8 @@ class GuideWindow:
             return
         delta = {4: 120, 5: -120}.get(getattr(event, "num", None), getattr(event, "delta", 0))
         self.scroll_by(delta)
+        if self.desktop_mode:
+            return "break"
 
     def scroll_by(self, delta):
         if self.content_hidden:
@@ -2118,11 +2427,30 @@ class GuideWindow:
             widget.yview_scroll(-sign * steps * (3 if widget in (self.endgame.text, self.notes_text) else 1), "units")
         self._schedule_targets()
 
+    def _activate_hud_tab(self, section, *, search_result=False):
+        if not search_result:
+            self.search_origin = None
+            self.lookup_launch = None
+            if section == "lookup":
+                self._remember_lookup_launch()
+        if section == "quest":
+            self._return_to_campaign()
+        elif section == "endgame":
+            self._open_endgame_home()
+        else:
+            self.select_guide_section(section)
+
     def select_guide_section(self, section, *, preserve_lookup=False):
+        if section != "lookup":
+            self.lookup_launch = None
         if self.notes_open and self.section_available(section):
             self.close_notes(restore_collapse=False)
         if self.section_available(section) and section != self.guide_section:
             previous = self.guide_section
+            if previous == "build" and section == "lookup" and self.build_from_lookup:
+                preserve_lookup = True
+                self.lookup_draft.set(self.lookup_query)
+            self.build_from_lookup = section == "build" and previous == "lookup" and preserve_lookup
             if section == "endgame":
                 self.endgame_mode = True
                 self.endgame_from_lookup = preserve_lookup
@@ -2302,7 +2630,8 @@ class GuideWindow:
             collapsed.discard(town_id)
         self.app.save_preferences(collapsed_town_tips=sorted(collapsed))
 
-    def _route_rows(self, matches, bosses, goal, zone, *, tracker_sections=None, tracker_heading="", mode=None):
+    def _route_rows(self, matches, bosses, goal, zone, *, tracker_sections=None, tracker_heading="", mode=None,
+                    tracker_copy=None, tracker_action=None):
         mode = mode or self.guide_mode
         short = mode == "veteran"
         parent = self.route_rows
@@ -2328,6 +2657,7 @@ class GuideWindow:
         checklist_enabled = self.app.checklist_enabled and (
             not focus_details or self.app.prefs.get("focus_detail_checklist") is True)
         visible = tracker_sections is None
+        current_heading = ""
         context = (self.guide_section, zone_id, self.app.checklist.get("character"), self.app.checklist.get("runId"))
         if getattr(self, "review_context", None) != context:
             self.review_context = context
@@ -2353,11 +2683,12 @@ class GuideWindow:
             self.update(self.app.state, force=True)
 
         def route_message(value, *, heading=False, task=None, boss_ref=None, section_label=None, **options):
-            nonlocal visible
+            nonlocal visible, current_heading
             step_id = task or ""
             if task:
                 self.integrated_tasks.add(task)
             if heading:
+                current_heading = value
                 category = "Quest" if value == "Questbelohnungen" else value
                 if tracker_sections is None:
                     visible = category == "Checkliste" or category not in hidden
@@ -2367,11 +2698,14 @@ class GuideWindow:
                 if not visible:
                     return
                 ident = value
-                action = self._tracker_detail_action() if tracker_sections is not None else None
-                button, body = self.guide_card(parent, options.get("tone", "gold"), header_action=action,
-                                               prominent_action=action is not None, header_status=show_completion)
+                button, body = self.guide_card(parent, options.get("tone", "gold"), header_action=tracker_action,
+                                               prominent_action=tracker_action is not None,
+                                               header_status=show_completion)
                 groups.append((ident, section_label or ui_text(value, language), button, body, []))
                 return
+            if tracker_copy is not None and current_heading and value.strip():
+                copy = value if language == "hybrid" else ui_text(value, language)
+                tracker_copy.setdefault(current_heading, []).append(("text", copy))
             if not visible:
                 return
             container = groups[-1][3] if groups else parent
@@ -2406,6 +2740,12 @@ class GuideWindow:
 
             self.pack_task(container, value, task if checklist_enabled else None,
                            on_checked=checked_row, font=font, **options)
+
+        def route_image(image):
+            if tracker_copy is not None and current_heading:
+                tracker_copy.setdefault(current_heading, []).append(("image", image))
+            if visible:
+                self._layout_image(groups[-1][3] if groups else parent, image)
 
         def finish_sections():
             if tracker_sections is not None:
@@ -2453,9 +2793,13 @@ class GuideWindow:
             if not town or removed_tips:
                 return
             route_message("Tipps", tone="gameplay_title", heading=True)
+            pool = CATALOG["townTipPool"]
+            if tracker_copy is not None:
+                for tip_id in (*town["defaults"], *town["more"]):
+                    route_message(pool[tip_id][mode][language])
+                return
             if not visible:
                 return
-            pool = CATALOG["townTipPool"]
             def town_tip(tip_id):
                 line = pool[tip_id][mode]
                 route_message(line[language], task=hud_check_id("town-tip", tip_id), tone="gameplay_title", marker=True,
@@ -2505,8 +2849,8 @@ class GuideWindow:
                         route_message(line[language], task=task, boss_ref=line.get("bossId"), tone=meta.get("tone",section["tone"]), marker=not paragraph,
                                       body_color=self.theme.text, term_colors=colors,
                                       **self.editor_markup(line))
-                    if image and visible:
-                        self._layout_image(groups[-1][3], image)
+                    if image:
+                        route_image(image)
             if tracker_sections is None and diagram_id in {"a2-well", "a2-abyssal-depths"}:
                 label = display_label(("Abgrund im Lexikon", "Abyss im Lexikon", "Abyss in the glossary"), language)
                 target = "website.abyss"
@@ -2538,8 +2882,7 @@ class GuideWindow:
                 for index, stop in enumerate(diagram["landmarks"]):
                     landmark_line(stop["body"], task=stop.get("checkId") or hud_check_id("landmark", diagram_id, index),
                                   tone="info", marker=True)
-                if visible:
-                    self._layout_image(groups[-1][3], diagram["image"])
+                route_image(diagram["image"])
             route_message("Optionale Ziele", tone="optional", heading=True)
             for index, stop in enumerate(diagram["optionalStops"]):
                 landmark_line(stop["compact" if short else "body"],
@@ -2635,11 +2978,11 @@ class GuideWindow:
             layouts = quests[:1]
         if layouts or diagram:
             route_message("Layout", tone="info", heading=True)
-        if diagram and visible:
+        if diagram and (visible or tracker_copy is not None):
             route_message(diagram["text"][language], tone="info", marker=True,
                           task=hud_check_id("layout", diagram_id),
                           highlight=("Red Vale", "Roten Tal", "äußeren Ecken", "outer corner"))
-            self._layout_image(groups[-1][3] if groups else parent, diagram["image"])
+            route_image(diagram["image"])
         for clue in layouts:
             field = "instruction" if clue.get("instruction") else "cue"
             route_field(clue, field, tone="info", marker=True, highlight=clue.get("highlight"))
@@ -2715,6 +3058,11 @@ class GuideWindow:
             button.configure(fg=self.section_color(BOSS_MARKER))
         button.pack(anchor="w", pady=(3, 0))
 
+    def _show_area_boss(self, bosses, check_id):
+        ident = (check_id or "").removeprefix("boss:")
+        boss = next((boss for boss in bosses if boss["id"] == ident), bosses[0])
+        self._show_boss(boss)
+
     def _show_boss(self, boss, *, automatic=False):
         self.app.auto_campaign_boss = boss["id"] if automatic else ""
         if self.guide_section != "boss":
@@ -2755,17 +3103,25 @@ class GuideWindow:
 
     def update(self, state, *, force=False):
         if self.window.winfo_ismapped():
+            if self.desktop_mode and self.app.color_key:
+                # Restore desktop input on the regular HUD update if the native frame changes.
+                self.app.native.set_desktop_mode(self.window)
             self.layout.enforce_width()
         self._sync_objective_bar()
         progress = state.get("progress", {})
         zone = str(progress.get("currentAct", "") or "")
         title = CATALOG.get("areas", {}).get(zone.casefold().removeprefix("the "), {}).get(self.display_language, zone)
         if self.welcome_sample:
-            title = "Buildforge · Preview" if self.display_language == "en" else "Buildschmiede · Vorschau"
+            title = f"{APP_NAME} · Preview" if self.display_language == "en" else f"{APP_NAME} · Vorschau"
         section = "welcome" if self.welcome_sample else self.guide_section
         live_tracker = (self.app.live_tracker_for_area(zone, any_mode=self.showing_objective_bar)
                         if section == "quest" else None)
         checks = self.app.checklist
+        confirmation_context = (focus_zone_key(zone), checks["character"], checks["runId"])
+        if confirmation_context != self.focus_confirmation_context:
+            self.focus_confirmations.clear()
+            self.focus_confirmation_context = confirmation_context
+        self.focus_confirmations[:] = [ident for ident in self.focus_confirmations if checks["checked"].get(ident)]
         tracker_context = (zone_key(zone), checks["character"], checks["runId"]) if live_tracker else None
         if tracker_context != self.live_tracker_context:
             self._clear_live_tracker_feedback()
@@ -2774,18 +3130,21 @@ class GuideWindow:
             show_tips = (town_id is not None and not self._town_tips_closed(town_id)
                          and "Tipps" not in self.app.prefs.get("hidden_sections", ()))
             self.live_tracker_section = "Tipps" if show_tips else ""
-            self.live_tracker_detailed = False
+            self.live_tracker_compact_override = None
+        boss_focus_context = ((self.companion.boss_id, *confirmation_context)
+                              if self.view_mode == "focus" and section == "boss" else None)
+        self.companion.sync_boss_focus(boss_focus_context)
         if self.live_tracker_feedback_check is not None:
             if checks["checked"].get(self.live_tracker_feedback_check):
-                label = "✓ Done" if self.display_language == "en" else "✓ Erledigt"
+                label = "✓ Previous task done" if self.display_language == "en" else "✓ Letzte Aufgabe erledigt"
                 if self.live_tracker_feedback.get() != label:
                     self.live_tracker_feedback.set(label)
             else:
                 self._clear_live_tracker_feedback()
-        tracker_active = live_tracker is not None
         if title != self.area_name:
             self.area_name = title
             self._draw_header()
+        self._lookup_controls()
         if self.notes_open:
             self._schedule_targets()
             return
@@ -2795,11 +3154,9 @@ class GuideWindow:
                 return
         level_check = state.get("levelCheck", {})
         if not self.welcome_sample and not self.showing_objective_bar:
-            self._update_metrics(state, level_check, live_tracker=tracker_active)
+            self._update_metrics(state, level_check)
         self._style_tabs()
         boss_from_lookup = section == "boss" and self.boss_return_section == "lookup"
-        if section != "lookup" and not boss_from_lookup and self.lookup_bar.winfo_manager():
-            self.lookup_bar.pack_forget()
         lookup_route = section == "lookup" and self.lookup_campaign_result
         if section == "lookup":
             index = campaign_index(state.get("routeClues", ()))
@@ -2851,7 +3208,14 @@ class GuideWindow:
         respec_level = min(100, max(1, level))
         showing_respec = section == "lookup" and self.lookup_entry and self.lookup_entry.target == "respec"
         build = self.companion.current_build() if section == "build" else None
-        stage = self.companion.stage_for_level(build, level) if build else None
+        build_campaign_section = ""
+        if build and any(stage.get("guide_section") for stage in build["stages"]):
+            location = server.get_location_status()
+            if (location.get("enabled") and location.get("status") in {"detected", "last_log_entry"}
+                    and not location["atlasLocation"]["kind"]):
+                build_campaign_section = area_segment(location.get("area_id") or "") or ""
+        stage = self.companion.stage_for_level(build, level, build_campaign_section) if build else None
+        build_phase_mode = self.companion.automatic_stage(build, level, build_campaign_section)[1] if build else None
         market = None
         if section == "lookup" and self.lookup_category == "market" and self.market_type:
             online = self.app.website_enabled
@@ -2859,9 +3223,11 @@ class GuideWindow:
             market = self._market_view(online=load_online)
         article_uses_mode = self.lookup_category == "lexicon" and self.lookup_entry is not None
         reader_mode = self.guide_mode if section != "lookup" or lookup_route or article_uses_mode else None
+        if section == "boss" or self.objective_details == "Boss-Guide":
+            reader_mode = self.view_mode
         key = (section, zone if uses_route else "", reader_mode, self.app.language, goal, matches,
-               live_tracker, self.live_tracker_section, self.live_tracker_detailed, self.objective_details,
-               (build["id"], stage["id"]) if build else None,
+               live_tracker, self.live_tracker_section, self.live_tracker_compact_override, self.objective_details,
+               (build["id"], stage["id"], build_phase_mode) if build else None,
                self.companion.boss_id if section == "boss" else None,
                self.endgame_page if section == "endgame" else None,
                checks if self.app.checklist_enabled and (section in {"quest", "boss", "build"} or lookup_route)
@@ -2893,38 +3259,37 @@ class GuideWindow:
                 self.route_rows.bind("<Configure>", self._refit_route)
             self.route_links = tk.Frame(self.body, bg=self.hud_bg)
             self.route_links.bind("<Configure>", self._refit_route)
+            if section == "lookup" or boss_from_lookup:
+                # Individual tools can replace Back for their own subpages while rendering.
+                self.lookup_back.configure(command=self._close_boss if boss_from_lookup else self._lookup_back)
             if section == "welcome":
                 self._render_welcome_sample()
             elif section in {"boss", "build"}:
                 if section == "boss":
                     english = self.app.language == "en"
-                    if boss_from_lookup:
-                        self._lookup_controls(back=self._close_boss, force_nav=True)
-                    else:
+                    if not boss_from_lookup:
                         label = "← Back" if english else "← Zurück"
                         self.small_button(self.route_rows, label, self._close_boss).pack(anchor="w", pady=(0, 4))
                         path, name = self._boss_favorite()
                         self._favorite_heading(self.route_rows, path, name)
-                self.companion.render(self.route_rows, section, self.guide_mode, level)
+                self.companion.render(self.route_rows, section, self.guide_mode, level, campaign_section=build_campaign_section)
+                if section == "boss" and self.boss_return_section == "quest":
+                    for boss in self.companion.bosses_here(zone):
+                        if boss["id"] != self.companion.boss_id:
+                            self._boss_link(boss)
             elif section == "lookup" and not lookup_route:
-                self._lookup_controls()
                 if not reuse_home:
                     self._render_lookup(state, index, respec_level, market)
             elif section == "endgame":
                 self._render_endgame_menu(self.route_rows)
             elif isinstance(self.objective_details, str) and section == "quest":
-                if self.objective_details == "Boss-Guide":
-                    for boss in bosses:
-                        self.companion.render_boss(self.route_rows, self.guide_mode, boss)
-                else:
-                    self._render_tracker_sections(matches, bosses, goal, zone, heading=self.objective_details)
+                self._render_tracker_sections(matches, bosses, goal, zone, heading=self.objective_details)
             elif live_tracker and not self.showing_objective_bar:
                 self._render_live_tracker(live_tracker, matches, bosses, goal, zone)
             else:
                 if section == "quest":
                     self._favorite_heading(self.route_rows, ("menu", "quest"), HUD_TABS["quest"][self.app.language == "en"])
                 if lookup_route:
-                    self._lookup_controls()
                     self.pack_message(self.route_rows, title if zone_key(zone) == zone_key(progress.get("currentAct", "")) else
                                       CATALOG.get("areas", {}).get(area, {}).get(self.display_language, zone),
                                       tone="gold")
@@ -2970,13 +3335,16 @@ class GuideWindow:
     def _sync_objective_bar(self):
         show = self.showing_objective_bar
         layout = self.layout
-        if layout.has_geometry and show != layout.top_bar:
-            layout.set_top_bar(show, layout.px(68))
-            if not show and self.content_hidden:
+        redraw = self.vertical_hud != layout.top_bar or (
+            self.vertical_hud and bool(self.objective_bar.winfo_manager()) != (show and not self.content_hidden))
+        if layout.has_geometry and self.vertical_hud != layout.top_bar:
+            layout.set_top_bar(self.vertical_hud, layout.px(VERTICAL_HUD_MIN_HEIGHT))
+            self.shell.pack_configure(pady=layout.px(VERTICAL_SHELL_PADDING if self.vertical_hud else 5))
+            if not self.vertical_hud and self.content_hidden:
                 self.expanded_height = layout.expanded_height
             self._layout_controls()
         if show:
-            for widget in (self.lookup_bar, self.atlas_controls, self.endgame):
+            for widget in (self.atlas_controls, self.endgame):
                 widget.pack_forget()
             if not self.notes_open and self.objective_details:
                 if not self.route.winfo_manager():
@@ -2996,6 +3364,8 @@ class GuideWindow:
         if not show:
             self.objective_bar.place_forget()
             self.objective_actions.place_forget()
+        if redraw and self.header.winfo_ismapped():
+            self._draw_header()
         show_return = show and not self.notes_open and self.objective_details
         if show_return:
             label = "Close details" if self.display_language == "en" else "Details schließen"
@@ -3007,18 +3377,33 @@ class GuideWindow:
 
     def _toggle_objective_details(self):
         self.objective_details = False
+        self.live_tracker_compact_override = None
         self.refresh_guide()
 
     def _show_objective_topic(self, heading):
         if self.notes_open:
             self.close_notes(restore_collapse=False)
+        if heading == "Boss-Guide":
+            zone = self.app.state.get("progress", {}).get("currentAct", "")
+            if bosses := self.companion.bosses_here(zone):
+                self._show_area_boss(bosses, self.objective_check)
+            return
         detail = heading if heading in self.objective_topics else True
         self.objective_details = False if self.objective_details == detail else detail
+        self.live_tracker_compact_override = None
         self.refresh_guide()
 
     def _confirm_objective(self):
-        if self.objective_check and self.app.check_item(self.objective_check, True, live_tracker=True):
+        if not self.objective_check:
+            return
+        if self.view_mode == "focus":
+            self._confirm_live_tracker_step(self.objective_check)
+        elif self.app.check_item(self.objective_check, True, live_tracker=True):
             self.refresh_guide()
+
+    def _undo_objective(self):
+        if self.objective_previous_check:
+            self._restore_live_tracker_step(self.objective_previous_check)
 
     def _objective_step(self, state, zone, view):
         if view:
@@ -3050,11 +3435,13 @@ class GuideWindow:
 
     def _render_objective_bar(self, state, zone, view):
         text, self.objective_check = self._objective_step(state, zone, view)
+        self.objective_previous_check = self._focus_undo_id(view) if self.view_mode == "focus" else None
         english = self.display_language == "en"
         px = self.layout.px
         surface = self.card_surface
-        self.objective_bar.configure(bg=surface, padx=px(12), pady=px(4))
+        self.objective_bar.configure(bg=surface, padx=px(OBJECTIVE_INSET), pady=px(2))
         self.objective_text.configure(text=text, bg=surface, fg=self.theme.text)
+        self._update_objective_level(state, surface)
         matches = area_clues(state, zone)
         bosses = self.companion.bosses_here(zone)
         goal = next_objective(state.get("progress", {}), matches, bosses, self.app.checklist["checked"])
@@ -3077,6 +3464,8 @@ class GuideWindow:
         actions = []
         if self.objective_check:
             actions.append((self.objective_done, "Done" if english else "Erledigt", "checkbox", theme.text))
+        if self.objective_previous_check:
+            actions.append((self.objective_undo, "Undo step" if english else "Schritt zurück", "refresh", theme.text))
         topics = {"Layout": "info", **self.objective_topics}
         for heading, tone in topics.items():
             if heading in self.objective_topic_buttons:
@@ -3086,23 +3475,27 @@ class GuideWindow:
         width = self.objective_actions.winfo_width()
         points = 10 if width >= px(420) else min(10, round(1100 / self.layout.scale))
         font = self.ui_font(points, "bold")
-        icon_size = min(self._icon_pixels(18), px(22))
-        tile_width = max(font.measure(label) for _, label, _, _ in actions) + icon_size + px(23)
-        columns = max(1, min(len(actions), width // tile_width))
+        icon_size = min(self._icon_pixels(15), px(18))
+        padding = px(3)
+        tile_widths = [font.measure(label) + icon_size + 2 * padding + px(5) for _, label, _, _ in actions]
+        for columns in range(len(actions), 0, -1):
+            column_widths = [max(tile_widths[column::columns]) for column in range(columns)]
+            if sum(column_widths) <= width:
+                break
         active = {button for button, *_ in actions}
         for button in self.objective_actions.winfo_children():
             if button not in active:
                 button.grid_remove()
-        for column in range(len(self.objective_topic_buttons) + 1):
+        for column in range(len(self.objective_actions.winfo_children())):
             self.objective_actions.columnconfigure(column, weight=int(column < columns),
-                                                   uniform="objective_actions" if column < columns else "")
+                                                   minsize=column_widths[column] if column < columns else 0)
         for index, (button, label, icon, ink) in enumerate(actions):
             selected = (button is self.objective_route and self.objective_details is True
                         or button is self.objective_topic_buttons.get(self.objective_details))
             tint = mix_color(theme.control, ink, .24 if selected else .12)
             button.guide_backdrop_color = tint
             button.configure(text=label, font=font, compound="left", anchor="w",
-                             padx=px(9), pady=px(3), fg=ink, activeforeground=ink,
+                             padx=padding, pady=px(1), fg=ink, activeforeground=ink,
                              bg=self._card_surface(tint), activebackground=self._card_surface(mix_color(tint, ink, .15)),
                              bd=0, highlightthickness=1, highlightbackground=ink if selected else mix_color(theme.control, ink, .32),
                              highlightcolor=ink, relief="flat", overrelief="flat")
@@ -3121,34 +3514,36 @@ class GuideWindow:
         if self.header.winfo_width() != self.shell.winfo_width():
             self.header.grid_configure(sticky="ew")
         px = self.layout.px
-        if self.content_hidden:
+        if self.content_hidden or not self.showing_objective_bar:
             row_height = self._objective_header_rail_height() + px(2)
             self._size_objective_header(row_height)
             return
         self._style_objective_actions(self.display_language == "en")
-        points = 12 if self.objective_bar.winfo_width() >= px(420) else min(12, round(1320 / self.layout.scale))
+        self._update_objective_level(self.app.state, self.card_surface)
+        points = 12 if self.objective_bar.winfo_width() >= px(420) else min(11, round(1180 / self.layout.scale))
         font = self.ui_font(points, "bold")
         if self.objective_text.cget("font") != str(font):
             self.objective_text.configure(font=font)
-        wrap = max(1, self.objective_bar.winfo_width() - 2 * px(12))
+        wrap = max(1, self.objective_bar.winfo_width() - 2 * px(OBJECTIVE_INSET))
         if self.objective_text.winfo_pixels(self.objective_text.cget("wraplength")) != wrap:
             self.objective_text.configure(wraplength=wrap)
         self._size_objective_header(self.objective_bar.winfo_reqheight())
 
     def _size_objective_header(self, row_height):
         px = self.layout.px
-        actions_height = 0 if self.content_hidden else self.objective_actions.winfo_reqheight()
+        actions_height = self.objective_actions.winfo_reqheight() if self.showing_objective_bar and not self.content_hidden else 0
         layout = self.layout
-        padding = 2 * px(5)
+        padding = 2 * px(VERTICAL_SHELL_PADDING)
+        search_height = self.lookup_bar.winfo_reqheight() + px(3) if self.lookup_bar.winfo_manager() else 0
         changed_minimum = False
         if not self.content_hidden:
             rail_height = self._objective_header_rail_height()
             if self.navigation.winfo_manager() == "place":
                 rail_height = max(rail_height, self.navigation.winfo_reqheight())
-            natural_height = max(rail_height, row_height + actions_height) + padding
+            natural_height = max(rail_height, row_height + actions_height) + padding + search_height
             changed_minimum = natural_height != layout.top_bar_content_height
             layout.top_bar_content_height = natural_height
-            row_height = max(row_height, layout.top_bar_height - actions_height - padding)
+            row_height = max(row_height, layout.top_bar_height - actions_height - padding - search_height)
         header_height = row_height + actions_height
         self.header_menu.place_configure(height=header_height)
         has_visibility = self.quick_visibility.winfo_manager() == "place"
@@ -3157,19 +3552,19 @@ class GuideWindow:
         if has_visibility:
             self.quick_visibility.place_configure(y=top_height, height=header_height - top_height)
         self.area_title.place_configure(y=header_height // 2)
-        if not self.content_hidden:
+        if not self.content_hidden and self.showing_objective_bar:
             self.objective_bar.place_configure(height=row_height)
             self.objective_actions.place_configure(y=row_height)
         if self.navigation.winfo_manager() == "place":
             self.navigation.place_configure(y=0, height=header_height)
         if int(self.header.cget("height")) != header_height:
             self.header.configure(height=header_height)
-        height = header_height + padding
+        height = header_height + padding + search_height
         if self.feedback.winfo_manager():
             height += self.feedback.winfo_reqheight() + 3
         if self.notes_open and not self.content_hidden:
             height += px(170)
-        elif self.objective_details and not self.content_hidden:
+        elif not self.content_hidden and (self.objective_details or not self.showing_objective_bar):
             _, _, _, bottom = layout._work_area(layout.x, layout.y, layout.width, layout.height)
             height = max(layout.height, min(bottom - layout.y, height + self._objective_detail_space()))
             self._refit_route()
@@ -3181,7 +3576,8 @@ class GuideWindow:
             self.app.settings.sync_hud_dimensions()
 
     def _objective_detail_space(self):
-        return self.objective_return.winfo_reqheight() + self.route_scroll.winfo_reqheight() + self.layout.px(48)
+        close_height = self.objective_return.winfo_reqheight() if self.objective_return.winfo_manager() else 0
+        return close_height + self.route_scroll.winfo_reqheight() + self.layout.px(34)
 
     def _objective_header_rail_height(self):
         visibility_height = self.quick_visibility.winfo_reqheight() if self.quick_visibility.winfo_manager() else 0
@@ -3196,37 +3592,37 @@ class GuideWindow:
             if town_id is not None:
                 self._remember_town_tips(town_id, closed)
         self.live_tracker_section = "" if closed else heading
-        self.live_tracker_detailed = False
+        self.live_tracker_compact_override = None
         self.refresh_guide()
 
-    def _tracker_detail_action(self):
-        if self.live_tracker_detailed:
-            label = ("Kompakt anzeigen", "Show compact view")
-        else:
-            label = ("Ausführlich erklären", "Explain in detail")
-        return label[self.display_language == "en"], self._toggle_tracker_detail
+    def _tracker_detail_action(self, compact):
+        return detail_action(compact, self.display_language, lambda: self._toggle_tracker_detail(compact))
 
-    def _toggle_tracker_detail(self):
-        self.live_tracker_detailed = not self.live_tracker_detailed
+    def _toggle_tracker_detail(self, compact):
+        self.live_tracker_compact_override = not compact
         self.update(self.app.state)
 
     def _render_tracker_sections(self, matches, bosses, goal, zone, *, heading=None):
-        sections = {}
-        detailed = heading is None and self.live_tracker_detailed and self.live_tracker_section != "Boss-Guide"
         heading = self.live_tracker_section if heading is None else heading
-        self._route_rows(matches, bosses, goal, zone, tracker_sections=sections,
-                         tracker_heading="" if detailed else heading)
-        self.render_town_tips()
-        if detailed:
-            detail_sections = {}
-            self._route_rows(matches, bosses, goal, zone, tracker_sections=detail_sections,
-                             tracker_heading=heading, mode="basis")
+        compact_text, detailed_text = {}, {}
+        compact_sections, detailed_sections = {}, {}
+        for mode, sections, copy in (("veteran", compact_sections, compact_text),
+                                     ("basis", detailed_sections, detailed_text)):
+            self._route_rows(matches, bosses, goal, zone, tracker_sections=sections, mode=mode, tracker_copy=copy)
             self.render_town_tips()
-            if heading not in detail_sections:
-                self.live_tracker_detailed = False
-                self._route_rows(matches, bosses, goal, zone, tracker_sections=sections, tracker_heading=heading)
-                self.render_town_tips()
-        self.finish_sections()
+        sections = compact_sections | {key: tone for key, tone in detailed_sections.items()
+                                       if key not in compact_sections}
+        if heading in sections:
+            default_compact = self.default_focus_compact if self.view_mode == "focus" else self.guide_mode == "veteran"
+            if self.live_tracker_compact_override is not None:
+                default_compact = self.live_tracker_compact_override
+            compact, can_switch = detail_variant(compact_text.get(heading), detailed_text.get(heading),
+                                                 default_compact=default_compact, overrides={}, key=heading)
+            action = self._tracker_detail_action(compact) if can_switch else None
+            self._route_rows(matches, bosses, goal, zone, tracker_sections={}, tracker_heading=heading,
+                             mode="veteran" if compact else "basis", tracker_action=action)
+            self.render_town_tips()
+            self.finish_sections()
         return sections
 
     def _clear_live_tracker_feedback(self):
@@ -3237,8 +3633,8 @@ class GuideWindow:
             self.live_tracker_feedback_check = None
             self.live_tracker_feedback.set("")
 
-    def _confirm_live_tracker_step(self, view):
-        if not self.app.check_item(view.check_id, True, live_tracker=True):
+    def _confirm_live_tracker_step(self, check_id):
+        if not self.app.check_item(check_id, True, live_tracker=True):
             return
 
         def expire():
@@ -3246,27 +3642,143 @@ class GuideWindow:
             self._clear_live_tracker_feedback()
 
         self._clear_live_tracker_feedback()
-        self.live_tracker_feedback_check = view.check_id
+        self.focus_confirmations.append(check_id)
+        self.live_tracker_feedback_check = check_id
         self.refresh_guide()
         if self.live_tracker_feedback_check is not None:
             self.live_tracker_feedback_job = self.window.after(LIVE_TRACKER_FEEDBACK_MS, expire)
 
-    def _render_live_tracker(self, view, matches, bosses, goal, zone):
-        english = self.display_language == "en"
-        parent = self.route_rows
+    def _restore_live_tracker_step(self, check_id):
+        if self.app.check_item(check_id, False, live_tracker=True):
+            self._clear_live_tracker_feedback()
+            self.refresh_guide()
+
+    def _focus_undo_id(self, view):
+        if self.focus_confirmations:
+            return self.focus_confirmations[-1]
+        return view.previous_check_id if view else None
+
+    def guide_topic_grid(self, parent, *, responsive=False):
         px = self.layout.px
-        theme = self.theme
-        card_surface = self.card_surface
+        topics = tk.Frame(parent, bg=self.hud_bg, width=1)
+        topics.guide_backdrop_tiles = []
+        topics.pack(fill="x", padx=px(4), pady=(0, px(4)))
+        topics.columnconfigure((0, 1), weight=1, uniform="guide_topics")
+        if responsive:
+            columns = 2
+            minimum = self.layout.content_px(190 * self.layout.scale / 100)
+
+            def fit(event):
+                nonlocal columns
+                tiles = topics.winfo_children()
+                count = max(2, min(4, len(tiles), event.width // max(1, minimum)))
+                if columns == count:
+                    return
+                for column in range(max(columns, count)):
+                    active = column < count
+                    topics.columnconfigure(column, weight=int(active), uniform="guide_topics" if active else "")
+                for index, tile in enumerate(tiles):
+                    row, column = divmod(index, count)
+                    tile.grid_configure(row=row, column=column,
+                                        padx=(px(4) if column else 0, px(4) if column < count - 1 else 0))
+                for row in range((len(tiles) + 1) // 2):
+                    active = row * count < len(tiles)
+                    topics.rowconfigure(row, weight=int(active), uniform="guide_topics" if active else "")
+                columns = count
+
+            topics.bind("<Configure>", fit)
+        return topics
+
+    def build_guide_button(self, parent, label, command, *, selected=False):
+        button = self.small_button(parent, label, command)
+        surface = BUILD_GUIDE_SELECTED if selected else BUILD_GUIDE_SURFACE
+        button.configure(bg=self._card_surface(surface), activebackground=self._card_surface(BUILD_GUIDE_SELECTED),
+                         fg=BUILD_GUIDE_INK, activeforeground=BUILD_GUIDE_INK, disabledforeground=BUILD_GUIDE_ACCENT,
+                         highlightbackground=BUILD_GUIDE_ACCENT if selected else BUILD_GUIDE_EDGE,
+                         highlightcolor=BUILD_GUIDE_ACCENT, bd=0, relief="flat", overrelief="flat")
+        if not hasattr(parent, "guide_backdrop_tiles"):
+            parent.guide_backdrop_tiles = []
+        parent.guide_backdrop_tiles.append((button, surface))
+        return button
+
+    def guide_topic_button(self, parent, label, icon, tone, command, *, index, selected=False, short_label="", artwork=""):
+        px = self.layout.px
+        color = self.guide_section_accent(tone)
+        if tone == "build":
+            button = self.build_guide_button(parent, label, command, selected=selected)
+            if self.app.card_accents in {"cards", "both"}:
+                color = BUILD_TOPIC_ACCENTS.get(icon, BUILD_GUIDE_ACCENT)
+        else:
+            control = self.theme.control
+            tint = mix_color(control, color, .27 if selected else .12)
+            button = self.small_button(parent, label, command)
+            button.configure(fg=color, activeforeground=color, bg=self._card_surface(tint),
+                             activebackground=self._card_surface(mix_color(control, color, .22)),
+                             highlightbackground=color if selected else mix_color(control, color, .32),
+                             disabledforeground=color, relief="flat", overrelief="flat")
+            parent.guide_backdrop_tiles.append((button, tint))
+        padding = self.layout.content_px(7)
+        font = self.ui_font(10, "bold")
+        button.configure(font=font, compound="left", anchor="w",
+                         padx=padding, pady=px(7 if self.desktop_mode else 5),
+                         state="disabled" if self.welcome_sample else "normal")
+        self._set_hud_icon(button, icon, self._icon_pixels(20 if artwork else 16), color, artwork=artwork)
+        if short_label:
+            minimum = font.measure(label) + self._lookup_label_chrome(button, padding)
+
+            def fit(event):
+                caption = label if event.width >= minimum else short_label
+                if button.cget("text") != caption:
+                    button.configure(text=caption)
+
+            button.bind("<Configure>", fit, add="+")
+        row, column = divmod(index, 2)
+        gap = px(4)
+        parent.rowconfigure(row, weight=1, uniform="guide_topics")
+        button.grid(row=row, column=column, sticky="nsew",
+                    padx=(gap, 0) if column else (0, gap), pady=(0, gap))
+
+    def guide_now_card(self, parent, heading, *, tone="gold"):
+        px = self.layout.px
+        color = BUILD_GUIDE_SURFACE if tone == "build" else self.theme.control
+        card_surface = self._card_surface(color)
         card = tk.Frame(parent, bg=card_surface, padx=px(7), pady=px(5))
         card.guide_card = True
-        card.guide_backdrop_color = theme.control
+        card.guide_backdrop_color = color
         card.guide_card_color = card_surface
         card.pack(fill="x", padx=px(4), pady=(0, px(6)))
         header = tk.Frame(card, bg=card_surface)
         header.guide_card_color = card_surface
         header.pack(fill="x")
-        self.pack_message(header, "Now" if english else "Jetzt", tone="gold", points=10)
-        feedback = tk.Label(header, textvariable=self.live_tracker_feedback, bg=card_surface,
+        self.pack_message(header, heading, tone=tone, points=10)
+        return card, header
+
+    def guide_now_actions(self, card, english, complete=None):
+        px = self.layout.px
+        theme = self.theme
+        actions = tk.Frame(card, bg=card.guide_card_color)
+        actions.pack(fill="x", pady=(px(6), px(2)))
+        if complete:
+            build = card.guide_backdrop_color == BUILD_GUIDE_SURFACE
+            color = BUILD_GUIDE_SELECTED if build else mix_color(theme.control, "#ffffff", .08)
+            ink = BUILD_GUIDE_INK if build else theme.text
+            done = self.small_button(actions, "Done" if english else "Erledigt", complete)
+            done.configure(font=self.ui_font(11, "bold"), compound="left", anchor="w",
+                           padx=px(9), pady=px(5), fg=ink, activeforeground=ink, bg=self._card_surface(color),
+                           activebackground=self._card_surface(mix_color(color, "#ffffff", .1)),
+                           highlightbackground=BUILD_GUIDE_EDGE if build else theme.edge, disabledforeground=ink,
+                           state="disabled" if self.welcome_sample else "normal", relief="flat", overrelief="flat")
+            self._set_hud_icon(done, "checkbox", self._icon_pixels(18), ink)
+            done.pack(fill="x")
+            card.guide_backdrop_tiles = [(done, color)]
+        return actions
+
+    def _render_live_tracker(self, view, matches, bosses, goal, zone):
+        english = self.display_language == "en"
+        parent = self.route_rows
+        px = self.layout.px
+        card, header = self.guide_now_card(parent, "Now" if english else "Jetzt")
+        feedback = tk.Label(header, textvariable=self.live_tracker_feedback, bg=card.guide_card_color,
                             fg=self.section_color(SUCCESS), font=self.ui_font(10, "bold"), padx=0, pady=0)
         feedback.place(relx=1, rely=.5, x=-px(3), anchor="e")
         self.pack_message(card, view.current, font=self.ui_font(13, "bold"), points=13)
@@ -3274,76 +3786,35 @@ class GuideWindow:
             self.pack_message(card, view.following, tone="muted", points=10,
                               lead="Next" if english else "Danach", lead_tone="muted")
 
-        def restore_previous_step():
-            if self.app.check_item(view.previous_check_id, False, live_tracker=True):
-                self._clear_live_tracker_feedback()
-                self.refresh_guide()
-
-        if view.check_id or view.previous_check_id:
-            actions = tk.Frame(card, bg=card_surface)
-            actions.pack(fill="x", pady=(px(6), px(2)))
-            if view.check_id:
-                color = mix_color(theme.control, "#ffffff", .08)
-                ink = theme.text
-                done = self.small_button(actions, "Done" if english else "Erledigt",
-                                         lambda: self._confirm_live_tracker_step(view))
-                done.configure(font=self.ui_font(11, "bold"), compound="left", anchor="w",
-                               padx=px(9), pady=px(5), fg=ink, activeforeground=ink, bg=self._card_surface(color),
-                               activebackground=self._card_surface(mix_color(color, "#ffffff", .1)),
-                               highlightbackground=theme.edge, disabledforeground=ink,
-                               state="disabled" if self.welcome_sample else "normal", relief="flat", overrelief="flat")
-                self._set_hud_icon(done, "checkbox", self._icon_pixels(18), ink)
-                done.pack(fill="x")
-                card.guide_backdrop_tiles = [(done, color)]
-            if view.previous_check_id:
+        previous_check = self._focus_undo_id(view)
+        if view.check_id or previous_check:
+            complete = (lambda: self._confirm_live_tracker_step(view.check_id)) if view.check_id else None
+            actions = self.guide_now_actions(card, english, complete)
+            if previous_check:
                 undo = self.small_button(actions, "Back to previous task" if english else "Zurück zur letzten Aufgabe",
-                                         restore_previous_step)
-                undo.configure(padx=px(7), pady=px(5), bg=card_surface, activebackground=card_surface)
+                                         lambda: self._restore_live_tracker_step(previous_check))
+                undo.configure(padx=px(7), pady=px(5), bg=card.guide_card_color, activebackground=card.guide_card_color)
                 undo.pack(anchor="w", pady=(px(4) if view.check_id else 0, 0))
 
-        topics = tk.Frame(parent, bg=self.hud_bg, width=1)
-        topics.guide_backdrop_tiles = []
-        topics.pack(fill="x", padx=px(4), pady=(0, px(4)))
-        topics.columnconfigure((0, 1), weight=1, uniform="tracker_topics")
+        topics = self.guide_topic_grid(parent)
         if self.welcome_sample:
             sections = {"Layout": "info", "Quest": "quest", "Optionale Ziele": "optional", "Boss-Guide": "danger"}
         else:
             sections = self._render_tracker_sections(matches, bosses, goal, zone)
             if bosses:
                 sections["Boss-Guide"] = "danger"
-                if self.live_tracker_section == "Boss-Guide":
-                    header, _ = self.guide_card(parent, "danger", header_action=self._tracker_detail_action(),
-                                                prominent_action=True)
-                    header.configure(text="Boss guide" if english else "Bossguide", state="disabled",
-                                     takefocus=False, cursor="arrow", disabledforeground=header.cget("fg"))
-                    mode = "basis" if self.live_tracker_detailed else "veteran"
-                    for boss in bosses:
-                        self._boss_link(boss)
-                        self.companion.render_boss(parent, mode, boss)
         if self.live_tracker_section not in sections:
             self.live_tracker_section = ""
-            self.live_tracker_detailed = False
+            self.live_tracker_compact_override = None
 
-        gap = px(4)
         for index, (heading, tone) in enumerate(sections.items()):
             de, en, icon = TRACKER_TOPICS.get(heading, (heading, ui_text(heading, "en"), "detailed"))
             if heading == "Permanenter Bonus":
                 de = en = "Bonus"
-            opened = heading == self.live_tracker_section
-            color = self.guide_section_accent(tone)
-            tint = mix_color(theme.control, color, .27 if opened else .12)
-            button = self.small_button(topics, en if english else de, lambda h=heading: self._toggle_tracker_section(h))
-            button.configure(font=self.ui_font(10, "bold"), compound="left", anchor="w",
-                             padx=px(7), pady=px(5), fg=color, activeforeground=color, bg=self._card_surface(tint),
-                             activebackground=self._card_surface(mix_color(theme.control, color, .22)),
-                             highlightbackground=color if opened else mix_color(theme.control, color, .32),
-                             disabledforeground=color, state="disabled" if self.welcome_sample else "normal",
-                             relief="flat", overrelief="flat")
-            self._set_hud_icon(button, icon, self._icon_pixels(16), color)
-            row, column = divmod(index, 2)
-            button.grid(row=row, column=column, sticky="nsew",
-                        padx=(gap, 0) if column else (0, gap), pady=(0, gap))
-            topics.guide_backdrop_tiles.append((button, tint))
+            action = (lambda: self._show_area_boss(bosses, view.check_id)) if heading == "Boss-Guide" else (
+                lambda h=heading: self._toggle_tracker_section(h))
+            self.guide_topic_button(topics, en if english else de, icon, tone, action, index=index,
+                                    selected=heading == self.live_tracker_section)
 
     def _render_welcome_sample(self):
         language = self.display_language
@@ -3389,91 +3860,197 @@ class GuideWindow:
                               term_colors=colors, check_state=tone == "info")
 
     def _build_lookup_bar(self):
-        bar = self.lookup_bar = tk.Frame(self.body, bg=self.hud_bg)
+        bar = self.lookup_bar = tk.Frame(self.shell, bg=self.hud_bg)
         bar.columnconfigure(1, weight=1)
         bar.bind("<Configure>", self._refit_route, add="+")
-        self.lookup_label = tk.Label(bar, anchor="w", font=self.ui_font(10, "bold"))
-        self.lookup_label.grid(row=0, column=0, columnspan=3 if self.favorites_visible else 4, sticky="ew")
+        self.lookup_bar_style = None
         self.lookup_favorite = None
         if self.favorites_visible:
             self.lookup_favorite = self.favorite_button(bar, ("menu", "lookup"), "Nachschlagen")
-            self.lookup_favorite.grid(row=0, column=3, sticky="e")
-        self.lookup_navigation = tk.Frame(bar, bg=self.hud_bg)
-        self.lookup_navigation.grid(row=1, column=0, sticky="nsw", padx=(0, self.layout.px(3)))
-        self.lookup_home = self.small_button(self.lookup_navigation, "", self._lookup_home)
-        self.lookup_home.pack(side="left", fill="y")
-        self.lookup_back = self.small_button(self.lookup_navigation, "", self._lookup_back)
+            self.lookup_favorite.grid(row=0, column=5, sticky="e")
+        self.lookup_home = self.small_button(bar, "", self._search_home)
+        self.lookup_home.grid(row=0, column=0, sticky="ns", padx=(0, self.layout.px(2)))
+        self.lookup_back = self.small_button(bar, "", self._lookup_back)
+        self.lookup_back.grid(row=0, column=4, sticky="ns", padx=(self.layout.px(2), 0))
         self.lookup_input = GuideSearchEntry(bar, textvariable=self.lookup_draft, width=1)
-        self.lookup_input.grid(row=1, column=1, sticky="nsew", ipady=self.layout.px(3))
+        self.lookup_input.grid(row=0, column=1, sticky="nsew")
+        self.lookup_placeholder = tk.Label(self.lookup_input, anchor="w", cursor="xterm", bd=0, padx=0)
+        self.lookup_placeholder.bind("<Button-1>", lambda _: self.lookup_input.focus_force())
+        self.lookup_input.bind("<FocusIn>", self._sync_lookup_placeholder)
+        self.lookup_input.bind("<FocusOut>", self._sync_lookup_placeholder)
         self.lookup_input.bind("<Return>", self._submit_lookup)
         self.lookup_input.bind("<KP_Enter>", self._submit_lookup)
         self.lookup_input.bind("<Escape>", self._clear_lookup)
         self.lookup_search = self.small_button(bar, "", self._submit_lookup)
-        self.lookup_search.grid(row=1, column=2, sticky="ns", padx=(self.layout.px(3), 0))
+        self.lookup_search.grid(row=0, column=2, sticky="ns", padx=(self.layout.px(2), 0))
         self.lookup_clear = self.small_button(bar, "", self._clear_lookup)
-        self.lookup_clear.grid(row=1, column=3, sticky="ns", padx=(self.layout.px(3), 0))
-        self.lookup_hint = tk.Label(bar, anchor="w", width=1, padx=0, font=self.ui_font(8))
-        self.lookup_hint.grid(row=2, column=0, columnspan=4, sticky="ew")
-        self.lookup_hint.bind("<Configure>", self._fit_lookup_hint)
+        self.lookup_clear.grid(row=0, column=3, sticky="ns", padx=(self.layout.px(2), 0))
+        self.lookup_hide = self.small_button(bar, "", self._hide_lookup_bar)
+        self.lookup_hide.grid(row=0, column=4, sticky="ns", padx=(self.layout.px(2), 0))
+        self.lookup_draft.trace_add("write", self._sync_lookup_placeholder)
+        self.lookup_draft.trace_add("write", self._queue_lookup_preview)
 
-    def _fit_lookup_hint(self, event=None):
-        english = self.app.language == "en"
-        detail = "DE/EN in every view · Refine tags with text" if english else (
-            "DE/EN in jeder Ansicht · Tags mit Text eingrenzen")
-        currency, affix = ("#currency chaos", "#affix life") if english else ("#währung chaos", "#affix leben")
-        messages = (f"{detail} · {currency} · {affix}", f"{detail} · {currency}", f"DE/EN · Tags + Text · {currency}")
-        width = event.width if event else self.lookup_hint.winfo_width()
-        font = self.ui_font(8)
-        text = next((message for message in messages if font.measure(message) <= width), messages[-1])
-        if self.lookup_hint.cget("text") != text:
-            self.lookup_hint.configure(text=text)
+    @property
+    def search_bar_section(self):
+        return "notes" if self.notes_open else self.active_guide_tab
 
-    def _lookup_controls(self, *, back=None, force_nav=False):
-        english = self.app.language == "en"
-        theme = self.theme
+    def _hide_lookup_bar(self):
+        self.app.set_search_bar_visible(self.search_bar_section, False)
+
+    def _sync_lookup_placeholder(self, *_):
+        if self.lookup_draft.get() or self.lookup_input.focus_get() is self.lookup_input:
+            self.lookup_placeholder.place_forget()
+        else:
+            self.lookup_placeholder.place(x=self.layout.px(6), rely=.5, anchor="w")
+
+    def _lookup_controls(self):
         bar = self.lookup_bar
-        if not bar.winfo_manager():
-            bar.pack(before=self.route, fill="x", pady=(0, self.layout.px(3)))
-        bar.configure(bg=self.hud_bg)
-        self.lookup_navigation.configure(bg=self.hud_bg)
-        show_back = force_nav or self.lookup_history or self.lookup_category != "all" or self.lookup_entry
-        show_search = not self._lookup_has_local_filter()
-        if show_back:
-            self.lookup_back.configure(text="← Back" if english else "← Zurück",
-                                       command=back or self._lookup_back,
-                                       **self._button_colors(), font=self.ui_font(9, "bold"))
-            if not self.lookup_back.winfo_manager():
-                self.lookup_back.pack(side="left", fill="y", padx=(self.layout.px(3), 0))
-        else:
-            self.lookup_back.pack_forget()
-        for widget in (self.lookup_label, self.lookup_input, self.lookup_search, self.lookup_clear):
-            if show_search:
-                widget.grid()
-            else:
-                widget.grid_remove()
-        self.lookup_label.configure(text="Search the Companion" if english else "Companion durchsuchen",
-                                    bg=self.hud_bg, fg=theme.accent, font=self.ui_font(10, "bold"))
+        section = self.search_bar_section
+        if self.welcome_sample or self.content_hidden or not self.app.search_bar_visible(section):
+            bar.grid_remove()
+            return
+        lookup = section == "lookup"
+        boss = lookup and self.guide_section == "boss"
+        show_back = lookup and (boss or bool(self.lookup_history) or bool(self.lookup_query) or self.lookup_category != "all"
+                                or self.lookup_entry is not None)
+        show_filters = (self.desktop_mode and self.guide_section == "lookup" and lookup
+                        and self.lookup_category == "all" and self.lookup_entry is None)
+        px, theme = self.layout.px, self.theme
+        english = self.app.language == "en"
+        home_labels = ("Startseite", "Home")
+        if self.search_origin is not None:
+            target = "notes" if self.search_origin.notes else self.search_origin.section
+            labels = SEARCH_BAR_SECTIONS.get(target, ("Boss-Guide", "Boss guide"))
+            home_labels = f"{labels[0]} wieder öffnen", f"Return to {labels[1]}"
+        style = (section, boss, show_back, show_filters, self.desktop_mode, self.lookup_query, home_labels,
+                 english, theme, self.hud_bg, self.layout.dpi, self.layout.scale, self.layout.content_scale)
         if self.lookup_favorite is not None:
-            self.update_favorite_button(self.lookup_favorite, *self._lookup_favorite())
-        self._style_search_entry(self.lookup_input)
-        for button, label in ((self.lookup_search, "Search" if english else "Suchen"),
-                              (self.lookup_clear, "Clear" if english else "Leeren")):
-            button.configure(text=label, **self._button_colors(), font=self.ui_font(9, "bold"))
-        self._style_home_button(self.lookup_home)
-        if show_search and not show_back and not self.lookup_query:
-            self.lookup_hint.configure(bg=self.hud_bg, fg=theme.text, font=self.ui_font(8))
-            self.lookup_hint.grid()
-            self._fit_lookup_hint()
+            if lookup:
+                self.lookup_favorite.grid()
+                self.update_favorite_button(self.lookup_favorite, *self._lookup_favorite())
+            else:
+                self.lookup_favorite.grid_remove()
+        if style == self.lookup_bar_style and bar.winfo_manager():
+            return
+        self.lookup_bar_style = style
+        bar.grid(row=3, column=0, sticky="ew", pady=(0, px(3)))
+        bar.configure(bg=self.hud_bg)
+        if lookup:
+            self.lookup_hide.grid_remove()
+            self.lookup_back.grid()
+            self.lookup_back.configure(state="normal" if show_back else "disabled", cursor="hand2" if show_back else "arrow")
         else:
-            self.lookup_hint.grid_remove()
+            self.lookup_hide.grid()
+            self.lookup_back.grid_remove()
+        self._style_search_entry(self.lookup_input)
+        self.lookup_input.configure(font=self.ui_font(10))
+        self.lookup_input.grid_configure(ipady=px(5 if self.desktop_mode else 3))
+        self.lookup_placeholder.configure(text="Search Runbook" if english else "Runbook durchsuchen",
+                                          bg=theme.field_color, fg=mix_color(theme.text, theme.field_color, .27),
+                                          font=self.ui_font(9))
+        self._sync_lookup_placeholder()
+        size = self._icon_pixels(15)
+        for button, icon, de, en in ((self.lookup_home, "home", *home_labels),
+                                     (self.lookup_back, "back", "← Zurück", "← Back"),
+                                     (self.lookup_search, "lookup", "Suchen", "Search"),
+                                     (self.lookup_clear, "trash", "Suchfeld leeren", "Clear search"),
+                                     (self.lookup_hide, "eye_off", "Suchleiste hier ausblenden", "Hide search on this page")):
+            ink = theme.accent if icon == "lookup" else theme.text
+            if icon == "back" and not show_back:
+                ink = mix_color(ink, theme.control, .65)
+            self._set_hud_icon(button, icon, size, ink)
+            button.configure(text=en if english else de, compound="none", **self._button_colors(),
+                             width=size + 2 * px(5), height=size + 2 * px(2), padx=0, pady=0)
+        if show_filters:
+            self._show_lookup_search_filters()
+        elif self.lookup_filter_controls is not None:
+            self.lookup_filter_controls.grid_remove()
 
-    def _lookup_has_local_filter(self):
-        if self.guide_section != "lookup":
-            return False
-        if self.lookup_category == "market":
-            return bool(self.market_type)
-        return bool(self.lookup_entry and self.lookup_entry.category == "tools" and
-                    self.lookup_entry.target in ("affixes", "regex", "crafting-helper"))
+    def _show_lookup_search_filters(self):
+        english = self.app.language == "en"
+        px, theme = self.layout.px, self.theme
+        if self.lookup_filter_controls is None:
+            self.lookup_filter_controls = tk.Frame(self.lookup_bar)
+            self.lookup_filter_toolbar = tk.Frame(self.lookup_filter_controls)
+            self.lookup_filter_toolbar.pack(fill="x")
+            self.lookup_filter_toolbar.columnconfigure(1, weight=1)
+            self.lookup_filter_toggle = self.small_button(
+                self.lookup_filter_toolbar, "", self._toggle_lookup_search_filters)
+            self.lookup_filter_toggle.grid(row=0, column=0, sticky="nw")
+            self.lookup_filter_mode_row = FlowRow(self.lookup_filter_toolbar, bg=self.hud_bg)
+            self.lookup_filter_choices = FlowRow(self.lookup_filter_controls, bg=self.hud_bg)
+            self.lookup_filter_modes = {
+                operator: self.small_button(self.lookup_filter_mode_row, "",
+                                            lambda operator=operator: self._set_lookup_filter_operator(operator))
+                for operator in ("#", "!")
+            }
+            self.lookup_filter_buttons = {
+                scope: self.small_button(self.lookup_filter_choices, "", lambda scope=scope: self._apply_lookup_filter(scope))
+                for scope, *_ in LOOKUP_SEARCH_FILTERS
+            }
+        controls = self.lookup_filter_controls
+        controls.configure(bg=self.hud_bg)
+        controls.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(px(3), 0))
+        self.lookup_filter_toolbar.configure(bg=self.hud_bg)
+        arrow = "▾" if self.lookup_filters_open else "▸"
+        font = self.ui_font(9, "bold")
+        self.lookup_filter_toggle.configure(
+            text=f"{arrow} {'Filters' if english else 'Filter'}",
+            font=font, **{
+                **self._button_colors(),
+                "fg": theme.accent,
+                "bg": mix_color(theme.control, theme.accent, .16 if self.lookup_filters_open else .08),
+            })
+        modes, choices = self.lookup_filter_mode_row, self.lookup_filter_choices
+        if not self.lookup_filters_open:
+            modes.grid_remove()
+            choices.pack_forget()
+            return
+        modes.configure(bg=self.hud_bg)
+        modes.grid(row=0, column=1, sticky="ew", padx=(px(8), 0))
+        choices.configure(bg=self.hud_bg)
+        choices.pack(fill="x", pady=(px(5), 0))
+
+        def style(button, label, accent, active):
+            colors = self._button_colors()
+            colors.update(activeforeground=theme.text, highlightcolor=theme.text,
+                          relief="flat", overrelief="flat", bd=0)
+            if accent:
+                colors.update(
+                    fg=accent, bg=mix_color(theme.control, accent, .27 if active else .10),
+                    activebackground=mix_color(theme.control, accent, .34), activeforeground=accent,
+                    highlightbackground=accent if active else mix_color(theme.edge, accent, .44),
+                )
+            button.configure(text=label, font=font, **colors)
+
+        operators = {"#": self.section_color(SUCCESS), "!": self.section_color(DANGER)}
+        for operator, label in (("#", "+ Include" if english else "+ Einschließen"),
+                                ("!", "− Exclude" if english else "− Ausschließen")):
+            style(self.lookup_filter_modes[operator], label, operators[operator], operator == self.lookup_filter_operator)
+        for scope, de, en, icon in LOOKUP_SEARCH_FILTERS:
+            button = self.lookup_filter_buttons[scope]
+            selected = search_filter_selected(self.lookup_query, scope)
+            prefix = "+ " if selected == "#" else "− " if selected == "!" else ""
+            style(button, prefix + (en if english else de), operators.get(selected), bool(selected))
+            self._set_hud_icon(button, icon, self._icon_pixels(15), theme.text)
+            button.configure(compound="left")
+        modes.reflow()
+        choices.reflow()
+
+    def _toggle_lookup_search_filters(self):
+        self.lookup_filters_open = not self.lookup_filters_open
+        self._show_lookup_search_filters()
+        self._refit_route()
+
+    def _set_lookup_filter_operator(self, operator):
+        self.lookup_filter_operator = operator
+        self._show_lookup_search_filters()
+
+    def _apply_lookup_filter(self, scope):
+        query = self.lookup_draft.get()
+        updated = toggle_search_filter(query, scope, self.lookup_filter_operator)
+        if updated != query:
+            self._set_lookup(query=updated)
 
     def _style_search_entry(self, entry):
         theme = self.theme
@@ -3505,17 +4082,27 @@ class GuideWindow:
             return ("lookup", category), display_label(CATEGORIES[category], language)
         return ("menu", "lookup"), HUD_TABS["lookup"][language == "en"]
 
-    def inline_search(self, parent, title, initial, on_submit):
+    def inline_search(self, parent, title, initial, on_submit, *, home=None, back=None):
         english = self.app.language == "en"
         row = tk.Frame(parent, bg=parent.cget("background"))
         row.pack(fill="x", pady=(self.layout.px(3), self.layout.px(4)))
-        row.columnconfigure(0, weight=1)
+        column = int(home is not None)
+        row.columnconfigure(column, weight=1)
         tk.Label(row, text=title, bg=row.cget("background"), fg=self.theme.accent,
-                 anchor="w", font=self.ui_font(9, "bold")).grid(row=0, column=0, columnspan=3, sticky="ew")
+                 anchor="w", font=self.ui_font(9, "bold")).grid(row=0, column=0, columnspan=column + 3, sticky="ew")
+        if home is not None:
+            navigation = tk.Frame(row, bg=row.cget("background"))
+            navigation.grid(row=1, column=0, sticky="ns", padx=(0, self.layout.px(3)))
+            button = self.small_button(navigation, "", home)
+            self._style_home_button(button)
+            button.pack(side="left", fill="y")
+            if back is not None:
+                self.small_button(navigation, "← Back" if english else "← Zurück", back).pack(
+                    side="left", fill="y", padx=(self.layout.px(3), 0))
         field = GuideSearchEntry(row, width=1)
         self._style_search_entry(field)
         field.insert(0, initial)
-        field.grid(row=1, column=0, sticky="nsew", ipady=self.layout.px(2))
+        field.grid(row=1, column=column, sticky="nsew", ipady=self.layout.px(2))
 
         def submit(event=None):
             on_submit(field.get().strip())
@@ -3530,9 +4117,10 @@ class GuideWindow:
         field.bind("<KP_Enter>", submit)
         field.bind("<Escape>", clear)
         for column, (text, action) in enumerate((("Search" if english else "Suchen", submit),
-                                                 ("Clear" if english else "Leeren", clear)), 1):
+                                                 ("Clear" if english else "Leeren", clear)), column + 1):
             self.small_button(row, text, action).grid(row=1, column=column, sticky="ns",
                                                       padx=(self.layout.px(3), 0))
+        return field
 
     def _lookup_nav(self, parent, *, back=None, home=None):
         english = self.app.language == "en"
@@ -3555,25 +4143,53 @@ class GuideWindow:
         self._set_lookup_query(self.lookup_draft.get())
         return "break"
 
+    def _queue_lookup_preview(self, *_):
+        if self.lookup_preview_job is not None:
+            self.window.after_cancel(self.lookup_preview_job)
+            self.lookup_preview_job = None
+        if (self.guide_section == "lookup" and self.lookup_category == "all"
+                and self.lookup_entry is None and self.lookup_dialog is None and not self.notes_open):
+            query = self.lookup_draft.get()[:QUERY_LIMIT].strip()
+            preview = query if len(query) >= 2 else ""
+            if preview != self.lookup_query:
+                self.lookup_preview_job = self.window.after(220, self._preview_lookup_query)
+
+    def _preview_lookup_query(self):
+        self.lookup_preview_job = None
+        if (self.guide_section == "lookup" and self.lookup_category == "all"
+                and self.lookup_entry is None and self.lookup_dialog is None and not self.notes_open):
+            query = self.lookup_draft.get()[:QUERY_LIMIT].strip()
+            if len(query) >= 2:
+                self._remember_search_origin()
+            self._set_lookup(query=query if len(query) >= 2 else "", preserve_draft=True)
+
     def _clear_lookup(self, event=None):
         self.lookup_draft.set("")
-        if self.lookup_query:
+        if self.guide_section == "lookup" and self.lookup_query and not self.notes_open:
             self._set_lookup_query("")
         return "break"
 
     def reset_lookup(self):
+        self.lookup_search_context = None
+        self.build_from_lookup = False
         self.lookup_category, self.lookup_query, self.lookup_choice = "all", "", None
         self.lookup_entry, self.lookup_campaign_result, self.lookup_page = None, False, 0
         self.lookup_subcategory = ""
         self.market_type = self.market_query = ""
         self.market_show_all = False
         self.lookup_history.clear()
-        self.lexicon = LexiconBrowser()
+        self.game_settings_filter = "", ""
+        self.game_settings_expanded.clear()
+        self.lexicon = LexiconBrowser(detail_overrides=self.lexicon.detail_overrides)
         self.lookup_draft.set("")
 
     def _lookup_home(self):
+        self.search_origin = None
+        self.lookup_launch = None
         if self.lookup_dialog:
             self.lookup_dialog.destroy()
+        if self.notes_open:
+            self.close_notes(restore_collapse=False)
         self.reset_lookup()
         self.route_canvas.yview_moveto(0)
         if self.guide_section == "lookup":
@@ -3581,10 +4197,14 @@ class GuideWindow:
         else:
             self.select_guide_section("lookup")
 
+    def _lookup_state(self):
+        return (self.lookup_category, self.lookup_query, self.lookup_entry, self.lookup_page,
+                self.lookup_subcategory, self.lookup_choice, self.lookup_campaign_result,
+                self.market_type, self.market_query, self.market_show_all, self.lookup_search_context)
+
     def _remember_lookup(self):
-        state = (self.lookup_category, self.lookup_query, self.lookup_entry, self.lookup_page,
-                 self.lookup_subcategory, self.lookup_choice, self.lookup_campaign_result,
-                 self.market_type, self.market_query, self.market_show_all)
+        self.lookup_launch = None
+        state = self._lookup_state()
         if not self.lookup_history or self.lookup_history[-1] != state:
             self.lookup_history.append(state)
 
@@ -3592,14 +4212,98 @@ class GuideWindow:
         if not self.lookup_history:
             self._lookup_home()
             return
-        (self.lookup_category, self.lookup_query, self.lookup_entry, self.lookup_page,
-         self.lookup_subcategory, self.lookup_choice, self.lookup_campaign_result,
-         self.market_type, self.market_query, self.market_show_all) = self.lookup_history.pop()
-        self.lookup_draft.set(self.lookup_query)
-        self.route_canvas.yview_moveto(0)
+        self._restore_lookup_state(self.lookup_history.pop())
         self.refresh_guide()
 
-    def _set_lookup(self, category=None, *, subcategory=None, query=None, entry=None, page=0):
+    def _restore_lookup_state(self, state):
+        (self.lookup_category, self.lookup_query, self.lookup_entry, self.lookup_page,
+         self.lookup_subcategory, self.lookup_choice, self.lookup_campaign_result,
+         self.market_type, self.market_query, self.market_show_all, self.lookup_search_context) = state
+        if self.lookup_entry and self.lookup_entry.target == GAME_SETTINGS_GUIDE:
+            self.lookup_entry = game_settings_guide(self.display_language)
+        self.lookup_draft.set(self.lookup_query)
+        self.route_canvas.yview_moveto(0)
+
+    def _capture_search_origin(self):
+        section = self.guide_section
+        tab = self.active_guide_tab
+        lookup = build = atlas = boss = None
+        if tab == "lookup":
+            lookup = (self._lookup_state(), tuple(self.lookup_history), self.lexicon,
+                      self.affix_browser, self.game_settings_filter, self.game_settings_expanded.copy())
+        if tab == "build":
+            panel = self.companion
+            build = self.app.build_id, panel.stage_id, panel.build_topic, panel.build_phases_expanded
+        if tab == "endgame":
+            reader = self.endgame
+            fields = ("tab", "page", "details", "focus_title", "stage_index", "quest_index", "quest_chooser",
+                      "quest_step", "quest_from_menu", "quest_read_scroll", "quest_jump", "slot_index",
+                      "build_index", "layer_index", "craft_view", "tablet_view", "tablet_index", "tablet_query",
+                      "preset_index", "regex_index", "lower_tiers", "farming_open")
+            atlas = self.endgame_page, tuple(self.endgame_history), {k: getattr(reader, k) for k in fields}
+        if section == "boss":
+            boss = self.companion.boss_id, self.boss_return_section
+        return SearchOrigin(section, self.notes_open, self.endgame_mode,
+                            self._scroll_widget().yview()[0], lookup, build, atlas, boss)
+
+    def _remember_lookup_launch(self):
+        if self.search_origin is None and (self.guide_section != "lookup" or self.notes_open):
+            self.lookup_launch = self._capture_search_origin(), self._current_search_context()
+
+    def _remember_search_origin(self):
+        if self.search_origin is None:
+            if (self.lookup_launch and self.guide_section == "lookup" and self.lookup_category == "all"
+                    and not self.lookup_query and self.lookup_entry is None and not self.notes_open):
+                self.search_origin, self.lookup_search_context = self.lookup_launch
+            else:
+                self.search_origin = self._capture_search_origin()
+        self.lookup_launch = None
+
+    def _search_home(self):
+        origin = self.search_origin
+        if origin is None or not self.section_available(origin.section):
+            self._lookup_home()
+            return
+        self.search_origin = None
+        if self.lookup_dialog:
+            self.lookup_dialog.destroy()
+        if self.notes_open:
+            self.close_notes(restore_collapse=False)
+        self.reset_lookup()
+        self.endgame_mode = origin.endgame_mode and self.section_available("endgame")
+        self.endgame_from_lookup = False
+        if origin.lookup is not None:
+            state, history, lexicon, affixes, settings_filter, expanded = origin.lookup
+            if self.lookup_category_available(state[0]) and (state[2] is None or self.lookup_entry_available(state[2])):
+                self.lookup_history[:] = history
+                self.lexicon, self.affix_browser = lexicon, affixes
+                self.game_settings_filter, self.game_settings_expanded = settings_filter, expanded
+                self._restore_lookup_state(state)
+        if origin.build is not None:
+            key, stage, topic, expanded = origin.build
+            if key != self.app.build_id and (not key or any(b["id"] == key for b in self.companion.available_builds())):
+                self.app.select_build(key)
+            self.companion.build_id = key
+            self.companion.stage_id, self.companion.build_topic = stage, topic
+            self.companion.build_phases_expanded = expanded
+        if origin.atlas is not None:
+            self.endgame_page, history, fields = origin.atlas
+            self.endgame_history[:] = history
+            for key, value in fields.items():
+                setattr(self.endgame, key, value)
+            self.endgame.invalidate()
+        if origin.boss is not None:
+            self.companion.boss_id, self.boss_return_section = origin.boss
+        self.guide_section = origin.section
+        self._layout_controls()
+        self._style_tabs()
+        self.refresh_guide()
+        if origin.notes:
+            self.toggle_notes()
+        self._scroll_widget().yview_moveto(origin.scroll)
+
+    def _set_lookup(self, category=None, *, subcategory=None, query=None, entry=None, page=0,
+                    preserve_draft=False, market_query=None):
         if not self.section_available("lookup"):
             return
         if category is not None and not self.lookup_category_available(category):
@@ -3622,7 +4326,10 @@ class GuideWindow:
             self.lookup_draft.set("")
         if query is not None:
             self.lookup_query = query[:QUERY_LIMIT].strip()
-            self.lookup_draft.set(self.lookup_query)
+            if not preserve_draft:
+                self.lookup_draft.set(self.lookup_query)
+        if market_query is not None:
+            self.market_query = market_query
         self.lookup_entry = entry
         self.lexicon.variant_page = 0
         self.lexicon.show_original = False
@@ -3631,11 +4338,42 @@ class GuideWindow:
         self.route_canvas.yview_moveto(0)
         self.refresh_guide()
 
+    def _current_search_context(self):
+        if self.notes_open:
+            return ("notes", "", "")
+        if self.guide_section == "quest":
+            return ("campaign", zone_key(self.app.state.get("progress", {}).get("currentAct")), "")
+        if self.guide_section == "boss":
+            return ("boss", self.companion.boss_id, "")
+        if self.guide_section == "build":
+            current = getattr(self, "build_reference_context", ())
+            return ("builds", *current) if len(current) == 2 else ("builds", self.app.build_id, "")
+        if self.guide_section == "endgame":
+            return ("atlas", self.endgame_page, "")
+        if self.lookup_category == "all":
+            return self.lookup_search_context
+        if self.lookup_category == "lexicon":
+            return ("lexicon", self.lexicon.group, "")
+        if self.lookup_category == "campaign" and self.lookup_choice:
+            return ("campaign", self.lookup_choice[1], "")
+        return (self.lookup_category, self.lookup_subcategory, "")
+
     def _set_lookup_query(self, query):
+        query = query[:QUERY_LIMIT].strip()
+        if not query and (self.guide_section != "lookup" or self.notes_open):
+            return
+        if query:
+            self._remember_search_origin()
+        context = self._current_search_context()
         if self.lookup_dialog:
             self.lookup_dialog.destroy()
-        self.guide_section = "lookup"
+        if self.notes_open:
+            self.close_notes(restore_collapse=False)
         self.reset_lookup()
+        if self.guide_section != "lookup":
+            self.guide_section = "lookup"
+            self._layout_controls()
+        self.lookup_search_context = context if query else None
         self._set_lookup(query=query)
 
     def _lookup_campaign_boss(self):
@@ -3647,19 +4385,19 @@ class GuideWindow:
     def _lookup_menu_entries(self, language):
         english = language == "en"
 
-        def menu(target, labels, *aliases, parent=()):
+        def menu(target, labels, *aliases, parent=(), content=()):
             label = display_label(labels, language)
             if parent:
                 label = f"{display_label(parent, language)} · {label}"
                 aliases += tuple(f"{group} {name}" for group, name in zip(parent, labels))
             else:
                 aliases += tuple(labels)
-            return make("overlay-menu", label, target, aliases=aliases)
+            return make("overlay-menu", label, target, aliases=aliases, content=content)
 
         settings = ("Optionen", "Optionen", "Settings")
         yield menu(("settings",), settings, "Einstellungen", "Preferences")
         for page, (de, en) in SETTINGS_TABS.items():
-            aliases = {"hud": ("HUD-Bedienung", "HUD controls"), "design": ("Appearance", "Design"),
+            aliases = {"hud": ("Spielansicht & Bedienung", "HUD & Bedienung", "HUD & Controls"), "design": ("Appearance", "Design"),
                        "hotkeys": ("Hotkeys", "Keybinds")}.get(page, ())
             yield menu(("settings", page), (de, de, en), *aliases,
                        f"Einstellungen {de}", f"Preferences {en}", parent=settings)
@@ -3667,9 +4405,12 @@ class GuideWindow:
         for tab in ("quest", "build", "lookup"):
             de, en, _ = HUD_TABS[tab]
             target = ("home",) if tab == "lookup" else ("tab", tab)
-            aliases = ("Overlay-Suche", "Companion-Suche", "Companion search", "Nachschlagen Startseite") if tab == "lookup" else ()
+            aliases = ("Runbook-Suche", "Runbook search", "Overlay-Suche", "Companion-Suche", "Companion search", "Nachschlagen Startseite") if tab == "lookup" else ()
             yield menu(target, (de, de, en), *aliases)
-        yield menu(("notes",), ("Notizen", "Notizen", "Notes"), "Eigene Notizen", "My notes")
+        if self.saved_notes is None:
+            self._load_notes()
+        yield menu(("notes",), ("Notizen", "Notizen", "Notes"), "Eigene Notizen", "My notes",
+                   content=(self.saved_notes,))
         yield menu(("campaign-boss",), ("Boss-Guide zum Gebiet", "Boss-Guide zum Gebiet", "Area boss guide"),
                    "Boss-Guide", "Boss Guide", "Boss-Guides", "Boss Guides")
         yield menu(("endgame", "boss"), ("Endgame-Boss-Guide", "Endgame-Boss-Guide", "Endgame boss guide"),
@@ -3799,6 +4540,7 @@ class GuideWindow:
         language = self.app.language
         areas = CATALOG.get("areas", {})
         aliases = term_aliases(language)
+        client_ids = {zone_key(name): ident for ident, name in server.CLIENT_AREA_IDS.items()}
 
         def guide_lines(value):
             if isinstance(value, str):
@@ -3820,7 +4562,15 @@ class GuideWindow:
                 labels = term_labels(term, language)
                 title = names.get(language, labels[0] if labels else canonical)
                 content = []
-                for clue in area_clues(state, canonical):
+                clues = area_clues(state, canonical)
+                diagram = CATALOG.get("areaLayouts", {}).get(campaign_layout_id(CATALOG, canonical, clues), {})
+                for section in diagram.get("sections", ()):
+                    content.append(section["heading"])
+                guide_rows = (line for section in diagram.get("sections", ()) for line in section["lines"])
+                for line in chain(guide_rows, diagram.get("steps", ())):
+                    content.extend(line[lang] for lang in LANGUAGES if line.get(lang))
+                content.extend(guide_lines(CATALOG.get("areaNotes", {}).get(client_ids.get(area), {})))
+                for clue in clues:
                     content.extend(guide_lines([clue.get(field) for field in fields]))
                     ident = clue["id"]
                     for source in ("routes", "routeEdits"):
@@ -3828,6 +4578,26 @@ class GuideWindow:
                 translated_act = act.replace("Act ", "Akt ")
                 yield act, area, title, (canonical, act, translated_act, *names.values(),
                                          *term.get("aliases", ()), *term.get("routeAliases", ())), content
+
+    def _runbook_search_entries(self, state, index, hotkeys):
+        language = self.app.language
+        website = self.app.website_lexicon()
+        builds = tuple(self.companion.available_builds())
+        bosses = tuple(self.companion.data.get("bosses", ()))
+        # State polling replaces the route list even when only player progress changes.
+        # Reuse normalized pages until their inputs, language, or hotkeys actually change.
+        key = (language, self.guide_mode, state.get("routeClues"), hotkeys, builds, bosses, website)
+        cached = getattr(self, "_runbook_search_index", None)
+        if cached is None or cached[0] != key:
+            pages = lookup_entries(language, self._lookup_areas(state, index),
+                                   {"builds": builds, "bosses": bosses}, hotkeys, self.guide_mode,
+                                   website=website, search_catalogue=True)
+            self._runbook_search_index = key, tuple(pages)
+        yield from self._runbook_search_index[1]
+        yield from self._lookup_menu_entries(language)
+        if self.allows("campaign_tools"):
+            yield from self.companion.searchable_build_sections(language)
+        yield from self.app.market.search_entries(language, self.market_league)
 
     def _render_lookup(self, state, index, respec_level, market):
         language = self.app.language
@@ -3845,6 +4615,9 @@ class GuideWindow:
             return
         if self.lookup_entry:
             entry = self.lookup_entry
+            if entry.target == GAME_SETTINGS_GUIDE:
+                render_game_settings(self, parent, entry)
+                return
             if entry.target == "respec":
                 render_respec(self, parent, respec_level)
                 return
@@ -3906,23 +4679,27 @@ class GuideWindow:
         hotkeys = [(self.app.keys.get(action) or ("Off" if english else "Aus"), ui_text(label, language),
                     (label, ui_text(label, "en"))) for action, (label, _) in HUD_HOTKEYS.items()
                    if self.app._allows_hotkey(action)]
-        companion = dict(self.companion.data, builds=self.companion.available_builds()) if global_search else {}
-        if self.lookup_category == "faq":
+        if global_search:
+            entries = self._runbook_search_entries(state, index, hotkeys)
+        elif self.lookup_category == "faq":
             entries = editorial_entries(language)
         elif self.lookup_category == "shortcuts":
             entries = shortcut_entries(language, hotkeys)
         else:
-            entries = lookup_entries(language, self._lookup_areas(state, index) if global_search else (),
-                                     companion, hotkeys, self.guide_mode,
-                                     website=self.app.website_lexicon() if global_search else {},
-                                     search_catalogue=global_search, menus=self._lookup_menu_entries(language))
+            entries = lookup_entries(language, (), {}, hotkeys, self.guide_mode, website={})
         available = (entry for entry in entries if self.lookup_entry_available(entry))
-        matches = (search_entries(available, self.lookup_query, browse_scopes=True) if global_search else
+        matches = (search_entries(available, self.lookup_query, browse_scopes=True, limit=None, complete=True,
+                                  context=self.lookup_search_context or ("all", "", "")) if global_search else
                    find_entries(available, "", self.lookup_category))
         if self.lookup_category == "faq":
             topic = self.lookup_subcategory
             self.pack_message(parent, display_label(FAQ_TOPICS[topic][0], language), tone="gold")
             matches = [entry for entry in matches if entry.target["topic"] == topic]
+            if topic == "basics":
+                if self.lookup_page == 0:
+                    self._render_faq_basics_links(parent, language)
+                if not matches:
+                    return
         elif self.lookup_category == "shortcuts":
             self.pack_message(parent, display_label(SHORTCUT_TOPICS[self.lookup_subcategory][0], language), tone="gold")
             matches = [entry for entry in matches if entry.target == self.lookup_subcategory]
@@ -3934,7 +4711,9 @@ class GuideWindow:
         end = min(start + PAGE_SIZE, len(matches))
         for entry in matches[start:end]:
             tag = lookup_tag(entry, language) if global_search else ""
-            self._lookup_result_row(parent, entry, tag)
+            alternate = (entry.details[0] if entry.category == "build-section" else
+                         lookup_alternate_title(entry, language) if global_search else "")
+            self._lookup_result_row(parent, entry, tag, alternate=alternate)
         if len(matches) <= PAGE_SIZE:
             return
         pages = FlowRow(parent, bg=self.hud_bg)
@@ -3945,13 +4724,12 @@ class GuideWindow:
             self.small_button(pages, "Next" if english else "Weiter", lambda: self._set_lookup(page=self.lookup_page + 1))
 
     def _render_lookup_home(self, parent, language):
+        px = self.layout.px
         sections = (
             ("faq", self._faq_tiles),
             ("builds", self._build_tiles),
             ("market", lambda language: self._market_tiles(language, start=True)),
-            ("shortcuts", self._shortcut_tiles),
         )
-        px = self.layout.px
         for category, tiles in sections:
             if not self.lookup_category_available(category):
                 continue
@@ -3965,9 +4743,21 @@ class GuideWindow:
             heading.pack(side="left", fill="x", expand=True)
             self._lookup_grid(parent, tiles(language), roomy=category != "faq", build_actions=category == "builds")
 
+    def _render_faq_basics_links(self, parent, language):
+        guide = game_settings_guide(language)
+        _, icon, accent = FAQ_TOPICS["basics"]
+        color = self.section_color(accent)
+        settings = "Which game settings should I use?" if language == "en" else (
+            "Welche Spieleinstellungen sollte ich verwenden?")
+        shortcuts = "Which Runbook shortcuts should I know?" if language == "en" else (
+            "Welche Tastenkürzel sollte ich im Runbook kennen?")
+        self.lookup_row(parent, settings, lambda: self._pick_lookup(guide), icon, color)
+        self.lookup_row(parent, shortcuts, lambda: self._set_lookup("shortcuts"), icon, color)
+
     def _build_lookup_actions(self, parent):
         english = self.app.language == "en"
         px = self.layout.px
+        padding, wrap = self.layout.content_px(6), self.layout.content_px(160)
         for label, icon, action in (
             ("Web planner" if english else "Web-Planer", "external", self.companion.open_planner_website),
             ("Import build" if english else "Build importieren", "import", self.app.import_build),
@@ -3975,9 +4765,10 @@ class GuideWindow:
             button = self.small_button(parent, label, action)
             self._set_hud_icon(button, icon, self._icon_pixels(14), self.theme.accent)
             button.configure(compound="left", anchor="w", justify="left",
-                             padx=px(6), pady=px(2), bg=self.theme.control, bd=0, relief="flat",
-                             overrelief="flat", highlightbackground=self.theme.control, wraplength=px(160))
-            self._fit_lookup_label(button, px(6), px(160))
+                             padx=padding, pady=px(3 if self.desktop_mode else 2), bg=self.theme.control,
+                             bd=0, relief="flat", overrelief="flat",
+                             highlightbackground=self.theme.control, wraplength=wrap)
+            self._fit_lookup_label(button, padding, wrap)
             button.pack(fill="both", expand=True)
 
     def _build_tiles(self, language):
@@ -4003,8 +4794,8 @@ class GuideWindow:
                    lambda: self._set_lookup("market"))
 
     def _available_faq_topics(self, language):
-        return {entry.target["topic"] for entry in editorial_entries(language)
-                if entry.category == "faq" and self.lookup_entry_available(entry)}
+        return {"basics"} | {entry.target["topic"] for entry in editorial_entries(language)
+                             if entry.category == "faq" and self.lookup_entry_available(entry)}
 
     def _faq_tiles(self, language):
         topics = self._available_faq_topics(language)
@@ -4070,6 +4861,10 @@ class GuideWindow:
         selector.current(tuple(MARKET_UNITS).index(self.market_unit))
         selector.grid(row=2, column=1, sticky="ew", padx=px(2))
         selector.bind("<<ComboboxSelected>>", select_unit)
+        if self.desktop_mode:
+            for dropdown in (league_selector, selector):
+                for event in WHEEL_EVENTS:
+                    dropdown.bind(event, self.scroll_guide)
         snapshot = state.snapshot
         if snapshot is not None:
             date_format = "%Y-%m-%d · %H:%M" if english else "%d.%m.%Y · %H:%M"
@@ -4183,21 +4978,22 @@ class GuideWindow:
         gap = px(4)
         grid = tk.Frame(parent, bg=self.hud_bg, width=1)
         grid.pack(fill="x", pady=(0, gap if roomy else 0))
-        wide = self.guide_section == "lookup" and self.app.second_monitor_mode
+        wide = self.guide_section == "lookup" and self.desktop_mode
         wrap = px(220 if roomy or wide else 106)
         cells = []
-        minimum_width = px(144 * self.layout.scale / 100)
+        minimum_width = self.layout.content_px(144 * self.layout.scale / 100)
+        extra_padding = 2 if self.desktop_mode else 0
 
         for index, tile in enumerate(tiles):
             all_builds = build_actions and index == 0
             if all_builds:
-                padding, icon_size, points = (px(6), px(4)), 18, 9
+                padding, icon_size, points = (px(6), px(4 + extra_padding)), 18, 9
             elif roomy:
-                padding, icon_size, points = (px(7), px(5)), 20, 10
+                padding, icon_size, points = (px(7), px(5 + extra_padding)), 20, 10
             else:
                 # The narrow scroll and checklist drawings occupy less of their square.
                 icon_size = 19 if tile[1] in {"quest", "checklist"} else 17
-                padding, points = (px(4), px(3)), 9
+                padding, points = (px(4), px(3 + extra_padding)), 9
             button = self._lookup_tile(grid, tile, padding=padding, wrap=wrap,
                                        icon_size=icon_size, portrait_size=24 if roomy else 22, points=points)
             self._fit_lookup_label(button, padding[0], None if wide else wrap,
@@ -4213,7 +5009,8 @@ class GuideWindow:
                 if wide:
                     minimum_width = max(minimum_width, max(
                         self.ui_font(9, "bold").measure(button.cget("text"))
-                        + self._lookup_label_chrome(button, px(6)) for button in group.winfo_children()))
+                        + self._lookup_label_chrome(button, self.layout.content_px(6))
+                        for button in group.winfo_children()))
 
         columns = 0
         rows = 0
@@ -4255,8 +5052,11 @@ class GuideWindow:
         class_fonts = ([self.ui_font(points, "bold") for points in range(class_points, 6, -1)]
                        if class_points else [])
 
-        def fit(event):
-            available = event.width - space
+        def fit(_event):
+            # Cached lookup pages have no viewport until they are mounted again.
+            if not button.winfo_viewable():
+                return
+            available = button.winfo_width() - space
             width = max(1, min(limit, available) if limit is not None else available)
             if isinstance(button, AttributeGradientButton):
                 button.set_wraplength(width)
@@ -4271,6 +5071,7 @@ class GuideWindow:
                     button.configure(font=font)
 
         button.bind("<Configure>", fit, add="+")
+        button.bind("<Map>", fit, add="+")
 
     def _lookup_tile(self, parent, tile, *, padding, wrap, icon_size, portrait_size=22, points=9, stacked=False):
         label, icon, tone, action, *class_art = tile
@@ -4361,7 +5162,7 @@ class GuideWindow:
             accent = LOOKUP_VISUALS.get(kind, ("lookup", INFO))[1]
         return self.section_color(accent)
 
-    def _lookup_result_row(self, parent, entry, tag):
+    def _lookup_result_row(self, parent, entry, tag, *, alternate=""):
         px = self.layout.px
         theme = self.theme
         kind = lookup_kind(entry)
@@ -4378,17 +5179,32 @@ class GuideWindow:
             ref = f"assets/ui/icon_{slot}.png"
         color = self.lookup_badge_color(entry, accent)
         size = self._icon_pixels(18)
+        if kind == "builds":
+            image = build_class_photo(parent, build_entry_class(entry.target), size=size)
+        else:
+            image = build_icon(parent, ref, size)
+        badge = " · ".join(filter(None, (tag, entry.details[0]))) if entry.category == "shortcuts" else tag
+        row, _ = self.lookup_row(parent, entry.title, lambda: self._pick_lookup(entry), icon, color,
+                                 badge=badge, image=image, subtitle=alternate)
+        right_column = 2
+        if attributes := gem_attribute_badges(self, row, entry):
+            attributes.grid(row=0, column=right_column, sticky="e", padx=(px(2), 0))
+            right_column += 1
+        if self.favorites_visible:
+            self.favorite_button(row, lookup_favorite_path(entry), entry.title).grid(row=0, column=right_column, sticky="e")
+
+    def lookup_row(self, parent, title, action, icon, color, *, badge="", image=None, subtitle=""):
+        px = self.layout.px
+        theme = self.theme
+        size = self._icon_pixels(18)
         row = tk.Frame(parent, bg=self.hud_bg)
         row.pack(fill="x", pady=(0, px(2)))
         row.columnconfigure(0, weight=1)
-        button = self.small_button(row, entry.title, lambda: self._pick_lookup(entry))
+        button = self.small_button(row, title, action)
         button.configure(anchor="w", justify="left", compound="left", bg=self.hud_bg, bd=0,
                          relief="flat", overrelief="flat", highlightbackground=self.hud_bg,
-                         padx=px(5), pady=px(7), wraplength=max(1, self.layout.width - size - px(125)))
-        if kind == "builds":
-            image = build_class_photo(button, build_entry_class(entry.target), size=size)
-        else:
-            image = build_icon(button, ref, size)
+                         padx=self.layout.content_px(5), pady=self.layout.content_px(7),
+                         wraplength=max(1, self.layout.width - size - px(125)))
         if image:
             button.configure(image=image)
             button.hud_icon = image
@@ -4396,21 +5212,31 @@ class GuideWindow:
             self._set_hud_icon(button, icon, size, color)
         button.grid(row=0, column=0, sticky="nsew")
         button.bind("<Configure>", lambda event: button.configure(wraplength=max(1, event.width - size - px(12))))
-        badge = " · ".join(filter(None, (tag, entry.details[0]))) if entry.category == "shortcuts" else tag
+        badge_label = None
         if badge:
-            badge_label = self.small_button(row, badge, lambda: self._pick_lookup(entry))
+            badge_font = self.ui_font(8, "bold")
+            wrap_width = max(self.layout.content_px(100), min(badge_font.measure(badge), self.layout.content_px(150)))
+            badge_label = self.small_button(row, badge, action)
             badge_label.configure(fg=color, bg=mix_color(theme.control, color, .13), takefocus=False,
-                                  padx=px(5), pady=px(2), wraplength=px(100), font=self.ui_font(8, "bold"),
+                                  padx=self.layout.content_px(5), pady=px(3 if self.desktop_mode else 2),
+                                  wraplength=wrap_width, font=badge_font,
                                   relief="flat", overrelief="flat", bd=0)
-            badge_label.grid(row=0, column=1, sticky="e", padx=(px(4), px(2)))
-        right_column = 2
-        if attributes := gem_attribute_badges(self, row, entry):
-            attributes.grid(row=0, column=right_column, sticky="e", padx=(px(2), 0))
-            right_column += 1
-        if self.favorites_visible:
-            self.favorite_button(row, lookup_favorite_path(entry), entry.title).grid(row=0, column=right_column, sticky="e")
-            right_column += 1
-        tk.Frame(row, bg=theme.edge, height=1).grid(row=1, column=0, columnspan=right_column, sticky="ew")
+            if badge_font.measure(badge) > wrap_width:
+                # Tk can request less space than the wrap limit after a word break.
+                # Reserve the text width and padding for multiline values.
+                row.columnconfigure(1, minsize=wrap_width + 2 * self.layout.content_px(5) + px(6))
+            badge_label.grid(row=0, column=1, sticky="ew", padx=(px(4), px(2)))
+        if subtitle:
+            alternate = self.small_button(row, subtitle, action)
+            alternate.configure(anchor="w", justify="left", bg=self.hud_bg, bd=0, takefocus=False,
+                                relief="flat", overrelief="flat", highlightbackground=self.hud_bg,
+                                padx=size + self.layout.content_px(5), pady=0, font=self.ui_font(8),
+                                fg=mix_color(theme.text, self.hud_bg, .24))
+            alternate.grid(row=1, column=0, sticky="ew")
+            alternate.bind("<Configure>", lambda event: alternate.configure(
+                wraplength=max(1, event.width - 2 * size - px(12))))
+        tk.Frame(row, bg=theme.edge, height=1).grid(row=2 if subtitle else 1, column=0, columnspan=4, sticky="ew")
+        return row, badge_label
 
     def _pick_lookup(self, entry):
         if not self.lookup_entry_available(entry):
@@ -4424,6 +5250,12 @@ class GuideWindow:
             self._show_lookup_area(entry.target)
         elif entry.category == "boss":
             self._show_boss(entry.target)
+        elif entry.category == "build-section":
+            build, stage, topic = entry.target
+            self.app.show_build_guide(build, stage, topic=topic)
+        elif entry.category == "market":
+            category, name = entry.target
+            self._set_lookup("market", subcategory=category, market_query=name)
         elif entry.category == "atlas":
             if entry.target["tab"] == "home":
                 self._open_endgame_home()
@@ -4446,13 +5278,13 @@ class GuideWindow:
     def _open_lookup_menu(self, target):
         match target:
             case ("tab", tab):
-                self.tabs[tab].invoke()
+                self._activate_hud_tab(tab, search_result=True)
             case ("settings", *page):
                 self.app.open_settings(page=page[0] if page else None)
             case ("home",):
                 self._lookup_home()
             case ("notes",):
-                self.toggle_notes()
+                self.toggle_notes(search_result=True)
             case ("campaign-boss",):
                 self._show_boss(self._lookup_campaign_boss())
             case ("endgame", page):
@@ -4464,7 +5296,7 @@ class GuideWindow:
             case ("import-build",):
                 self.app.import_build()
 
-    def _update_metrics(self, state, level_check, *, live_tracker=False):
+    def _update_metrics(self, state, level_check):
         if self.content_hidden:
             return
         clock_text = boss_text = ""
@@ -4484,34 +5316,63 @@ class GuideWindow:
             elif widget.winfo_manager():
                 widget.grid_remove()
 
-        level = level_check.get("characterLevel")
-        compare = not self.app.in_endgame and "areaLevel" in level_check
-        show_level = (not live_tracker and self.allows("campaign_tools") and self.app.prefs.get("level_visible", True)
-                      and (compare or level is not None))
+        badge = self.view_mode == "focus" or self.desktop_mode
+        compare = self._can_compare_level(level_check)
+        show_level = (self.active_guide_tab not in {"build", "lookup"}
+                      and (badge or self.allows("campaign_tools")) and self._show_level(level_check, compare))
         if show_level:
-            font = self.ui_font(9, "bold")
-            reserved = sum(font.measure(text) + 8 for text in (clock_text, boss_text) if text)
-            max_width = max(1, self.layout.width - reserved - 8)
-            text, color = self._level_text(level_check, compare, max_width, font)
-            self.level_status.configure(text=text, fg=color)
-            if not self.level_status.winfo_manager():
-                self.level_status.grid(row=0, column=0, sticky="ew")
+            font = self.ui_font(10 if self.desktop_mode else 9, "bold")
+            reserved = sum(widget.winfo_reqwidth() for widget, text in
+                           ((self.speedrun_clock, clock_text), (self.boss_metric, boss_text)) if text)
+            width = (self.window.winfo_width() if self.desktop_mode else self.layout.width) - reserved - self.layout.px(12)
+            if badge:
+                self._style_level_badge(self.level_status, level_check, compare, width, self.hud_bg, font)
+                self.level_status.grid(row=0, column=0, sticky="w", pady=(0, self.layout.px(3)))
+            else:
+                text, color = self._level_text(level_check, compare, max(1, width - 8), font)
+                self.level_status.configure(text=text, fg=color, bg=self.hud_bg, font=font, width=1, padx=4, pady=2)
+                self.level_status.grid(row=0, column=0, sticky="ew", pady=0)
         elif self.level_status.winfo_manager():
             self.level_status.grid_remove()
 
         if clock_text or boss_text or show_level:
             if not self.telemetry.winfo_manager():
-                self.telemetry.grid(row=3, column=0, sticky="ew")
+                self.telemetry.grid(row=4, column=0, sticky="ew")
         elif self.telemetry.winfo_manager():
             self.telemetry.grid_remove()
 
-    def _level_text(self, check, compare, max_width, font):
+    def _can_compare_level(self, check):
+        return not self.app.in_endgame and "areaLevel" in check
+
+    def _show_level(self, check, compare):
+        return self.app.prefs.get("level_visible", True) and (compare or check.get("characterLevel") is not None)
+
+    def _update_objective_level(self, state, surface):
+        check = state.get("levelCheck", {})
+        compare = self._can_compare_level(check)
+        if self._show_level(check, compare):
+            px = self.layout.px
+            font = self.ui_font(9, "bold")
+            self._style_level_badge(self.objective_level, check, compare,
+                                    self.objective_bar.winfo_width() - 2 * px(OBJECTIVE_INSET), surface, font)
+            self.objective_level.grid(row=0, column=0, sticky="w", pady=(0, px(2)))
+        else:
+            self.objective_level.grid_remove()
+
+    def _style_level_badge(self, label, check, compare, width, surface, font):
+        px = self.layout.px
+        text, color = self._level_text(check, compare, max(1, width - 2 * px(7)), font, badge=True)
+        if self.card_background == "opaque":
+            surface = mix_color(self.theme.control, color, .16 if color != self.theme.text else .06)
+        label.configure(text=text, fg=color, bg=surface, font=font, width=0, padx=px(7), pady=px(2))
+
+    def _level_text(self, check, compare, max_width, font, *, badge=False):
         level = check.get("characterLevel")
         level_label = "Stufe" if self.display_language == "de" else "Lv"
         prefix = f"{level_label} {level if level is not None else '—'}"
         if not compare:
             return prefix, self.theme.text
-        en = self.app.language == "en"
+        en = self.display_language == "en"
         area = check["areaLevel"]
         area = area if area is not None else "—"
         base = f"{prefix} · {'Area' if en else 'Gebiet'} {area}"
@@ -4529,14 +5390,21 @@ class GuideWindow:
         colors = {"green": SUCCESS, "amber": QUEST, "red": HUD_COLLAPSED_RED}
         status = check["status"]
         xp = f"≈{check['xpMultiplier']:.0%} XP"
-        text = f"{base} · {names[status][en]} · {xp}"
+        sign = {"in_range": "✓", "under": "↓", "over": "↑"}[status]
+        status_label = f"{sign} {names[status][en]}" if badge else names[status][en]
+        text = f"{base} · {status_label} · {xp}"
         if font.measure(text) > max_width:
-            sign = {"in_range": "✓", "under": "↓", "over": "↑"}[status]
-            text = f"{level}/{area} {sign} · {xp}"
+            compact_levels = f"{prefix}/{area} · {status_label} · {xp}"
+            if badge and font.measure(compact_levels) <= max_width:
+                return compact_levels, colors[severity]
+            short = f"{prefix}/{area} {sign} · {xp}" if badge else f"{level}/{area} {sign} · {xp}"
+            text = short if font.measure(short) <= max_width or not badge else f"{sign} {xp}"
         return text, colors[severity]
 
     def toggle_content(self, *, automatic=False):
         """Temporarily hide the navigation and content while keeping the quick controls."""
+        if self.desktop_mode:
+            return
         if not automatic:
             self.app.auto_collapsed_for_context = False
             self.app.ignored_collapse_triggers = self.app.collapse_triggers
@@ -4549,17 +5417,19 @@ class GuideWindow:
             self.objective_bar.place_forget()
             self.objective_actions.place_forget()
             self.body.grid_remove()
+            self.lookup_bar.grid_remove()
             self.telemetry.grid_remove()
             self.feedback.grid_remove()
-            self.shell.grid_rowconfigure(5, weight=0)
+            self.shell.grid_rowconfigure(6, weight=0)
             self._draw_header()
             self.window.update_idletasks()
-            self.layout.collapsed_height = self.shell.winfo_reqheight() + self.layout.px(10)
+            padding = 2 * self.layout.px(VERTICAL_SHELL_PADDING) if self.vertical_hud else self.layout.px(10)
+            self.layout.collapsed_height = self.shell.winfo_reqheight() + padding
             self.layout.place(self.layout.x, self.layout.y, self.layout.width, self.layout.collapsed_height)
             self._clear_wheel_target()
         else:
             self.layout.collapsed_height = None
-            self.shell.grid_rowconfigure(5, weight=1)
+            self.shell.grid_rowconfigure(6, weight=1)
             self._layout_controls()
             self._draw_header()
             self.body.grid()
@@ -4580,16 +5450,15 @@ class StandaloneOverlay:
         self.color_key = bool(native and native.color_key)
         register_bundled_fonts(BASE_DIR / "fonts")
         # X11 window class for taskbars and .desktop matching (StartupWMClass).
-        self.root = tk.Tk() if IS_WINDOWS else tk.Tk(className="PoE2-Companion")
+        self.root = tk.Tk() if IS_WINDOWS else tk.Tk(className="Buildschmiede-Runbook")
         self.root.withdraw()
+        self.brand_image = tk.PhotoImage(master=self.root, file=str(BRAND_IMAGES / "buildschmiede-runbook.png"))
         if IS_WINDOWS:
-            icon_path = str(BASE_DIR / "companion.ico")
+            icon_path = str(BASE_DIR / "runbook.ico")
             self.root.iconbitmap(default=icon_path)
             self.root.iconbitmap(icon_path)
         else:
-            self.root.window_icon = tk.PhotoImage(master=self.root, file=str(BRAND_IMAGES / "buildschmiede-mark.png"))
-            self.root.iconphoto(True, self.root.window_icon)
-        self.brand_image = tk.PhotoImage(master=self.root, file=str(BRAND_IMAGES / "buildschmiede-hud.png"))
+            self.root.iconphoto(True, self.brand_image)
         self.brand_sizes = {}
         self.root.report_callback_exception = self.callback_error
         families = {family.lower(): family for family in tkfont.families(self.root)}
@@ -4673,14 +5542,14 @@ class StandaloneOverlay:
         self.build_import_interface = None
         self._lexicon_snapshot = (None, None)
         self.term_tips = TermTooltips(self)
+        self.bundled_plans = bundled_plans()
+        for key, plan in self.bundled_plans.items():
+            self._register_editor_build(key, plan)
         if self.website_enabled:
             # Website builds from the last valid download; new downloads apply on the next start.
             added = merge_builds(self.companion, self.website.get("builds"))
             if added:
                 server.register_builds(added)
-        self.bundled_plans = bundled_plans()
-        for key, plan in self.bundled_plans.items():
-            self._register_editor_build(key, plan)
         for key in self.build_import_store.plans:
             self.update_imported_build(key)
         self.state.update(server.guide_preferences())
@@ -4704,6 +5573,36 @@ class StandaloneOverlay:
         return self.prefs.get("hud_icon_labels") is True
 
     @property
+    def vertical_hud_active(self):
+        return self.hud_layout == "top_bar" and not self.second_monitor_mode
+
+    def search_bar_visible(self, section):
+        if section == "lookup":
+            return True
+        if self.vertical_hud_active:
+            shown = self.prefs.get("shown_vertical_search_bars", ())
+            return isinstance(shown, (list, tuple)) and section in shown
+        hidden = self.prefs.get("hidden_search_bars", ())
+        return not isinstance(hidden, (list, tuple)) or section not in hidden
+
+    def set_search_bar_visible(self, section, visible):
+        if section not in SEARCH_BAR_SECTIONS or section == "lookup" or self.search_bar_visible(section) == visible:
+            return
+        default = not self.vertical_hud_active
+        preference = "hidden_search_bars" if default else "shown_vertical_search_bars"
+        overrides = [key for key in SEARCH_BAR_SECTIONS if key not in (section, "lookup")
+                     and self.search_bar_visible(key) != default]
+        if visible != default:
+            overrides.append(section)
+        self.save_preferences(**{preference: sorted(overrides)})
+        if self.settings_open():
+            variable = self.settings.search_bar_visibility.get(section)
+            if variable is not None:
+                variable.set(visible)
+        if self.current.search_bar_section == section:
+            self.current.refresh_guide()
+
+    @property
     def hud_layout(self):
         return "top_bar" if self.prefs.get("hud_layout") == "top_bar" else "standard"
 
@@ -4717,6 +5616,10 @@ class StandaloneOverlay:
 
     @click_through.setter
     def click_through(self, enabled):
+        if enabled:
+            self.hud_unlocked_at = None
+        elif getattr(self, "_click_through", True):
+            self.hud_unlocked_at = time.monotonic()
         self._click_through = enabled
 
     def set_second_monitor_mode(self, enabled):
@@ -4724,16 +5627,23 @@ class StandaloneOverlay:
             return
         self.save_preferences(second_monitor_mode=enabled)
         guide = self.current
-        guide.layout.set_second_monitor(enabled)
+        guide.switch_window_mode(enabled)
+        guide.sync_lock_reminder()
         guide.layout.save()
         self._sync_game_panels()
-        if self.hud_visible:
-            guide._apply_entry_click_mode()
+        self._sync_taskbar_window()
         if self.speedrun_hud is not None and self.speedrun_hud.visible:
             self.speedrun_hud._sync_click_mode()
-        guide.refresh_guide()
         if self.settings_open():
-            self.settings.sync_hud_dimensions()
+            self.settings.sync_hud_layout()
+            self.settings.attributes("-topmost", not enabled)
+            if not enabled:
+                self.settings.lift()
+        if enabled and guide.window.winfo_viewable():
+            # The newly decorated desktop window may overlap Options. Raise
+            # it after restoring the native styles and the Options stacking.
+            guide.window.lift()
+            guide.window.focus_force()
 
     def set_hud_layout(self, layout):
         if layout not in HUD_LAYOUTS or layout == self.hud_layout:
@@ -4743,7 +5653,6 @@ class StandaloneOverlay:
         guide.objective_details = False
         if layout == "top_bar":
             self._close_auto_boss()
-            guide._return_to_campaign()
         guide.refresh_guide()
         if self.settings_open():
             self.settings.sync_hud_layout()
@@ -4832,7 +5741,7 @@ class StandaloneOverlay:
             try:
                 result.put((True, action()))
             except Exception as error:
-                logging.warning("Companion-Update: %s", error)
+                logging.warning("Runbook-Update: %s", error)
                 result.put((False, None))
 
         def poll():
@@ -4849,7 +5758,7 @@ class StandaloneOverlay:
 
     def check_companion_update(self, *, manual=False):
         english = self.language == "en"
-        title = "Companion update" if english else "Companion-Update"
+        title = "Runbook update" if english else "Runbook-Update"
         if self.companion_update_busy:
             if manual:
                 messagebox.showinfo(title, "An update operation is already running." if english else
@@ -4869,7 +5778,7 @@ class StandaloneOverlay:
                     if can_install_update() and (pin := get_update_signer()):
                         return release, verified_setup(release, pin, BUILD)
                 except Exception as error:
-                    logging.warning("Companion-Update: Signiertes Setup konnte nicht geprüft werden: %s", error)
+                    logging.warning("Runbook-Update: Signiertes Setup konnte nicht geprüft werden: %s", error)
             return release, None
 
         def complete(succeeded, value):
@@ -4886,8 +5795,8 @@ class StandaloneOverlay:
             if setup is None:
                 self._offer_companion_download(title, release)
             elif messagebox.askyesno(
-                title, f"Download and install Companion {release.version}? The Companion will restart." if english else
-                f"Companion {release.version} herunterladen und installieren? Der Companion startet danach neu.",
+                title, f"Download and install Runbook {release.version}? Runbook will restart." if english else
+                f"Runbook {release.version} herunterladen und installieren? Das Runbook startet danach neu.",
                 parent=self._companion_update_parent(),
             ):
                 self._install_companion_update(title, release, setup)
@@ -4907,8 +5816,8 @@ class StandaloneOverlay:
             question = ("The installation could not be prepared. Open the download page?" if english else
                         "Die Installation konnte nicht vorbereitet werden. Downloadseite öffnen?")
         elif release:
-            question = (f"Companion {release.version} is available. Open the download?" if english else
-                        f"Companion {release.version} ist verfügbar. Download öffnen?")
+            question = (f"Runbook {release.version} is available. Open the download?" if english else
+                        f"Runbook {release.version} ist verfügbar. Download öffnen?")
         else:
             question = ("The update check is unavailable. Open the download page?" if english else
                         "Die Updateprüfung ist gerade nicht verfügbar. Downloadseite öffnen?")
@@ -4952,7 +5861,7 @@ class StandaloneOverlay:
                     approve_update_install(helper)
                     committed = True
             except (OSError, ValueError) as error:
-                logging.warning("Companion-Setup konnte nicht gestartet werden: %s", error)
+                logging.warning("Runbook-Setup konnte nicht gestartet werden: %s", error)
                 if not self.closed:
                     self._offer_companion_download(title, release, install_failed=True)
             finally:
@@ -5029,6 +5938,9 @@ class StandaloneOverlay:
         return "\n".join(lines)
 
     def brand_mark(self, pixels):
+        mark = build_icon(self.root, "topics/runbook-brand.png", pixels)
+        if mark is not None:
+            return mark
         factor = max(1, round(self.brand_image.width() / pixels))
         if factor not in self.brand_sizes:
             self.brand_sizes[factor] = self.brand_image.subsample(factor)
@@ -5036,17 +5948,17 @@ class StandaloneOverlay:
 
     def _open_taskbar_window(self):
         root = self.root
-        root.title(f"{COMPANION_NAME} {BUILD_LABEL}")
+        root.title(f"{APP_NAME} {BUILD_LABEL}")
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", root.iconify)
         root.configure(bg=PREVIEW_BG)
-        mark = tk.PhotoImage(master=root, file=str(BRAND_IMAGES / "buildschmiede-lockup.png"))
-        root.brand_wordmark = mark.subsample(4)
-        tk.Label(root, image=root.brand_wordmark, bg=PREVIEW_BG).pack(padx=20, pady=(16, 8))
+        root.brand_wordmark = self.brand_mark(48)
+        tk.Label(root, image=root.brand_wordmark, text=APP_NAME, compound="left", padx=8,
+                 bg=PREVIEW_BG, fg=GOLD, font=("TkDefaultFont", 14, "bold")).pack(padx=20, pady=(16, 8))
         controls = tk.Frame(root, bg=PREVIEW_BG)
         controls.pack(padx=12, pady=(0, 12))
         actions = [
-            ("HUD anzeigen", "Show HUD", self.recover),
+            ("Runbook anzeigen", "Show Runbook", self.recover),
             ("Willkommen", "Welcome", self.open_welcome),
             ("Optionen", "Settings", self.open_settings),
             ("Beenden", "Quit", self.close),
@@ -5056,12 +5968,19 @@ class StandaloneOverlay:
                                activebackground=ACTIVE_BG, activeforeground=TEXT, bd=0, padx=7, pady=4)
             button.configure(text=english if self.language == "en" else german)
             button.pack(side="left")
-        root.iconify()
+        self._sync_taskbar_window()
+
+    def _sync_taskbar_window(self):
+        if IS_WINDOWS and hasattr(self.root, "brand_wordmark"):
+            if self.second_monitor_mode:
+                self.root.withdraw()
+            elif self.root.state() == "withdrawn":
+                self.root.iconify()
 
     def callback_error(self, kind, value, trace):
-        logging.error("Fehler im Overlay", exc_info=(kind, value, trace))
+        logging.error("Fehler im Runbook", exc_info=(kind, value, trace))
         if self.current:
-            self.current.flash("Fehler im Overlay · Details in Optionen.")
+            self.current.flash("Fehler im Runbook · Details in Optionen.")
 
     @property
     def api_base(self):
@@ -5081,7 +6000,8 @@ class StandaloneOverlay:
             return
         if module == "builds" and self.current.section_available("build"):
             self.current._layout_controls()
-            self.current.select_guide_section("build")
+            from_results = self.current.guide_section == "lookup" and bool(self.current.lookup_query)
+            self.current.select_guide_section("build", preserve_lookup=from_results)
         else:
             self.current._main_home()
         if not self.visible:
@@ -5386,7 +6306,7 @@ class StandaloneOverlay:
         if self.mode != "focus" and not any_mode:
             return None
         location = server.get_location_status()
-        visited = location.get("recent_zones", ()) if zone_key(location.get("zone", "")) == zone_key(zone) else ()
+        visited = location.get("recent_zones", ()) if focus_zone_key(location.get("zone")) == focus_zone_key(zone) else ()
         return focus_view(zone, self.checklist["checked"], self.language, visited=visited)
 
     def _sync_campaign_view_settings(self):
@@ -5469,12 +6389,12 @@ class StandaloneOverlay:
         builds = self.companion.setdefault("builds", [])
         index = next((i for i, row in enumerate(builds) if row["id"] == key), len(builds))
         builds[index:index + 1] = [build]
-        sources = plan.get("overlaySources", {})
+        sources = guide_sources(plan)
         stages = [build, *build["stages"]]
         for stage in stages:
             verified = []
             for ident in stage["sources"]:
-                source = sources.get(ident.removeprefix(f"{key}:")) if isinstance(sources, dict) else None
+                source = sources.get(ident.removeprefix(f"{key}:"))
                 if isinstance(source, dict) and all(isinstance(source.get(field), str) for field in ("url", "label")):
                     if source["url"].startswith(("https://", "http://")):
                         self.companion.setdefault("sources", {})[ident] = source
@@ -5482,7 +6402,7 @@ class StandaloneOverlay:
             stage["sources"] = verified
         server.register_builds((key,))
 
-    def show_build_guide(self, key, phase_id=None, *, gear_slot=None):
+    def show_build_guide(self, key, phase_id=None, *, gear_slot=None, topic=None):
         if not self.allows("campaign_tools"):
             return
         self.select_build(key)
@@ -5492,8 +6412,10 @@ class StandaloneOverlay:
         if gear_slot and stage:
             context = ("build", key, stage)
             panel.gear_selection[context] = gear_slot
-            panel.card_folds[(*context, "craft")] = False
-        if panel.stage_id != stage or (gear_slot and stage):
+            topic = "craft"
+        if topic:
+            panel.build_topic = topic
+        if panel.stage_id != stage or topic:
             panel._pick_stage(stage)
 
     def import_build(self):
@@ -5544,6 +6466,7 @@ class StandaloneOverlay:
         self.update_job = None
         try:
             self.sync_state()
+            self.current.sync_lock_reminder()
         finally:
             if not self.closed:
                 self.update_job = self.root.after(500, self.update)
@@ -5565,8 +6488,8 @@ class StandaloneOverlay:
                 action = self.hotkeys.get_nowait()
                 if isinstance(action, tuple):
                     owner, delta = action
-                    if (self.hud_visible and self.click_through and owner is self.current and
-                            not self.locked_mouse_passthrough):
+                    if (self.hud_visible and owner is self.current
+                            and (self.second_monitor_mode or (self.click_through and not self.locked_mouse_passthrough))):
                         owner.scroll_by(delta)
                     continue
                 if not self._allows_hotkey(action):
@@ -5603,7 +6526,7 @@ class StandaloneOverlay:
         except queue.Empty:
             pass
         except (OSError, tk.TclError):
-            logging.exception("Overlay-Tastenkürzel fehlgeschlagen.")
+            logging.exception("Runbook-Tastenkürzel fehlgeschlagen.")
         if not self.closed:
             self.hotkey_job = self.root.after(35, self.poll_hotkeys)
 
@@ -5615,9 +6538,8 @@ class StandaloneOverlay:
         guide = self.current
         if guide.content_hidden:
             guide.toggle_content()
+        guide._remember_lookup_launch()
         guide.select_guide_section("lookup")
-        if guide._lookup_has_local_filter():
-            guide._lookup_home()
         if self.hud_visible:
             guide.lookup_input.focus_force()
 
@@ -5641,6 +6563,7 @@ class StandaloneOverlay:
 
     def set_click_mode(self, enabled):
         old_mode = self.click_through
+        unlocked_at = getattr(self, "hud_unlocked_at", None)
         self.click_through = enabled
         try:
             if self.hud_visible:
@@ -5651,14 +6574,13 @@ class StandaloneOverlay:
                     self.current.window.focus_force()
         except (OSError, tk.TclError):
             self.click_through = old_mode
+            self.hud_unlocked_at = unlocked_at
             self.current._draw_header()
             logging.exception("Klickmodus konnte nicht gesetzt werden. Vorgabe: %s", enabled)
             self.current.flash("F9 nicht übernommen · Strg+Umschalt+F9 setzt Bedienung zurück.")
             return
         if self.speedrun_hud is not None and self.speedrun_hud.visible:
             self.speedrun_hud._sync_click_mode()
-        labels = ("HUD gesperrt", "HUD locked") if enabled else ("HUD verschiebbar", "HUD movable")
-        self.current.flash(labels[self.language == "en"])
 
     @property
     def hud_visible(self):
@@ -5669,8 +6591,6 @@ class StandaloneOverlay:
             if self.current.window.state() == "withdrawn":
                 self.current.enter()
         elif self.current.window.state() != "withdrawn":
-            if self.auto_hidden_for_context and self.settings_open() and self.settings.transient():
-                self.settings.transient("")
             self.term_tips.hide()
             self.current.leave()
         self._refresh_speedrun_hud()
@@ -5691,6 +6611,10 @@ class StandaloneOverlay:
         self._sync_automatic_collapse()
 
     def recover(self):
+        if self.second_monitor_mode and self.current.window.state() == "iconic":
+            self.current.window.deiconify()
+            self.current.window.lift()
+            return
         self.current.leave()
         if not self.second_monitor_mode:
             self.click_through = False
@@ -5752,7 +6676,13 @@ class StandaloneOverlay:
         first_use = not self.prefs_path.is_file()
         language = tk.StringVar(dialog, value="hybrid" if first_use else self.language)
         experience = tk.StringVar(dialog, value=self.experience_level)
-        mode = tk.StringVar(dialog, value=DEFAULT_GUIDE_MODE if first_use else self.mode)
+        mode = DEFAULT_GUIDE_MODE if first_use else self.mode
+        focus_enabled = tk.BooleanVar(dialog, value=mode == "focus")
+        focus_detail = self.prefs.get("focus_detail_mode")
+        legacy_detail = mode if mode != "focus" else self.prefs.get("legacy_detail_mode")
+        if legacy_detail not in ("basis", "veteran"):
+            legacy_detail = focus_detail_mode(experience.get())
+        detail_choice = tk.StringVar(dialog)
         theme_name = tk.StringVar(dialog, value=self.theme_name)
         background = tk.StringVar(dialog, value=self.card_background)
         accent = tk.StringVar(dialog, value=self.card_accents)
@@ -5764,9 +6694,12 @@ class StandaloneOverlay:
         level_error = tk.StringVar(dialog)
         preview = None
 
+        def selected_mode():
+            return "focus" if focus_enabled.get() else legacy_detail
+
         def sample():
-            return WelcomeSample(language.get(), mode.get(), background.get(), accent.get(),
-                                 theme_name.get(), intensity.get(), experience.get())
+            return WelcomeSample(language.get(), selected_mode(), background.get(), accent.get(),
+                                 theme_name.get(), intensity.get(), experience.get(), focus_detail=focus_detail)
         dismiss_next = tk.BooleanVar(dialog, value=self.prefs.get("show_welcome_on_start") is not True)
         font = (self.theme_font(), 10)
 
@@ -5801,15 +6734,18 @@ class StandaloneOverlay:
         left, top, right, bottom = bounds
         gap = layout.px(20)
         available_width, available_height = right - left, bottom - top
-        beside = available_width >= layout.px(880)
+        beside = available_width >= layout.px(1020)
         preview_reserve = layout.px(310) + gap if beside else 0
-        width = min(layout.px(690), available_width - preview_reserve - 2 * gap)
+        width = max(1, min(layout.px(740), available_width - preview_reserve - 2 * gap))
         columns_fit = 3 if width >= layout.px(560) else 2 if width >= layout.px(385) else 1
 
+        welcome_mark = self.brand_mark(layout.px(43))
+        title_pad = layout.px(5)
         title = tk.Label(content, bg=theme.panel, fg=theme.accent,
-                         image=self.brand_mark(layout.px(36)), compound="left", padx=5,
+                         image=welcome_mark, compound="left", padx=title_pad,
                          font=(self.theme_font(heading=True, fallback=self.brand_family), 18), anchor="w",
-                         justify="left", wraplength=max(1, width - layout.px(36)))
+                         justify="left", wraplength=max(1, width - 2 * (content_padding + title_pad)
+                                                       - welcome_mark.width()))
         title.pack(fill="x", pady=(0, 7))
         headings = {}
         cards = {}
@@ -5866,10 +6802,14 @@ class StandaloneOverlay:
             for col in range(columns):
                 row.columnconfigure(col, weight=1, uniform=key)
             for i, value in enumerate(values):
-                frame = tk.Frame(row, bd=0, highlightthickness=1, padx=card_padding, pady=layout.px(8))
-                frame.grid(row=i // columns, column=i % columns, sticky="nsew", padx=card_gap, pady=layout.px(3))
+                frame = tk.Frame(row, bd=0, highlightthickness=1, padx=card_padding, pady=layout.px(6))
+                frame.grid(row=i // columns, column=i % columns, sticky="nsew", padx=card_gap, pady=layout.px(2))
                 frame.columnconfigure(0, weight=1)
                 def select(value=value):
+                    nonlocal focus_detail, legacy_detail
+                    if key == "experience" and value != variable.get():
+                        focus_detail = None
+                        legacy_detail = focus_detail_mode(value)
                     variable.set(value)
                     refresh()
                 button = tk.Button(frame, command=select, font=card_font,
@@ -5898,16 +6838,60 @@ class StandaloneOverlay:
                 for i in range(0, len(values), columns):
                     card_rows.append([cards[key, value][2] for value in values[i:i + columns]])
 
-        introduction = tk.Label(content, bg=theme.panel, fg=theme.text, font=font, justify="left",
-                                anchor="w", wraplength=width-layout.px(46))
-        introduction.pack(fill="x", pady=(0, 3))
-        group(content, "language", language, ("de", "en", "hybrid"),
+        group(content, "language", language, ("de", "hybrid", "en"),
               columns=3 if width >= layout.px(440) else None)
         group(content, "experience", experience, EXPERIENCE_LEVELS, columns=2)
-        group(content, "mode", mode, ("focus", "veteran", "basis"),
-              columns=3 if width >= layout.px(460) else 1)
-        hint = tk.Label(content, bg=theme.panel, fg=theme.accent, font=font,
-                        anchor="w", justify="left", wraplength=width-layout.px(46))
+        mode_heading = tk.Label(content, bg=theme.panel, fg=theme.text,
+                                font=(self.theme_font(heading=True), 11, "bold"), anchor="w")
+        mode_heading.pack(fill="x", pady=(8, 4))
+        focus_note = tk.StringVar(dialog)
+        def change_focus():
+            refresh()
+            resize_sheet()
+
+        view_card = tk.Frame(content, bg=theme.control, bd=0, highlightthickness=1,
+                             highlightbackground=theme.edge, padx=layout.px(10), pady=layout.px(8))
+        view_card.pack(fill="x", padx=layout.px(3))
+        focus_switch = SettingsSwitch(view_card, variable=focus_enabled, language=language, px=layout.px,
+                                      descriptionvariable=focus_note, command=change_focus)
+        style = ttk.Style(dialog)
+        family = self.theme_font()
+        SettingsSwitch.configure_style(style, theme, family, layout.px)
+        title_style = "Welcome.Settings.Switch.TCheckbutton"
+        style.configure(title_style, font=(family, 11, "bold"), foreground=theme.accent, padding=0)
+        focus_switch.button.configure(style=title_style)
+        focus_switch.apply_theme(theme, family)
+        focus_switch.indicator.grid_configure(rowspan=1, padx=0)
+        focus_switch.description.configure(bg=theme.control, fg=theme.text, font=font)
+        focus_switch.description.grid_configure(columnspan=2, padx=0, pady=(layout.px(3), 0))
+        focus_switch.pack(fill="x")
+
+        detail_row = tk.Frame(view_card, bg=theme.control)
+        detail_row.pack(fill="x", pady=(layout.px(8), 0))
+        detail_row.columnconfigure((0, 1), weight=1, uniform="campaign_detail")
+        detail_heading = tk.Label(detail_row, bg=theme.control, fg=theme.text, font=(family, 10, "bold"),
+                                  anchor="w", padx=0, pady=0)
+        detail_heading.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, layout.px(4)))
+
+        def change_detail():
+            nonlocal focus_detail, legacy_detail
+            if focus_enabled.get():
+                focus_detail = detail_choice.get()
+            else:
+                legacy_detail = detail_choice.get()
+            refresh()
+
+        detail_buttons = {}
+        for column, value in enumerate(("veteran", "basis")):
+            button = tk.Radiobutton(detail_row, variable=detail_choice, value=value, command=change_detail,
+                                    indicatoron=False, font=font, bg=theme.panel, fg=theme.text,
+                                    selectcolor=theme.active, activebackground=theme.active,
+                                    activeforeground=theme.accent, relief="flat", overrelief="flat",
+                                    borderwidth=0, highlightthickness=1, highlightbackground=theme.edge,
+                                    highlightcolor=theme.accent, cursor="hand2", padx=layout.px(10), pady=layout.px(4))
+            half_gap = layout.px(3)
+            button.grid(row=1, column=column, sticky="ew", padx=(half_gap, 0) if column else (0, half_gap))
+            detail_buttons[value] = button
         advanced = tk.Frame(content, bg=theme.panel)
         options_visible = tk.BooleanVar(dialog, value=False)
         def toggle_options():
@@ -5929,9 +6913,6 @@ class StandaloneOverlay:
                                relief="flat", highlightthickness=1, highlightbackground=theme.edge,
                                highlightcolor=theme.accent)
         level_entry.grid(row=0, column=1, sticky="w")
-        level_hint = tk.Label(level_panel, bg=theme.panel, fg=theme.text, font=font,
-                              justify="left", wraplength=width-layout.px(46))
-        level_hint.grid(row=1, column=0, columnspan=2, sticky="w", padx=3)
         tk.Label(level_panel, bg=theme.panel, fg=DANGER, font=font, textvariable=level_error,
                  wraplength=width-layout.px(46)).grid(row=2, column=0, columnspan=2, sticky="w", padx=3)
         appearance = tk.Frame(advanced, bg=theme.panel)
@@ -5945,20 +6926,19 @@ class StandaloneOverlay:
         def toggle_appearance():
             customize.set(not customize.get())
             refresh()
-            if customize.get():
-                def show_fields():
-                    dialog.update_idletasks()
-                    box = viewport.bbox(sheet)
-                    bottom = appearance.winfo_y() + appearance.winfo_height()
-                    visible = viewport.winfo_height()
-                    if box and bottom > viewport.canvasy(visible):
-                        viewport.yview_moveto(max(0, bottom - visible + 8) / max(1, box[3]))
-                dialog.after_idle(show_fields)
+            resize_sheet()
+            keep_visible(appearance_fields if customize.get() else appearance_button)
 
         appearance_button = tk.Button(appearance, command=toggle_appearance, bg=theme.control, fg=theme.text,
                                       activebackground=theme.active, activeforeground=theme.accent, font=font,
                                       padx=9, pady=4, bd=0, relief=theme.treatment.button_relief, cursor="hand2")
         appearance_button.pack(anchor="w", pady=(4, 0))
+        def scroll_welcome(steps):
+            first, last = viewport.yview()
+            if (steps < 0 and first > 0) or (steps > 0 and last < 1):
+                viewport.yview_scroll(steps, "units")
+            return "break"
+
         choices = []
         for label_text, variable, entries in (
             (("Theme", "Theme"), theme_name, THEMES),
@@ -5972,6 +6952,7 @@ class StandaloneOverlay:
             label.grid(row=row, column=0, sticky="ew", padx=(0, 10), pady=3)
             box = ttk.Combobox(appearance_fields, style="Guide.TCombobox", state="readonly", width=14, font=font)
             box.grid(row=row, column=1, sticky="ew", pady=3)
+            bind_wheel(box, scroll_welcome)
             choices.append((label, label_text, box, variable, entries))
 
             def choose(event, box=box, variable=variable, entries=entries):
@@ -5994,7 +6975,7 @@ class StandaloneOverlay:
         checkbox.pack(side="left")
 
         def save():
-            level = 1
+            level = None
             if character.get() == "existing":
                 raw = character_level.get().strip()
                 if not (1 <= len(raw) <= 3 and raw.isdecimal() and 1 <= int(raw) <= 100):
@@ -6002,14 +6983,16 @@ class StandaloneOverlay:
                     level_entry.focus_set()
                     return
                 level = int(raw)
+            new_mode = selected_mode()
             changed_mode = False
             try:
                 old_mode = server.load_guide_mode()
-                if mode.get() != old_mode:
-                    server.save_guide_mode(mode.get())
+                if new_mode != old_mode:
+                    server.save_guide_mode(new_mode)
                     changed_mode = True
                 self.save_preferences(language=language.get(), theme=theme_name.get(),
-                                      experience_level=experience.get(),
+                                      experience_level=experience.get(), focus_detail_mode=focus_detail,
+                                      legacy_detail_mode=legacy_detail,
                                       card_background=background.get(), card_accents=accent.get(),
                                       color_intensity=intensity.get(), show_welcome_on_start=not dismiss_next.get(),
                                       welcome_setup_completed=True)
@@ -6021,13 +7004,12 @@ class StandaloneOverlay:
                         logging.exception("Ansichtsmodus konnte nicht zurückgesetzt werden.")
                 messagebox.showerror(title.cget("text"), str(error), parent=dialog)
                 return
-            self.language, self.mode = language.get(), mode.get()
+            self.language, self.mode = language.get(), new_mode
             self.theme_name = theme_name.get()
             self.theme = THEMES[self.theme_name]
             self.style_theme()
             self.apply_experience(experience.get())
-            if level != current_level and (current_level is not None or level > 1
-                                           or not self.state.get("levelCheck", {}).get("characterLevel")):
+            if level != self.state.get("levelCheck", {}).get("manualLevel"):
                 server.set_manual_character_level(level)
             self.sync_state()
             self.current.apply_theme()
@@ -6041,28 +7023,38 @@ class StandaloneOverlay:
         level_entry.bind("<Return>", lambda event: save())
         arrows = ScrollArrows(viewport, viewport, theme.control, theme.accent)
         viewport.configure(yscrollcommand=arrows.extent)
-        dialog.bind("<MouseWheel>", lambda event: viewport.yview_scroll(-int(event.delta/120), "units"))
-        dialog.bind("<Button-4>", lambda event: viewport.yview_scroll(-1, "units"))
-        dialog.bind("<Button-5>", lambda event: viewport.yview_scroll(1, "units"))
+        bind_wheel(dialog, scroll_welcome)
         def refresh():
-            title.configure(text=tr("Willkommen bei Buildschmiede", "Welcome to Buildforge"))
-            dialog.title(companion_title(language.get()))
+            title.configure(text=tr(f"Willkommen bei {APP_NAME}", f"Welcome to {APP_NAME}"))
+            dialog.title(APP_NAME)
             headings["language"].configure(text="Sprache wählen · Choose your language")
             headings["experience"].configure(text=tr("Was kennst du schon aus Path of Exile 2?",
                                                      "What are you familiar with in Path of Exile 2?"))
-            headings["mode"].configure(text=tr("Welche Kampagnenansicht möchtest du?", "Which campaign view do you prefer?"))
+            mode_heading.configure(text=tr("Kampagnenansicht", "Campaign view"))
+            focus_switch.button.configure(text=tr("Fokusmodus", "Focus mode"))
+            if focus_enabled.get():
+                focus_note.set(tr("Empfohlen für Akt 1–4. Nach „Erledigt“ folgt das nächste Ziel.",
+                                  "Recommended for Acts 1–4. Mark an objective done to see the next one."))
+                detail_heading.configure(text=tr("Weitere Einblendungen", "Details in Focus cards"))
+                detail_choice.set(focus_detail_mode(experience.get(), focus_detail))
+            else:
+                focus_note.set(tr("Der klassische Guide zeigt die Gebietsroute als Liste.",
+                                  "The classic guide shows the area route as a list."))
+                detail_heading.configure(text=tr("Legacy-Modus", "Legacy mode"))
+                detail_choice.set(legacy_detail)
+            for value, button in detail_buttons.items():
+                selected = value == detail_choice.get()
+                button.configure(text=tr(*MODE_LABELS[value]),
+                                 bg=theme.active if selected else theme.panel,
+                                 fg=theme.accent if selected else theme.text,
+                                 highlightbackground=theme.accent if selected else theme.edge)
             headings["character"].configure(text=tr("Mit welchem Charakter spielst du?", "Which character are you playing?"))
-            level_label.configure(text=tr("Aktuelles Charakterlevel", "Current character level"))
-            level_hint.configure(text=tr("Das nächste erkannte Level-up aktualisiert die Anzeige.",
-                                         "The next detected level-up updates the display."))
+            level_label.configure(text=tr("Aktuelles Level", "Current level"))
             level_error.set("")
             if character.get() == "existing":
                 level_panel.pack(fill="x", pady=(5, 0), before=appearance)
             else:
                 level_panel.pack_forget()
-            introduction.configure(text=tr(
-                "Wähle, welche Hilfe zu deinem Spiel passt. Die Auswahl kannst du später in den Optionen ändern.",
-                "Choose the help that suits the way you play. You can change it later in Options."))
             if options_visible.get():
                 advanced.pack(fill="x")
                 options_button.configure(text=tr("▾ Charakter und Anzeige", "▾ Character and display"))
@@ -6071,24 +7063,23 @@ class StandaloneOverlay:
                 options_button.configure(text=tr("▸ Charakter und Anzeige anpassen", "▸ Customize character and display"))
             labels = {
                 ("character", "new"): (tr("Neuer Charakter", "New character"),
-                                        tr("Start auf Level 1.", "Start at level 1.")),
+                                        tr("Du stehst am Anfang der Kampagne.", "You’re starting the campaign.")),
                 ("character", "existing"): (tr("Bestehender Charakter", "Existing character"),
-                                             tr("Für Kampagne und Endgame.", "For campaign and endgame.")),
+                                             tr("Du spielst schon einen hochstufigen Charakter? Gib dein Level ein.",
+                                                "Already playing a high-level character? Enter your level.")),
                 ("language", "de"): ("Deutsch", "Deutsche Texte und Spielbegriffe."),
                 ("language", "en"): ("English", "English text and game terms."),
                 ("language", "hybrid"): ("Hybrid", "Deutsche Texte, englische Spielbegriffe."),
-                ("mode", "veteran"): (tr(*MODE_LABELS["veteran"]),
-                    tr("Kurze Stichpunkte mit den nächsten Schritten.",
-                       "Short prompts with the next steps.")),
-                ("mode", "basis"): (tr(*MODE_LABELS["basis"]),
-                    tr("Mehr Kontext zu Wegen, Zielen und Entscheidungen.",
-                       "More context for routes, objectives, and decisions.")),
-                ("mode", "focus"): (tr(*MODE_LABELS["focus"]),
-                    tr("Standardansicht. Zeigt in Akt 1 das aktuelle Ziel und danach den kompakten Guide.",
-                       "Default view. Shows the current objective in Act 1 and the compact guide afterwards.")),
+
             }
-            labels.update({("experience", value): (tr(de, en), tr(description_de, description_en))
-                           for value, (de, en, description_de, description_en) in EXPERIENCE_LEVELS.items()})
+            profiles = {
+                "first_steps": ("Kampagnenroute, Gebietsauswahl und Tipps.", "Campaign route, area selection and tips."),
+                "campaign": ("Dazu Builds, Boss-Guides, Lexikon und Atlas.", "Adds builds, boss guides, the lexicon and Atlas."),
+                "maps": ("Dazu weitere Werkzeuge fürs Endgame.", "Adds more endgame tools."),
+                "experimental": ("Experimentelle Funktionen und Optionen.", "Experimental features and options."),
+            }
+            labels.update({("experience", value): (tr(*profile[:2]), tr(*profiles[value]))
+                           for value, profile in EXPERIENCE_LEVELS.items()})
             for key, (variable, frame, button, description, marker) in cards.items():
                 selected = variable.get() == key[1]
                 shade = theme.active if selected else theme.control
@@ -6104,12 +7095,6 @@ class StandaloneOverlay:
                 height = max(button.winfo_reqheight() for button in row)
                 for button in row:
                     button.master.rowconfigure(0, minsize=height)
-            if mode.get() == "veteran":
-                hint.configure(text=tr("Einzelne Abschnitte kannst du in den Optionen vollständig ausblenden.",
-                                       "You can hide individual sections entirely in Options."))
-                hint.pack(fill="x", pady=(4, 0), before=options_button)
-            else:
-                hint.pack_forget()
             appearance_summary.configure(text=theme_label(theme_name.get(), language.get()))
             appearance_button.configure(text=tr("Theme-Optionen schließen", "Hide theme options") if customize.get()
                                         else tr("Theme anpassen", "Customize theme"))
@@ -6148,7 +7133,9 @@ class StandaloneOverlay:
             box = viewport.bbox(sheet)
             if box:
                 extra = arrows.winfo_reqheight() + 4 if box[3] > viewport.winfo_height() else 0
-                viewport.configure(scrollregion=(0, 0, box[2], box[3] + extra))
+                viewport.configure(scrollregion=(0, 0, box[2], max(viewport.winfo_height(), box[3] + extra)))
+                if not extra:
+                    viewport.yview_moveto(0)
         def resize_sheet():
             dialog.update_idletasks()
             viewport.configure(height=max(1, min(content.winfo_reqheight(), max_height)))
@@ -6232,7 +7219,7 @@ class StandaloneOverlay:
 
         dialog = tk.Toplevel(self.root, bg=theme.edge, padx=1, pady=1)
         dialog.withdraw()
-        dialog.title(tr("Buildschmiede Companion · Tutorial", "Buildforge Companion · Tutorial"))
+        dialog.title(f"{APP_NAME} · Tutorial")
         dialog.attributes("-topmost", True)
         dialog.resizable(False, False)
         self.welcome = dialog
@@ -6271,6 +7258,8 @@ class StandaloneOverlay:
         advance.pack(side="right")
         skip.pack(side="right", padx=(px(7), px(7)))
         step = 0
+        campaign_step = int(self.experience_level == "first_steps")
+        settings_canvas = None
 
         def show_preview(x, y, preview_width, preview_height):
             nonlocal preview
@@ -6282,7 +7271,7 @@ class StandaloneOverlay:
                 preview.layout.scale = max(1, round(100 * scale / dpi_scale))
                 preview.layout._resize_fonts()
                 # Fit the sample beside the tutorial even on monitors with a narrow in-game HUD limit.
-                preview.layout.second_monitor = True
+                preview.layout.unrestricted_preview = True
                 preview.window.protocol("WM_DELETE_WINDOW", lambda: None)
             was_hidden = preview.window.state() == "withdrawn"
             if was_hidden:
@@ -6301,7 +7290,7 @@ class StandaloneOverlay:
             window_height = max(dialog.winfo_reqheight(), px(386))
             x = (left + right - window_width) // 2
             y = (top + bottom - window_height) // 2
-            if step < 3:
+            if campaign_step <= step < campaign_step + 3:
                 preview_width, preview_height = px(432), px(386)
                 gap = px(22)
                 if side_by_side:
@@ -6356,8 +7345,8 @@ class StandaloneOverlay:
         steps = (
             (tr("Kampagne und Fokus", "Campaign and Focus"), (
                 ("quest", tr("Aktuelles Ziel", "Current objective"),
-                 tr("Fokus zeigt dir in Akt 1 das aktuelle Ziel. Die Kampagne funktioniert auch ohne Build.",
-                    "Focus shows your current objective in Act 1. The campaign works without a build.")),
+                 tr("Fokus zeigt dir in Akt 1–4 das aktuelle Ziel. Die Kampagne funktioniert auch ohne Build.",
+                    "Focus shows your current objective in Acts 1–4. The campaign works without a build.")),
                 ("checkbox", tr("Erledigt", "Done"),
                  tr("Hake das Ziel ab, um den nächsten Fokus-Schritt zu sehen.",
                     "Check off the objective to see the next Focus step.")),
@@ -6369,38 +7358,94 @@ class StandaloneOverlay:
                     "Focus is the default. In Options → Gameplay, you can switch to Detailed or Compact any time.")),
             )),
             (tr("Was steckt in den Reitern?", "What is in each tab?"), tabs),
-            (tr("Das HUD bedienen", "Control the HUD"), (
+            (tr("Die Spielansicht bedienen", "Control the in-game view"), (
                 ("settings", tr("Optionen", "Options"),
                  tr("Am Zahnrad neben dem Logo passt du Größe, Transparenz und weitere Einstellungen an.",
                     "Use the gear next to the logo to adjust size, opacity, and other settings.")),
-                ("eye", tr("HUD ausblenden", "Hide HUD"),
-                 tr("Das Auge rechts klappt den HUD-Inhalt ein oder wieder auf.",
-                    "The eye on the right collapses or expands the HUD content.")),
+                ("eye", tr("Runbook ausblenden", "Hide Runbook"),
+                 tr("Das Auge rechts klappt die Runbook-Inhalte ein oder wieder auf.",
+                    "The eye on the right collapses or expands the Runbook content.")),
                 ("locked", tr("Schloss", "Lock"),
-                 tr("Entsperre das HUD rechts am Schloss und ziehe es dann an der Kopfzeile.",
-                    "Use the lock on the right to unlock the HUD, then drag it by the header.")),
+                 tr("Entsperre die Spielansicht rechts am Schloss und ziehe sie dann an der Kopfzeile.",
+                    "Use the lock on the right to unlock the in-game view, then drag it by the header.")),
             )),
             (tr("Tastenkürzel", "Shortcuts"), (
-                ("eye", shortcut(1), tr("Blendet das gesamte HUD ein oder aus.",
-                                        "Shows or hides the entire HUD.")),
-                ("locked", shortcut(2), tr("Sperrt oder entsperrt das HUD.",
-                                           "Locks or unlocks the HUD.")),
+                ("eye", shortcut(1), tr("Blendet die gesamte Spielansicht ein oder aus.",
+                                        "Shows or hides the entire in-game view.")),
+                ("locked", shortcut(2), tr("Sperrt oder entsperrt die Spielansicht.",
+                                           "Locks or unlocks the in-game view.")),
                 ("settings", tr("Optionen → Tastenkürzel", "Options → Shortcuts"),
                  tr("Ändere die Belegung und lege weitere Tastenkürzel fest.",
                     "Change the bindings and assign additional shortcuts.")),
             )),
         )
+        if campaign_step:
+            steps = ((tr("Empfohlene Spieleinstellungen", "Recommended game settings"), None), *steps)
+
+        def game_settings_page():
+            tk.Label(content, text=tr("Übernimm die Werte bei Bedarf direkt in den Optionen von PoE 2.",
+                                      "Apply these values in the PoE 2 options if they suit you."),
+                     bg=theme.panel, fg=muted, font=body_font, anchor="w", justify="left",
+                     wraplength=width, padx=0, pady=0).pack(fill="x", pady=(0, px(8)))
+            viewer = tk.Frame(content, bg=theme.panel)
+            viewer.pack(fill="x")
+            viewer.columnconfigure(0, weight=1)
+            viewport = tk.Canvas(viewer, bg=theme.control, bd=0, highlightthickness=0,
+                                 width=1, height=px(360), yscrollincrement=px(24))
+            viewport.grid(row=0, column=0, sticky="ew")
+            style = ttk.Style(dialog)
+            style_name = "Tutorial.Vertical.TScrollbar"
+            style.layout(style_name, [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
+                ("Vertical.Scrollbar.thumb", {"expand": True, "sticky": "nswe"}),
+            ]})])
+            track = theme.control
+            thumb = mix_color(theme.accent, track, .42)
+            style.configure(style_name, troughcolor=track, bordercolor=track, background=thumb,
+                            lightcolor=thumb, darkcolor=thumb, borderwidth=0,
+                            arrowsize=px(8), gripsize=0, sliderlength=px(18))
+            style.map(style_name, background=[("active", theme.accent)])
+            scrollbar = AutoHideScrollbar(viewer, orient="vertical", command=viewport.yview, style=style_name)
+            scrollbar.grid(row=0, column=1, sticky="ns", padx=(px(4), 0))
+            viewer.columnconfigure(1, minsize=scrollbar.winfo_reqwidth() + px(4))
+            viewport.configure(yscrollcommand=scrollbar.set)
+            sheet = tk.Frame(viewport, bg=theme.control)
+            item = viewport.create_window(0, 0, window=sheet, anchor="nw")
+            viewport.bind("<Configure>", lambda event: viewport.itemconfigure(item, width=event.width))
+            sheet.bind("<Configure>", lambda _: viewport.configure(scrollregion=viewport.bbox(item)))
+
+            def font(points, weight="normal"):
+                return (self.theme_font(), -px(points * 4 / 3), weight)
+
+            render_settings_panel(sheet, self.language, theme, px, font)
+            return viewport
+
+        def scroll_settings(units):
+            if settings_canvas is not None:
+                settings_canvas.yview_scroll(units, "units")
+                return "break"
+
+        def show_focused_setting(event):
+            if settings_canvas is None or not str(event.widget).startswith(f"{settings_canvas}."):
+                return
+            offset = event.widget.winfo_rooty() - settings_canvas.winfo_rooty()
+            height = settings_canvas.winfo_height()
+            delta = offset if offset < 0 else max(0, offset + event.widget.winfo_height() - height)
+            if delta and (bounds := settings_canvas.bbox("all")):
+                settings_canvas.yview_moveto((settings_canvas.canvasy(0) + delta) / max(1, bounds[3]))
 
         def render(index):
-            nonlocal step
+            nonlocal step, settings_canvas
             step = index
+            settings_canvas = None
             for widget in content.winfo_children():
                 widget.destroy()
             title, rows = steps[step]
             progress.configure(text=f"{step + 1} / {len(steps)}")
             progress.pack(before=heading, fill="x", pady=(0, px(3)))
             heading.configure(text=title)
-            for icon_name, label, description in rows:
+            if rows is None:
+                settings_canvas = game_settings_page()
+            for icon_name, label, description in rows or ():
                 surface = theme.control
                 card = tk.Frame(content, bg=surface, highlightthickness=1, highlightbackground=theme.edge)
                 card.pack(fill="x", pady=(0, px(5)))
@@ -6424,8 +7469,11 @@ class StandaloneOverlay:
                 skip.pack_forget()
             else:
                 skip.pack(side="right", padx=(px(7), px(7)))
-                skip.configure(text=tr("Überspringen", "Skip") if startup else tr("Schließen", "Close"),
-                               command=finish)
+                skip_label = tr("Schließen", "Close")
+                if startup:
+                    skip_label = (tr("Tutorial überspringen", "Skip tutorial") if rows is None
+                                  else tr("Überspringen", "Skip"))
+                skip.configure(text=skip_label, command=finish)
             end_label = tr("Losspielen", "Start playing") if startup else tr("Fertig", "Done")
             advance.configure(text=end_label if last else tr("Weiter", "Next"),
                               command=finish if last else lambda: render(step + 1))
@@ -6442,7 +7490,9 @@ class StandaloneOverlay:
         dialog.bind("<Escape>", lambda _event: finish() or "break")
         dialog.bind("<Left>", lambda event: move_step(event, -1))
         dialog.bind("<Right>", lambda event: move_step(event, 1))
+        dialog.bind("<FocusIn>", show_focused_setting)
         dialog.bind("<Destroy>", close)
+        bind_wheel(dialog, scroll_settings)
         render(0)
         dialog.deiconify()
         place_dialog()
@@ -6461,9 +7511,12 @@ class StandaloneOverlay:
         if self.settings_open():
             if page is not None:
                 self.settings.select_page(page)
+            if self.settings.state() in {"iconic", "withdrawn"}:
+                self.settings.deiconify()
             self.settings.lift()
             self.settings.focus_force()
             return
+        # Keep Options independent of HUD remaps and minimization.
         dialog = tk.Toplevel(self.root)
         dialog.withdraw()
         self.settings = dialog
@@ -6471,7 +7524,9 @@ class StandaloneOverlay:
         guide = self.current
         layout = guide.layout
         px = layout.px
-        bounds = layout._work_area(layout.x, layout.y, layout.width, layout.height)
+        left, top, right, bottom = layout._work_area(layout.x, layout.y, layout.width, layout.height)
+        width = min(px(900), right - left - px(24))
+        default_height = min(px(700), bottom - top - px(40))
         fit_job = None
         guide._clear_wheel_target()
 
@@ -6495,22 +7550,19 @@ class StandaloneOverlay:
         def update_labels():
             tr = lambda value: ui_text(value, self.language)
             name = "Settings" if self.language == "en" else "Optionen"
-            dialog.title(f"{name} · Buildschmiede Companion")
+            dialog.title(f"{name} · {APP_NAME}")
             for variable, value in labels:
                 variable.set(value(tr) if callable(value) else tr(value))
-            page_nav.after_idle(arrange_tabs)
+            sync_page_label()
             welcome_actions.reflow()
             dialog.refresh_manual_level()
             dialog.refresh_panel_status()
             dialog.sync_hud_layout()
             settings_search.set_language(self.language)
 
-        if guide.window.winfo_viewable():
-            dialog.transient(guide.window)
-        dialog.attributes("-topmost", True)
+        dialog.attributes("-topmost", not self.second_monitor_mode)
         dialog.resizable(True, True)
         dialog.configure(bg=PANEL_EDGE, padx=1, pady=1)
-        viewport = tk.Canvas(dialog, bg=BUTTON_BG, bd=0, highlightthickness=0)
         bar = tk.Frame(dialog, padx=px(14), pady=px(8))
         bar.pack(fill="x")
         trim = tk.Canvas(dialog, bd=0, highlightthickness=0, height=guide.layout.px(8))
@@ -6521,22 +7573,28 @@ class StandaloneOverlay:
 
         trim.bind("<Configure>", draw_trim)
         bar.columnconfigure(1, weight=1)
-        mark = tk.Label(bar, image=self.brand_mark(px(28)), bd=0)
+        mark = tk.Label(bar, image=self.brand_mark(px(48)), bd=0)
         mark.grid(row=0, column=0, rowspan=2, sticky="w", padx=(0, px(9)))
-        title = tk.Label(bar, textvariable=caption(lambda _: companion_title(self.language)),
+        title = tk.Label(bar, textvariable=caption(lambda _: APP_NAME),
                          anchor="w", justify="left", bd=0, padx=0, pady=0)
         title.grid(row=0, column=1, sticky="ew")
         title.bind("<Configure>", lambda event: title.configure(wraplength=max(1, event.width)))
-        version = tk.Label(bar, text=f"{BUILD_LABEL}  ·  Port {self.http.server_port}", anchor="w", bd=0)
-        version.grid(row=1, column=1, sticky="w", pady=(px(1), 0))
+        port = tk.Label(bar, text=f"Port {self.http.server_port}", anchor="w", bd=0)
+        port.grid(row=1, column=1, sticky="w", pady=(px(1), 0))
         finish_button = tk.Button(bar, textvariable=caption(
-            lambda _: "Quit Companion" if self.language == "en" else "Companion beenden"),
+            lambda _: "Quit Runbook" if self.language == "en" else "Runbook beenden"),
             command=self.close, cursor="hand2", padx=px(9), pady=px(4))
         finish_button.grid(row=0, column=2, rowspan=2, sticky="e", padx=(px(10), 0))
         footer = tk.Frame(dialog, padx=px(10), pady=px(6))
         footer.pack(side="bottom", fill="x")
-        viewport.pack(fill="both", expand=True)
-        scroll = ttk.Scrollbar(dialog, orient="vertical", command=viewport.yview, style="Settings.Vertical.TScrollbar")
+        settings_body = tk.Frame(dialog, bd=0)
+        settings_body.pack(fill="both", expand=True, padx=px(12), pady=px(7))
+        settings_body.columnconfigure(1, weight=1)
+        settings_body.rowconfigure(0, weight=1)
+        pane = tk.Frame(settings_body, bd=0)
+        pane.grid(row=0, column=1, sticky="nsew")
+        viewport = tk.Canvas(pane, bg=BUTTON_BG, bd=0, highlightthickness=0)
+        scroll = ttk.Scrollbar(pane, orient="vertical", command=viewport.yview, style="Settings.Vertical.TScrollbar")
 
         def sync_scroll(first, last):
             scroll.set(first, last)
@@ -6573,39 +7631,132 @@ class StandaloneOverlay:
         available_pages = SETTINGS_TABS.copy()
         if not campaign_options:
             available_pages.pop("website")
-        page_nav = tk.Frame(dialog, bg=self.theme.panel)
-        page_nav.pack(before=viewport, fill="x", padx=px(12), pady=(gap, px(2)))
+        nav = tk.Frame(settings_body, bd=0, highlightthickness=0)
+        nav.grid(row=0, column=0, sticky="ns", padx=(0, gap))
+        nav.columnconfigure(1, minsize=px(10))
+        nav.rowconfigure(0, weight=1)
+        nav_view = tk.Canvas(nav, height=1, bd=0, highlightthickness=0)
+        nav_view.grid(row=0, column=0, sticky="ns")
+        nav_scroll = AutoHideScrollbar(nav, orient="vertical", command=nav_view.yview,
+                                       style="Settings.Vertical.TScrollbar")
+        nav_scroll.grid(row=0, column=1, sticky="ns")
+        nav_view.configure(yscrollcommand=nav_scroll.set)
+        nav_divider = tk.Frame(nav, width=px(1), bd=0)
+        nav_divider.grid(row=0, column=2, rowspan=3, sticky="ns")
+        status_rule = tk.Frame(nav, height=px(1), bd=0)
+        status_rule.grid(row=1, column=0, columnspan=2, sticky="ew", padx=px(5))
+        nav_status = tk.Frame(nav, padx=px(5), pady=px(4), bd=0)
+        nav_status.grid(row=2, column=0, columnspan=2, sticky="ew")
+        status_version = tk.Label(nav_status, text=BUILD_LABEL, bd=0, padx=0, pady=0)
+        status_version.pack(fill="x", pady=(0, px(3)))
+        update_button = tk.Button(nav_status, textvariable=caption(
+            lambda _: "Check for updates" if self.language == "en" else "Nach Updates suchen"),
+            command=lambda: self.check_companion_update(manual=True), cursor="hand2", takefocus=True)
+        update_button.pack(fill="x")
+        page_nav = tk.Frame(nav_view, pady=px(5))
+        page_nav.columnconfigure(1, weight=1)
+        nav_window = nav_view.create_window(0, 0, anchor="nw", window=page_nav)
+        page_title = tk.Label(pane, anchor="w", padx=px(12), pady=px(3), bd=0)
+        page_title.pack(fill="x")
+        page_subtitle = tk.Label(pane, anchor="w", justify="left", padx=px(12), pady=px(2), bd=0)
+        page_subtitle.pack(fill="x")
+        page_subtitle.bind("<Configure>", lambda event: page_subtitle.configure(
+            wraplength=max(1, event.width - 2 * px(12))))
+        viewport.pack(fill="both", expand=True)
+        nav.lower(pane)
+        nav_hint = tk.Label(dialog, bd=0, highlightthickness=1, padx=px(8), pady=px(4))
         active_page = None
-        nav_columns = None
+        compact_nav = None
+        section_labels = []
+        page_markers = {}
+        page_icons = {"general": "home", "hud": "modifier", "design": "ritual", "hotkeys": "keyboard",
+                      "campaign": "quest", "website": "external"}
 
-        def arrange_tabs(event=None):
-            nonlocal nav_columns
-            width = page_nav.winfo_width()
+        def update_nav_region(event=None):
+            content_height = page_nav.winfo_reqheight()
+            visible_height = nav_view.winfo_height()
+            nav_view.configure(scrollregion=(0, 0, nav_view.winfo_width(),
+                                             max(content_height, visible_height)))
+            if content_height <= visible_height:
+                nav_view.yview_moveto(0)
+
+        def fit_nav_view(event):
+            nav_view.itemconfigure(nav_window, width=event.width)
+            update_nav_region()
+            button = dialog.focus_get()
+            reveal_nav_button(button if button in page_buttons.values() else page_buttons[active_page])
+
+        def reveal_nav_button(button):
+            height = nav_view.winfo_height()
+            top = nav_view.canvasy(0)
+            y = button.winfo_y()
+            bottom = y + button.winfo_height()
+            if y < top or bottom > top + height:
+                nav_view.yview_moveto((y if y < top else bottom - height) / page_nav.winfo_reqheight())
+
+        def show_nav_hint(button):
+            if compact_nav:
+                nav_hint.configure(text=button.getvar(button.cget("textvariable")))
+                x = nav.winfo_rootx() + nav.winfo_width() - dialog.winfo_rootx() + px(3)
+                y = button.winfo_rooty() - dialog.winfo_rooty()
+                nav_hint.place(x=x, y=y)
+                nav_hint.lift()
+
+        def arrange_navigation(width):
+            nonlocal compact_nav
             if width <= 1:
                 return
-            buttons = tuple(page_buttons.values())
-            full_width = sum(button.winfo_reqwidth() for button in buttons) + gap * (len(buttons) - 1)
-            columns = len(buttons) if full_width <= width else (len(buttons) + 1) // 2
-            if columns == nav_columns:
+            full_width = px(165)
+            compact = width < full_width + px(10) + gap + px(510)
+            if compact == compact_nav:
                 return
-            nav_columns = columns
-            for column in range(len(buttons)):
-                page_nav.columnconfigure(column, weight=int(column < columns))
-            for index, button in enumerate(buttons):
-                row, column = divmod(index, columns)
-                button.grid(row=row, column=column, sticky="nsew", padx=(0, gap if column < columns-1 else 0),
-                            pady=(gap if row else 0, 0))
+            compact_nav = compact
+            nav_hint.place_forget()
+            nav_width = px(40) if compact else full_width
+            nav_view.configure(width=nav_width)
+            for label in section_labels:
+                label.grid_remove() if compact else label.grid()
+            for button in page_buttons.values():
+                button.configure(compound="none" if compact else "left",
+                                 anchor="center" if compact else "w")
+            status_version.configure(anchor="center" if compact else "w")
+            update_button.configure(compound="none" if compact else "left")
+            # Keep the dialog's requested width constant when the rail narrows.
+            content_request = body_request - nav_width - px(10) - gap - px(1)
+            viewport.configure(width=max(1, content_request))
             queue_fit()
 
-        def style_tab(button, selected):
+        def style_page_buttons():
             theme = self.theme
-            page_tab = button in page_buttons.values()
-            color = GOLD if page_tab else theme.accent
-            button.configure(bg=theme.active if selected else theme.control,
-                             fg=color if selected or page_tab else theme.text,
-                             activebackground=theme.active, activeforeground=color,
-                             highlightbackground=color if selected else theme.edge,
-                             highlightcolor=theme.text)
+            rail = mix_color(theme.panel, "#000000", 0.14)
+            for key, button in page_buttons.items():
+                selected = key == active_page
+                color = theme.accent if selected else theme.text
+                fill = theme.active if selected else rail
+                icon = hud_icon(button, page_icons[key], px(15), color)
+                button.nav_icon = icon
+                button.configure(image=icon, bg=fill, fg=color, activebackground=theme.control,
+                                 activeforeground=theme.accent, highlightbackground=fill, highlightcolor=theme.accent)
+                page_markers[key].configure(bg=theme.accent if selected else rail)
+
+        page_subtitles = {
+            "general": ("Sprache, Funktionsumfang und was beim Start passiert.",
+                        "Language, feature profile, and what happens at startup."),
+            "hud": ("Lege fest, welche Reiter und Bedienelemente in der Spielansicht sichtbar sind.",
+                    "Choose which tabs and controls appear in the in-game view."),
+            "design": ("Passe Darstellung, Größe und Farben des HUDs an.",
+                       "Adjust the in-game view’s appearance, size, and colors."),
+            "hotkeys": ("Lege Tastenkürzel für das Runbook fest.", "Set keyboard shortcuts for Runbook."),
+            "campaign": ("Stelle Kampagnenansicht, Gebietserkennung und Verhalten der Spielansicht ein.",
+                         "Set the campaign view, area detection, and in-game view behavior."),
+            "website": ("Verwalte Website-Inhalte und Boss-Clips im Runbook.",
+                        "Manage website content and boss clips in Runbook."),
+        }
+
+        def sync_page_label():
+            button = page_buttons[active_page]
+            page_title.configure(text=button.getvar(button.cget("textvariable")))
+            page_subtitle.configure(text=page_subtitles[active_page][self.language == "en"])
 
         def select_page(key):
             nonlocal active_page
@@ -6615,22 +7766,51 @@ class StandaloneOverlay:
             if active_page is not None:
                 settings_pages[active_page].pack_forget()
             active_page = key
-            for name, button in page_buttons.items():
-                style_tab(button, name == active_page)
+            sync_page_label()
+            style_page_buttons()
+            nav_hint.place_forget()
+            nav_view.after_idle(lambda: reveal_nav_button(page_buttons[active_page]))
             settings_pages[key].pack(fill="x")
             viewport.yview_moveto(0)
             queue_fit()
 
         dialog.select_page = select_page
 
-        for key, (de, en) in available_pages.items():
-            settings_pages[key] = tk.Frame(sheet)
-            page_buttons[key] = tk.Button(page_nav, cursor="hand2", padx=px(6), pady=px(4),
-                                          textvariable=caption(lambda _, de=de, en=en: en if self.language == "en" else de),
-                                          command=lambda key=key: select_page(key))
+        row = 0
+        for name, keys_in_section in (("Runbook", ("general",)),
+                                      (("Controls" if self.language == "en" else "Bedienung"), ("hud", "design", "hotkeys")),
+                                      ("PoE2", ("campaign", "website"))):
+            label = tk.Label(page_nav, text="\u2009".join(name.upper()), anchor="w", bd=0)
+            section_labels.append(label)
+            label.grid(row=row, column=1, sticky="ew", padx=px(10), pady=(px(7) if row else px(3), px(3)))
+            row += 1
+            for key in keys_in_section:
+                if key not in available_pages:
+                    continue
+                de, en = available_pages[key]
+                settings_pages[key] = tk.Frame(sheet)
+                page_markers[key] = tk.Frame(page_nav, width=px(3))
+                page_markers[key].grid(row=row, column=0, sticky="ns", padx=(px(3), 0), pady=px(2))
+                button = tk.Button(page_nav, cursor="hand2", anchor="w", compound="left", padx=px(5), pady=px(4),
+                                   bd=0, relief="flat", highlightthickness=1, takefocus=True,
+                                   textvariable=caption(lambda _, de=de, en=en: en if self.language == "en" else de),
+                                   command=lambda key=key: select_page(key))
+                page_buttons[key] = button
+                button.grid(row=row, column=1, sticky="ew", padx=(0, px(2)), pady=px(2))
+                button.bind("<Enter>", lambda event: show_nav_hint(event.widget))
+                button.bind("<Leave>", lambda _: nav_hint.place_forget())
+                button.bind("<FocusIn>", lambda event: reveal_nav_button(event.widget))
+                row += 1
+        nav_view.bind("<Configure>", fit_nav_view)
+        page_nav.bind("<Configure>", update_nav_region)
+        update_button.bind("<Enter>", lambda event: show_nav_hint(event.widget))
+        update_button.bind("<Leave>", lambda _: nav_hint.place_forget())
+        update_button.bind("<FocusIn>", lambda event: show_nav_hint(event.widget))
+        update_button.bind("<FocusOut>", lambda _: nav_hint.place_forget())
         search_aliases = (
-            (("HUD-Anordnung", "HUD layout"), "position ausrichtung oben mittig vertikal vertical"),
-            (("Automatische HUD-Sichtbarkeit", "Automatic HUD visibility"), "auto hide autohide auto collapse"),
+            (("Anordnung der Spielansicht", "In-game view layout"), "position ausrichtung oben mittig vertikal vertical hud layout"),
+            (("Suchleiste pro Seite", "Search bar by page"), "suche einblenden ausblenden runbook search show hide"),
+            (("Automatische Sichtbarkeit", "Automatic visibility"), "auto hide autohide auto collapse"),
             (("Hotkeys", "Tastenkürzel", "Shortcuts"), "hotkey tastatur shortcut keybind"),
             (("Lagertruhe", "Stash"), "stash lagertruhe"),
             (("Inventar", "Inventory"), "inventory inventar"),
@@ -6638,8 +7818,12 @@ class StandaloneOverlay:
         )
         settings_search = SettingsSearch(dialog, settings_pages, available_pages, select_page,
                                          viewport, sheet, px, search_text, search_aliases)
-        settings_search.pack(before=page_nav, fill="x", padx=px(12), pady=(gap, 0))
+        settings_search.pack(before=settings_body, fill="x", padx=px(12), pady=(gap, 0))
+        settings_search.lower(settings_body)
+        footer.lift(settings_body)
         settings_search.bind("<Configure>", lambda _: queue_fit())
+        dialog.bind("<Configure>", lambda event: settings_search.limit_results(2 if event.height < px(390) else 5)
+                    if event.widget is dialog else None, add="+")
         frame = settings_pages["general"]
 
         def detail_group(label, available=True):
@@ -6658,12 +7842,21 @@ class StandaloneOverlay:
         def fit_page():
             nonlocal fit_job
             fit_job = None
-            chrome = sum(widget.winfo_reqheight() for widget in (bar, settings_search, page_nav, footer)) + 2 * gap + px(2)
+            page_heading_height = page_title.winfo_reqheight() + page_subtitle.winfo_reqheight()
+            chrome = sum(widget.winfo_reqheight() for widget in (bar, settings_search, footer))
+            chrome += page_heading_height + 3 * gap + px(2)
             chrome += trim.winfo_reqheight() if trim.winfo_manager() else 0
-            top = max(bounds[1], dialog.winfo_rooty()) if dialog.winfo_ismapped() else bounds[1]
-            available = max(px(90), bounds[3] - top - chrome - px(38))
-            height = min(sheet.winfo_reqheight(), available)
-            if int(viewport.cget("height")) != height:
+            if dialog.winfo_ismapped():
+                # The client origin already includes the title bar and top border.
+                available_height = bottom - max(top, dialog.winfo_rooty()) - px(8)
+            else:
+                available_height = bottom - top - px(38)
+            available = max(px(90), available_height - chrome)
+            rail_minimum = (page_nav.winfo_reqheight() + nav_status.winfo_reqheight()
+                            + status_rule.winfo_reqheight() - page_heading_height)
+            requested = max(sheet.winfo_reqheight(), rail_minimum, default_height - chrome)
+            height = min(requested, available)
+            if viewport.winfo_pixels(viewport.cget("height")) != height:
                 viewport.configure(height=height)
 
         def queue_fit():
@@ -6683,7 +7876,7 @@ class StandaloneOverlay:
 
         def arrange_actions(width):
             nonlocal action_columns
-            side_padding = 2 * (int(footer.cget("padx")) + int(footer.cget("highlightthickness")))
+            side_padding = 2 * sum(footer.winfo_pixels(footer.cget(option)) for option in ("padx", "highlightthickness"))
             button_width = max(button.winfo_reqwidth() for button in footer_buttons) + 8
             columns = max(1, min(len(footer_buttons), (width - side_padding) // button_width))
             if columns == action_columns:
@@ -6699,6 +7892,10 @@ class StandaloneOverlay:
                 span = columns - column if button is feedback_button else 1
                 anchor = ("e" if button is feedback_button else "w") if single_row else "nsew"
                 button.grid(row=row, column=column, columnspan=span, sticky=anchor, padx=px(3), pady=px(1))
+
+        def arrange_footer(event):
+            arrange_actions(event.width)
+            queue_fit()
 
         def arrange(width):
             nonlocal column_count
@@ -6718,7 +7915,6 @@ class StandaloneOverlay:
                 hotkey_hint.grid(row=hotkey_split, column=0, columnspan=columns, sticky="w", pady=(layout.px(6), 0))
                 hotkey_save.grid(row=hotkey_split + 1, column=0, columnspan=columns, sticky="e",
                                  pady=(gap, row_gap))
-            arrange_actions(width)
             viewport.itemconfigure(sheet_window, width=max(1, width - px(4)))
             update_region()
         sheet.bind("<Configure>", update_region)
@@ -6728,20 +7924,23 @@ class StandaloneOverlay:
             first, last = viewport.yview()
             if (steps < 0 and first > 0) or (steps > 0 and last < 1):
                 viewport.yview_scroll(steps, "units")
-
-        def scroll_wheel(event):
-            steps = -1 if event.num == 4 else 1 if event.num == 5 else -int(event.delta / 120)
-            scroll_options(steps)
             return "break"
 
-        wheel_events = ("<MouseWheel>", "<Button-4>", "<Button-5>")
-        for sequence in wheel_events:
-            dialog.bind(sequence, scroll_wheel)
+        def scroll_nav(steps):
+            nav_hint.place_forget()
+            first, last = nav_view.yview()
+            if (steps < 0 and first > 0) or (steps > 0 and last < 1):
+                nav_view.yview_scroll(steps, "units")
+            return "break"
+
+        bind_wheel(dialog, scroll_options)
+        for widget in (nav, nav_view, nav_scroll, page_nav, *section_labels,
+                       *page_buttons.values(), *page_markers.values()):
+            bind_wheel(widget, scroll_nav)
 
         def settings_dropdown(parent, width):
             box = ttk.Combobox(parent, style="Settings.Guide.TCombobox", state="readonly", width=width)
-            for sequence in wheel_events:
-                box.bind(sequence, scroll_wheel)
+            bind_wheel(box, scroll_options)
             return box
 
         experience = group(frame, lambda _: "Feature profile" if self.language == "en" else "Funktionsumfang")
@@ -6768,13 +7967,15 @@ class StandaloneOverlay:
             wraplength=event.width) if event.width > 1 else None)
 
         frame = settings_pages["hud"]
-        arrangement = detail_group(lambda _: "HUD layout" if self.language == "en" else "HUD-Anordnung")
+        arrangement = detail_group(lambda _: "In-game view layout" if self.language == "en" else "Anordnung der Spielansicht")
         arrangement_box = settings_dropdown(arrangement, width=24)
         arrangement_box.pack(fill="x")
 
         def sync_hud_layout():
             arrangement_box.configure(values=[labels[self.language == "en"] for labels in HUD_LAYOUTS.values()])
             arrangement_box.current(tuple(HUD_LAYOUTS).index(self.hud_layout))
+            arrangement_box.configure(state="disabled" if self.second_monitor_mode else "readonly")
+            update_search_bar_options()
             dialog.sync_hud_dimensions()
 
         def select_hud_layout(_event):
@@ -6784,15 +7985,11 @@ class StandaloneOverlay:
 
         dialog.sync_hud_layout = sync_hud_layout
         arrangement_box.bind("<<ComboboxSelected>>", select_hud_layout)
-        hud_controls = detail_group(lambda _: "HUD tabs" if self.language == "en" else "HUD-Reiter")
+        hud_controls = detail_group(lambda _: "In-game tabs" if self.language == "en" else "Reiter der Spielansicht")
+        search_controls = detail_group(lambda _: "Search bar by page" if self.language == "en" else "Suchleiste pro Seite")
         quick_controls = detail_group(lambda _: "Quick settings" if self.language == "en" else "Schnelleinstellungen")
         quick_visible = tk.BooleanVar(dialog, self.prefs.get("hud_quick_visible", True))
         hud_visibility_buttons = []
-        style.layout("Settings.Switch.TCheckbutton", [("Button.padding", {"sticky": "nswe", "children": [
-            ("Button.focus", {"sticky": "nswe", "children": [
-                ("Button.label", {"sticky": "w"})
-            ]})
-        ]})])
         switch_language = caption(lambda _: self.language)
 
         def switch(parent, **options):
@@ -6828,6 +8025,33 @@ class StandaloneOverlay:
 
         visibility_options(hud_controls, HUD_TABS, "hidden_hud_tabs")
 
+        dialog.search_bar_visibility = {}
+        search_layout = tk.StringVar(dialog)
+        tk.Label(search_controls, textvariable=search_layout, anchor="w", justify="left").pack(fill="x", pady=row_gap)
+
+        def update_search_bar_options():
+            for key, variable in dialog.search_bar_visibility.items():
+                variable.set(self.search_bar_visible(key))
+            if self.vertical_hud_active:
+                search_layout.set("Vertical HUD" if self.language == "en" else "Vertikales HUD")
+            else:
+                search_layout.set("Classic HUD and second monitor" if self.language == "en"
+                                  else "Klassisches HUD und Zweitmonitor")
+
+        for key, (de, en, feature) in SEARCH_BAR_SECTIONS.items():
+            if feature and not self.allows(feature):
+                continue
+            checked = tk.BooleanVar(dialog, self.search_bar_visible(key))
+            dialog.search_bar_visibility[key] = checked
+            if key == "lookup":
+                de, en = "Nachschlagen (immer sichtbar)", "Lookup (always visible)"
+            control = switch(search_controls, variable=checked,
+                             textvariable=caption(lambda _, de=de, en=en: en if self.language == "en" else de),
+                             command=lambda key=key, checked=checked: self.set_search_bar_visible(key, checked.get()))
+            if key == "lookup":
+                control.state(("disabled",))
+            control.pack(fill="x", pady=row_gap)
+
         def toggle_quick_bar():
             self.set_hud_visibility("hud_quick_visible", visible=quick_visible.get())
             if quick_visible.get():
@@ -6847,8 +8071,8 @@ class StandaloneOverlay:
         interaction = detail_group(lambda _: "Interaction" if self.language == "en" else "Bedienung")
         hud_labels = tk.BooleanVar(dialog, self.hud_icon_labels)
         switch(interaction, variable=hud_labels,
-               textvariable=caption(lambda _: "Show labels below HUD icons" if self.language == "en"
-                                    else "Beschriftungen unter HUD-Symbolen anzeigen"),
+               textvariable=caption(lambda _: "Show labels below in-game icons" if self.language == "en"
+                                    else "Beschriftungen unter Symbolen anzeigen"),
                command=lambda: self.set_hud_icon_labels(hud_labels.get())).pack(fill="x", pady=row_gap)
         frame = settings_pages["design"]
         display = detail_group("Anzeige")
@@ -6857,7 +8081,7 @@ class StandaloneOverlay:
         resolution.grid(row=0, columnspan=3, sticky="w", pady=(0, layout.px(4)))
 
         def dimension_ranges():
-            if self.hud_layout == "top_bar":
+            if not self.second_monitor_mode and self.hud_layout == "top_bar":
                 return layout.top_bar_dimensions()
             height_max = guide.height_limit()
             height_min = min(height_max, layout.px(HUD_MIN_SIZE[1] * layout.scale / 100))
@@ -6874,19 +8098,19 @@ class StandaloneOverlay:
             elif key in ("width", "height") and self.hud_layout == "top_bar":
                 layout.set_top_bar_size(key, value)
                 guide._fit_objective_bar()
-            elif key == "height":
-                self.save_preferences(**{HUD_HEIGHT_LIMIT: value})
-                if guide.showing_atlas:
-                    guide.endgame._fit()
-                else:
-                    guide._refit_route()
             elif key == "width":
                 layout.set_standard_width(value)
             else:
-                self.prefs[key] = value
+                self.prefs[HUD_HEIGHT_LIMIT if key == "height" else key] = value
                 if self.appearance_save:
                     self.root.after_cancel(self.appearance_save)
                 self.appearance_save = self.root.after(220, self.flush_appearance)
+                if key == "height":
+                    if guide.showing_atlas:
+                        guide.endgame._fit()
+                    else:
+                        guide._refit_route()
+                    return
                 if self.native:
                     if key == "transparency":
                         self.native.set_opacity(guide.window, self.overlay_alpha())
@@ -6928,6 +8152,15 @@ class StandaloneOverlay:
                 dialog.sync_zoom = sync_zoom
 
         def sync_hud_dimensions():
+            for widget in overlay_display_widgets:
+                if self.second_monitor_mode:
+                    widget.grid_remove()
+                else:
+                    widget.grid()
+            if self.second_monitor_mode:
+                desktop_window_hint.grid()
+                return
+            desktop_window_hint.grid_remove()
             if self.hud_layout == "top_bar":
                 height_label.set("Height" if self.language == "en" else "Höhe")
             else:
@@ -7016,6 +8249,15 @@ class StandaloneOverlay:
             for widget in display.grid_slaves():
                 if int(widget.grid_info()["row"]) > len(sliders):
                     widget.grid_remove()
+        overlay_display_widgets = tuple(widget for widget in display.grid_slaves()
+                                        if int(widget.grid_info()["row"]) in {1, 3, 4, len(sliders)+1, len(sliders)+4})
+        desktop_window_hint = tk.Label(
+            display, justify="left", anchor="w", wraplength=layout.px(288), textvariable=caption(
+                lambda _: "Resize the window at its edges or corners. The window and cards are opaque."
+                if self.language == "en" else "Die Fenstergröße lässt sich an Kanten und Ecken ändern. "
+                                              "Fenster und Kacheln sind deckend."))
+        desktop_window_hint.grid(row=len(sliders)+6, column=0, columnspan=3, sticky="ew", pady=(0, row_gap))
+        sync_hud_layout()
         display.columnconfigure(1, weight=1)
         themes = group(frame, "Themes")
         if campaign_options:
@@ -7097,7 +8339,7 @@ class StandaloneOverlay:
             self.prefs.get("mouse_passthrough_when_locked") is True)
         mouse_option = switch(interaction, variable=mouse_passthrough,
                               textvariable=caption(lambda _: "Pass mouse input through when locked"
-                                                   if self.language == "en" else "Maus bei gesperrtem HUD durchlassen"),
+                                                   if self.language == "en" else "Klicks bei gesperrter Spielansicht durchlassen"),
                               command=lambda: self.set_locked_mouse_passthrough(mouse_passthrough.get()))
         mouse_option.pack(fill="x", pady=row_gap)
         if not self.native:
@@ -7140,8 +8382,8 @@ class StandaloneOverlay:
                  wraplength=layout.px(270), justify="left", anchor="w").grid(row=0, column=0, sticky="ew", pady=row_gap)
         inline_button(location, textvariable=caption("Client.txt wählen"), command=self.pick_client_log).grid(
             row=0, column=1, sticky="e", padx=(gap, 0))
-        collapse = detail_group(lambda _: "Automatic HUD visibility" if self.language == "en"
-                                else "Automatische HUD-Sichtbarkeit")
+        collapse = detail_group(lambda _: "Automatic visibility" if self.language == "en"
+                                else "Automatische Sichtbarkeit")
         collapse.columnconfigure(0, weight=1)
         nested_options = (px(12), 0)
         visibility_group_gap = (px(9), row_gap)
@@ -7157,8 +8399,8 @@ class StandaloneOverlay:
                                     else "In Städten und Verstecken"),
                command=save_hub_visibility).grid(row=0, column=0, columnspan=2, sticky="ew", pady=row_gap)
         hub_hide_switch = switch(collapse, variable=hide_in_hubs,
-                                 textvariable=caption(lambda _: "Hide HUD completely" if self.language == "en"
-                                                      else "HUD ganz ausblenden"),
+                                 textvariable=caption(lambda _: "Hide the view completely" if self.language == "en"
+                                                      else "Spielansicht ganz ausblenden"),
                                  command=save_hub_visibility)
         hub_hide_switch.grid(row=1, column=0, columnspan=2, sticky="ew", padx=nested_options, pady=row_gap)
         hub_hide_switch.state(["!disabled" if collapse_in_hubs.get() else "disabled"])
@@ -7219,8 +8461,8 @@ class StandaloneOverlay:
 
         map_choice.bind("<<ComboboxSelected>>", save_map_visibility)
         boss_label = tk.Label(collapse, textvariable=caption(
-            lambda _: "During boss fights (vertical HUD)" if self.language == "en"
-            else "Bei Bosskämpfen (vertikales HUD)"), anchor="w", padx=0)
+            lambda _: "During boss fights (vertical view)" if self.language == "en"
+            else "Bei Bosskämpfen (vertikale Spielansicht)"), anchor="w", padx=0)
         boss_label.grid(row=status_row + 2, column=0, sticky="ew", pady=row_gap)
         boss_choice = settings_dropdown(collapse, width=17)
         boss_choice.grid(row=status_row + 2, column=1, sticky="ew", pady=row_gap)
@@ -7448,12 +8690,19 @@ class StandaloneOverlay:
                                         else "Speedrun-Timer anzeigen"),
                    command=lambda: self.set_timer(timer.get())).grid(row=1, column=0, sticky="ew", pady=row_gap)
         show_welcome = tk.BooleanVar(dialog, self.show_welcome_on_start)
+        welcome_toggle = switch(
+            startup, variable=show_welcome,
+            textvariable=caption(lambda _: "Show welcome at startup" if self.language == "en"
+                                 else "Willkommen beim Start anzeigen"),
+            descriptionvariable=caption(lambda _: "Use the welcome screen to set up Runbook."
+                                        if self.language == "en"
+                                        else "Im Willkommensfenster kannst du das Runbook einrichten."),
+            command=lambda: self.save_preferences(show_welcome_on_start=show_welcome.get(),
+                                                  welcome_setup_completed=True),
+        )
+        welcome_toggle.pack(fill="x")
         welcome_actions = FlowRow(startup, bg=self.theme.control, gap=px(7))
-        welcome_actions.pack(fill="x")
-        switch(welcome_actions, variable=show_welcome,
-               textvariable=caption(lambda _: "Show welcome" if self.language == "en" else "Willkommen anzeigen"),
-               command=lambda: self.save_preferences(show_welcome_on_start=show_welcome.get(),
-                                                      welcome_setup_completed=True))
+        welcome_actions.pack(fill="x", pady=(px(6), 0))
         inline_button(welcome_actions, command=self.open_welcome,
                       textvariable=caption(lambda _: "Open welcome" if self.language == "en" else "Willkommen öffnen"))
         inline_button(welcome_actions, command=self.open_tutorial,
@@ -7478,8 +8727,6 @@ class StandaloneOverlay:
         footer_buttons.append(tk.Button(footer, textvariable=caption(
             lambda _: "Reset settings" if self.language == "en" else "Einstellungen zurücksetzen"),
             command=self.reset_options, padx=px(9), pady=px(4)))
-        footer_buttons.append(tk.Button(footer, text="Updates", command=lambda: self.check_companion_update(manual=True),
-                                        padx=px(9), pady=px(4)))
         feedback_button = tk.Button(footer, command=self.open_feedback, cursor="hand2", padx=px(9), pady=px(4),
                                     textvariable=caption(lambda _: "Send feedback ↗" if self.language == "en"
                                                          else "Feedback geben ↗"))
@@ -7530,12 +8777,7 @@ class StandaloneOverlay:
             heading_family = self.theme_font(heading=True)
             treatment = theme.treatment
             surface = theme.control
-            disabled_text = mix_color(theme.text, theme.control, 0.55)
-            toggle = "Settings.Switch.TCheckbutton"
-            style.configure(toggle, background=theme.control, foreground=theme.text, focuscolor=theme.accent,
-                            font=(family, -px(40 / 3)), padding=(px(2), px(3)))
-            style.map(toggle, foreground=[("disabled", disabled_text)],
-                      background=[("disabled", theme.control), ("!disabled", theme.control)])
+            SettingsSwitch.configure_style(style, theme, family, px)
             for button, icon in hud_visibility_buttons:
                 button.hud_icon = hud_icon(button, icon, px(15), theme.text)
                 button.configure(image=button.hud_icon)
@@ -7558,7 +8800,7 @@ class StandaloneOverlay:
                 trim.configure(bg=shade)
                 trim.pack(after=bar, fill="x")
                 draw_trim()
-            version.configure(bg=shade, fg=muted, font=(family, -px(12)))
+            port.configure(bg=shade, fg=muted, font=(family, -px(12)))
             footer.configure(bg=shade, highlightbackground=theme.edge, highlightthickness=1)
             finish_button.configure(bg=theme.control, fg=muted, activebackground=theme.active,
                                     activeforeground=theme.text, relief="flat", bd=0, highlightthickness=1,
@@ -7575,48 +8817,70 @@ class StandaloneOverlay:
                 swatches.create_rectangle(x+1, 1, x+px(22), px(16), fill=shade, outline=theme.edge)
             style_panel(sheet, theme.panel, family)
             experience_description.configure(fg=muted)
+            welcome_toggle.description.configure(fg=muted, font=(family, -px(12)))
             focus_hint.configure(fg=muted)
-            page_nav.configure(bg=theme.panel)
-            style_panel(page_nav, theme.panel, family)
+            rail = mix_color(theme.panel, "#000000", 0.14)
+            settings_body.configure(bg=theme.panel)
+            pane.configure(bg=theme.panel)
+            nav.configure(bg=rail)
+            nav_view.configure(bg=rail)
+            page_nav.configure(bg=rail)
+            rail_line = mix_color(theme.edge, rail, 0.34)
+            nav_divider.configure(bg=rail_line)
+            status_rule.configure(bg=rail_line)
+            nav_status.configure(bg=rail)
+            status_version.configure(bg=rail, fg=muted, font=(family, -px(11)))
+            update_button.status_icon = hud_icon(update_button, "refresh", px(14), theme.accent)
+            update_button.configure(image=update_button.status_icon, bg=theme.control, fg=theme.text,
+                                    activebackground=theme.active, activeforeground=theme.accent,
+                                    relief="flat", bd=0, highlightthickness=1,
+                                    highlightbackground=theme.edge, highlightcolor=theme.accent,
+                                    font=(family, -px(12)), padx=px(4), pady=px(3))
+            nav_hint.configure(bg=theme.control, fg=theme.text, highlightbackground=theme.edge, font=(family, -px(13)))
+            page_title.configure(bg=theme.panel, fg=theme.accent, font=(heading_family, -px(22), "bold"))
+            page_subtitle.configure(bg=theme.panel, fg=muted, font=(family, -px(12)))
+            for label in section_labels:
+                label.configure(bg=rail, fg=mix_color(theme.accent, rail, 0.29), font=(family, -px(10)))
             settings_search.apply_theme(theme, family)
             for button in page_buttons.values():
-                button.configure(font=(family, -px(12)))
-            page_nav.after_idle(arrange_tabs)
+                button.configure(font=(family, -px(13)))
             style_panel(footer, theme.panel, family)
             feedback_button.configure(bg=theme.field_color, highlightbackground=theme.accent,
                                       highlightcolor=theme.text, takefocus=True)
             for button in inline_buttons:
                 button.configure(bg=theme.field_color, fg=theme.text, padx=layout.px(10), pady=layout.px(2),
                                  highlightthickness=1, highlightbackground=theme.edge, highlightcolor=theme.accent)
-            hotkey_save.configure(padx=px(12), pady=px(4))
-            style_tab(hotkey_save, True)
-            for key, button in page_buttons.items():
-                style_tab(button, key == active_page)
-            for panel in (experience, arrangement, hud_controls, quick_controls, display, themes, language_card, mode_box, checklist, sections,
+            hotkey_save.configure(padx=px(12), pady=px(4), bg=theme.active, fg=theme.accent,
+                                  activebackground=theme.active, activeforeground=theme.accent,
+                                  highlightbackground=theme.accent, highlightcolor=theme.text)
+            style_page_buttons()
+            for panel in (experience, arrangement, hud_controls, search_controls, quick_controls, display, themes, language_card, mode_box, checklist, sections,
                           interaction, location, collapse, website, clips, level_box, startup, keys):
                 dialog.nametowidget(str(panel.cget("labelwidget"))).configure(
                     bg=surface, fg=theme.accent, font=(heading_family, -px(40 / 3), "bold"), padx=px(9), pady=px(2))
             queue_fit()
             if event is not None:
-                dialog.after_idle(lambda: arrange_actions(footer.winfo_width()))
+                arrange_actions(footer.winfo_width())
+                arrange_navigation(settings_body.winfo_width())
                 if self.native:
                     self.native.style_dialog(dialog, palette=(theme.edge, theme.panel, theme.text))
         theme_box.bind("<<ComboboxSelected>>", color_settings)
         select_page(page if page in settings_pages else "general")
         color_settings()
         update_labels()
-        left, top, right, bottom = bounds
-        width = min(px(708 if campaign_options else 565), right - left - px(24))
-        arrange(width)
+        dialog.update_idletasks()
         dialog.minsize(min(width, px(540)), min(bottom - top, px(300)))
         dialog.maxsize(right - left - px(16), bottom - top - px(40))
-        viewport.configure(width=max(1, width))
+        body_request = width - 2 * px(12) - 2
+        arrange_navigation(body_request)
+        arrange(viewport.winfo_pixels(viewport.cget("width")))
+        arrange_actions(width - 2)
         viewport.bind("<Configure>", lambda event: arrange(event.width))
-        page_nav.bind("<Configure>", arrange_tabs)
-        footer.bind("<Configure>", lambda _: queue_fit())
+        settings_body.bind("<Configure>", lambda event: arrange_navigation(event.width))
+        footer.bind("<Configure>", arrange_footer)
         dialog.update_idletasks()
         x = (left + right - dialog.winfo_reqwidth()) // 2
-        y = (top + bottom - min(bottom - top, max(px(650), dialog.winfo_reqheight()))) // 2
+        y = (top + bottom - min(bottom - top, dialog.winfo_reqheight() + px(38))) // 2
         dialog.geometry(f"+{x}+{y}")
         dialog.deiconify()
         dialog.update_idletasks()
@@ -7744,10 +9008,18 @@ class StandaloneOverlay:
 
     def save_preferences(self, **changes):
         prefs = self.prefs | changes
-        temporary = self.prefs_path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(prefs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        temporary.replace(self.prefs_path)
+        # Keep the change for this session even if the file stays locked; the next save writes it again.
         self.prefs = prefs
+        temporary = self.prefs_path.with_suffix(".tmp")
+        try:
+            temporary.write_text(json.dumps(prefs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            replace_file(temporary, self.prefs_path)
+        except OSError:
+            logging.exception("Einstellungen konnten nicht gespeichert werden.")
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     @property
     def favorites(self):
@@ -7770,8 +9042,8 @@ class StandaloneOverlay:
     def reset_options(self):
         english = self.language == "en"
         title = "Reset settings" if english else "Einstellungen zurücksetzen"
-        prompt = ("Restore the factory settings for the Companion?" if english
-                  else "Möchtest du die Werkseinstellungen des Companions wiederherstellen?")
+        prompt = ("Restore the factory settings for Runbook?" if english
+                  else "Möchtest du die Werkseinstellungen des Runbooks wiederherstellen?")
         if not messagebox.askyesno(title, prompt, parent=self.settings, default="no"):
             return
         self.settings.destroy()
@@ -7793,8 +9065,10 @@ class StandaloneOverlay:
                               collapse_when_panels_open=True, game_panel_modes={}, endgame_map_visibility="collapse",
                               boss_fight_visibility="visible",
                               card_background=background, card_accents=accents, color_intensity=intensity,
+                              focus_detail_mode=None, legacy_detail_mode=None,
                               focus_detail_checklist=False, checklist_fold_completed=True, checklist_hide_completed=False,
-                              hidden_hud_tabs=[], hidden_hud_quick=[], hud_quick_visible=True, hud_icon_labels=False)
+                              hidden_hud_tabs=[], hidden_search_bars=[], shown_vertical_search_bars=[],
+                              hidden_hud_quick=[], hud_quick_visible=True, hud_icon_labels=False)
         self.language, self.checklist_enabled, self.auto_boss, self.timer_visible = "hybrid", True, True, False
         self.speedrun_details_open = False
         self._sync_game_panels()
@@ -7951,7 +9225,7 @@ def main():
             from plattform.companion_update_windows import update_in_progress
 
             if sys.argv[1:2] == ["--updated-build"] and sys.argv[2:] != [str(BUILD)]:
-                logging.error("Companion-Update: Installierte Buildnummer passt nicht zur Freigabe.")
+                logging.error("Runbook-Update: Installierte Buildnummer passt nicht zur Freigabe.")
                 return 2
             if update_in_progress():
                 return 0
@@ -7960,11 +9234,11 @@ def main():
             return 0
         http = server.start_local_server(DATA_DIR, port=server.PORT, allow_alternate_port=True)
         overlay = StandaloneOverlay(http, DATA_DIR, native)
-        logging.info("PoE2 Ingame Guide %s gestartet.", BUILD_LABEL)
+        logging.info("%s %s gestartet.", APP_NAME, BUILD_LABEL)
         overlay.run()
         return 0
     except Exception as error:
-        logging.exception("PoE2 Ingame Guide konnte nicht starten.")
+        logging.exception("%s konnte nicht starten.", APP_NAME)
         messagebox.showerror(f"{TITLE} · {BUILD_LABEL}", f"{error}\n\nDiagnose: {log}")
         return 1
     finally:

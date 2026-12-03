@@ -271,6 +271,23 @@ def node_copy(row, facet, ident, language):
     return description, (line(tip_de, tip_en, language),)
 
 
+def compact_league_copy(guide, language):
+    """Return the compact article only when it has authored copy for this language."""
+    notes = _compact_data()["league"].get(guide["slug"], {})
+    if not (localized_copy(notes.get("summary"), language)
+            or any(localized_copy(value, language) for value in notes.get("sections", {}).values())):
+        return ()
+    return league_summary(guide, language, compact=True), tuple(league_sections(guide, language, compact=True))
+
+
+def compact_practice(entry, language):
+    target = entry.target
+    row = target.get("row", {})
+    ident = row.get("currencyId") or row.get("id") or target.get("ident") or ""
+    note = _compact_data()["practice"].get(str(ident).replace("_", "-"))
+    return localized_copy(note, language)
+
+
 def entry_copy(entry, language, *, compact=False):
     """A summary and any practical paragraphs for a visible Lexicon result."""
     summary, paragraphs = _detailed_copy(entry, language)
@@ -280,9 +297,7 @@ def entry_copy(entry, language, *, compact=False):
     row = target.get("row", {})
     if target["group"] == "terms" and (guide := league_guides().get(row.get("id"))):
         return league_summary(guide, language, compact=True), ()
-    ident = row.get("currencyId") or row.get("id") or target.get("ident") or ""
-    note = _compact_data()["practice"].get(str(ident).replace("_", "-"))
-    if short := localized_copy(note, language):
+    if short := compact_practice(entry, language):
         return summary, (short,)
     return summary, (_compact_excerpt(paragraphs[0]),) if paragraphs else ()
 

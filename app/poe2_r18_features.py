@@ -9,6 +9,7 @@ import re
 from poe2_shared_content import project
 from threading import RLock
 from uuid import uuid4
+from poe2_files import replace_file
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -199,5 +200,5 @@ class Checklists:
                     target.pop(key, None)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            tmp.replace(self.path)
+            replace_file(tmp, self.path)
             return self._snapshot(data, character)

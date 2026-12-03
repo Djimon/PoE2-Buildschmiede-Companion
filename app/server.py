@@ -22,6 +22,7 @@ from poe2_overlay_version import APP_NAME, BUILD, BUILD_LABEL, SERVER_NAME
 from poe2_shared_content import FILES as SHARED_FILES, MAX_BYTES as SHARED_LIMIT, RESOURCES as SHARED_RESOURCES, SHARED, project, retired_campaign_record
 from poe2_language import CATALOG
 from poe2_r18_features import Checklists, HUBS, PALETTE, hub_kind
+from poe2_files import replace_file
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -40,7 +41,7 @@ GUIDE_LOCK = threading.Lock()
 PORT = 8765
 WEB_DIR = BASE_DIR / "web"
 WEB_IMAGES = {
-    "images/buildschmiede-hud.png", "images/buildschmiede-lockup.png",
+    "images/buildschmiede-runbook.png",
     "images/buildschmiede-mark.png",
 }
 CHECKLISTS = Checklists(BASE_DIR / "poe2_checklists.json")
@@ -212,7 +213,7 @@ def save_guide_setting(key, value):
         settings[key] = value
         temporary = GUIDE_CONFIG_FILE.with_suffix(".tmp")
         temporary.write_text(json.dumps(settings) + "\n", encoding="utf-8")
-        temporary.replace(GUIDE_CONFIG_FILE)
+        replace_file(temporary, GUIDE_CONFIG_FILE)
     return value
 
 
@@ -257,7 +258,7 @@ def load_state():
 def _write_state(state):
     temporary = STATE_FILE.with_suffix(".tmp")
     temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(STATE_FILE)
+    replace_file(temporary, STATE_FILE)
 
 
 def _seconds(value):
@@ -427,7 +428,7 @@ def set_location_config(payload):
     serialized = json.dumps(settings, ensure_ascii=False, indent=2)
     with CONFIG_LOCK, LOCATION_LOCK:
         temporary.write_text(serialized + "\n", encoding="utf-8")
-        temporary.replace(LOCATION_CONFIG_FILE)
+        replace_file(temporary, LOCATION_CONFIG_FILE)
         LOCATION_CONFIG.clear()
         LOCATION_CONFIG.update(settings)
         LOCATION["enabled"] = settings["enabled"]
@@ -1080,7 +1081,7 @@ def start_local_server(directory, port=PORT, *, allow_alternate_port=False):
 
 if __name__ == "__main__":
     http = start_local_server(BASE_DIR, allow_alternate_port=True)
-    print(f"PoE2 Ingame Guide läuft auf http://127.0.0.1:{http.server_port}/race-overlay.html")
+    print(f"{APP_NAME} läuft auf http://127.0.0.1:{http.server_port}/race-overlay.html")
     try:
         http.worker.join()
     except KeyboardInterrupt:

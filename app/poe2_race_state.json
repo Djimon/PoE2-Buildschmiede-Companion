@@ -642,7 +642,7 @@
     {
       "id": "race-overlay",
       "phase": "all",
-      "label": "OBS-Race-Overlay einrichten",
+      "label": "OBS-Rennansicht einrichten",
       "status": "todo",
       "note": "Level, Rang, Phase, XP, Tode und nächstes Ziel"
     }

@@ -3,7 +3,7 @@
   const english = new URLSearchParams(location.search).get('lang') === 'en';
   const t = (de, en) => english ? en : de;
   const labels = {
-    title:'Data exchange', intro:'Shared data for the Companion and WordPress.', current:'Active dataset',
+    title:'Data exchange', intro:'Shared data for Runbook and WordPress.', current:'Active dataset',
     select:'Choose a dataset', campaign:'Campaign', bosses:'Bosses', terms:'Game terms', download:'Download JSON',
     lexicon:'Lexicon', currency:'Currencies and materials', translations:'German game translations',
     import:'Import JSON', choose:'Choose a file to preview', sample:'Examples from the file', apply:'Apply reviewed changes',
@@ -143,7 +143,7 @@
     await ask('POST', {document:reviewed.document,revision:reviewed.revision});
     current = await ask('GET');
     showCurrent(current);
-    message(t('Änderungen gespeichert. Starte das Overlay neu, um sie zu sehen.','Changes saved. Restart the overlay to see them.'));
+    message(t('Änderungen gespeichert. Starte das Runbook neu, um sie zu sehen.','Changes saved. Restart Runbook to see them.'));
   }));
   load();
 })();

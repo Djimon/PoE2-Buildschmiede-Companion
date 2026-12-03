@@ -405,10 +405,10 @@ class LinuxOverlay:
                     return False
                 if pid and build is not None and pid not in requested:
                     os.kill(pid, signal.SIGTERM)
-                    logging.info("Vorherigen PoE2 Ingame Guide zum Schließen aufgefordert.")
+                    logging.info("Vorherige Runbook-Instanz zum Schließen aufgefordert.")
                     requested.add(pid)
                 if time.monotonic() >= deadline:
-                    raise RuntimeError(f"Ein anderer Ingame Guide läuft noch. Beende ihn mit F10 und starte {BUILD_LABEL} erneut.")
+                    raise RuntimeError(f"Eine andere Runbook-Instanz läuft noch. Beende ihn mit F10 und starte {BUILD_LABEL} erneut.")
                 time.sleep(.08)
                 continue
             os.ftruncate(handle, 0)
@@ -646,6 +646,11 @@ class LinuxOverlay:
         # Play mode starts without input; the guide's InputRegion then adds its buttons.
         self.set_input_region(window, () if enabled else None)
 
+    def set_desktop_mode(self, window):
+        self.mirror_close(window)
+        window.attributes("-alpha", 1)
+        self.set_input_region(window, None)
+
     def set_opacity(self, window, alpha):
         mirror = self.mirrors.get(str(window))
         if mirror is not None:
@@ -784,7 +789,7 @@ class LinuxOverlay:
         self.place(window, *rect)
         window.lower(target)
 
-    def set_wheel_target(self, owner, rect, exclude=None):
+    def set_wheel_target(self, owner, rect, exclude=None, *, hover_window=None):
         # Wheel forwarding in play mode is not available on X11 yet; F9 enables scrolling.
         self.wheel_target = (owner, rect, exclude) if rect is not None else None
 

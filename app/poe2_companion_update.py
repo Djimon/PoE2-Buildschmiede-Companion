@@ -65,7 +65,7 @@ def parse_release(data: object) -> UpdateRelease:
             raise UpdateError("Invalid update package")
         url, size, digest = (raw.get(key) for key in ("url", "bytes", "sha256"))
         filename = url.removeprefix(DOWNLOAD_ROOT) if isinstance(url, str) and url.startswith(DOWNLOAD_ROOT) else ""
-        if (not re.fullmatch(r"PoE2-Companion-[A-Za-z0-9._-]{1,110}", filename)
+        if (not re.fullmatch(r"(?:PoE2-Companion|Buildschmiede-Runbook)-[A-Za-z0-9._-]{1,110}", filename)
                 or not filename.endswith(suffix) or type(size) is not int or not 1 <= size <= MAX_PACKAGE_BYTES
                 or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
             raise UpdateError("Invalid update package")
@@ -93,7 +93,7 @@ class _DirectDownloads(HTTPRedirectHandler):
 
 def _download(url, *, timeout, media_type):
     request = Request(url, headers={"Accept": media_type, "Accept-Encoding": "identity",
-                                    "User-Agent": "Buildschmiede-Companion"})
+                                    "User-Agent": "Buildschmiede-Runbook"})
     return build_opener(_DirectDownloads()).open(request, timeout=timeout)
 
 

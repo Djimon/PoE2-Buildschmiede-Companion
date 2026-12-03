@@ -13,8 +13,9 @@ from urllib.parse import urlencode
 
 from poe2_lexicon import FEATURED_TRADE_ITEMS
 from poe2_lexicon import catalogue, lexicon_item_available
-from poe2_overlay_lookup import search_text
+from poe2_overlay_lookup import make, search_text
 from poe2_website_content import ContentError, MAX_BYTES, fetch
+from poe2_files import replace_file
 
 
 MARKET_URL = "https://buildschmiede.de/endgame-atlas/"
@@ -331,6 +332,17 @@ def format_price(value, language, unit="Divine Orb"):
     return number.translate(str.maketrans(",.", ".,")) if language != "en" else number
 
 
+@lru_cache(maxsize=64)
+def market_search_entries(category, snapshot, language):
+    prefix = "Price" if language == "en" else "Preis"
+    return tuple(
+        make("market", f"{prefix} · {row.label(language)}", (category, row.label("en")),
+             aliases=(row.label("de"), row.label("en"), f"Marktpreis {row.label('de')}", f"price {row.label('en')}"),
+             favorite_ref=("market", category, row.id))
+        for row in market_rows(category, snapshot, "", show_all=True)
+    )
+
+
 class MarketStore:
     """Fetch and cache market prices independently for each league and category."""
 
@@ -345,6 +357,19 @@ class MarketStore:
         self.leagues_checked = None
         self.leagues_pending = False
         self.leagues_manual_checked = None
+
+    def search_entries(self, language, league):
+        # A global search uses the league's already loaded quotes and the offline catalogue.
+        with self.lock:
+            if not league and self.league_catalogue:
+                league = self.league_catalogue[0].id
+            snapshots = {}
+            for category in MARKET_TYPES:
+                state = self.states.get((category, league)) or self.states.get((category, ""))
+                if state and state.snapshot and (not league or state.snapshot.league == league):
+                    snapshots[category] = state.snapshot
+        for category in MARKET_TYPES:
+            yield from market_search_entries(category, snapshots.get(category), language)
 
     def get(self, category, *, online, league="", current=False, refresh=False):
         if category not in MARKET_TYPES:
@@ -405,7 +430,7 @@ class MarketStore:
                 temporary = Path(stream.name)
                 json.dump({"checked": checked, "payload": payload, "fallback": fallback}, stream,
                           ensure_ascii=False, separators=(",", ":"))
-            temporary.replace(path)
+            replace_file(temporary, path)
         except OSError:
             if temporary:
                 try:

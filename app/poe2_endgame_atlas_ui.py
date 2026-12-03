@@ -9,7 +9,7 @@ from tkinter import ttk
 from urllib.parse import quote, urlencode
 import webbrowser
 from poe2_build_art import build_icon
-from poe2_overlay_controls import FlowRow, ScrollArrows
+from poe2_overlay_controls import FlowRow, ScrollArrows, detail_action, detail_variant
 from poe2_overlay_theme_art import mix_color
 from poe2_hud_icons import hud_icon
 from poe2_language import area_label, display_label, ui_text
@@ -73,6 +73,8 @@ class EndgamePanel(tk.Frame):
         self.rendered_language = None
         self.rendered_tab = None
         self.mode = "veteran"
+        self.detail_overrides = {}
+        self.variant_heading_width = 0
         self.tab = "progression"
         self.encounter = None
         self.stage_index = 0
@@ -128,6 +130,7 @@ class EndgamePanel(tk.Frame):
         self.text.tag_configure("heading", foreground=self.palette["gold"],
                                 font=self.make_font(self.title_font, 12, "bold"),
                                 spacing1=px(7), spacing3=px(6))
+        self.text.tag_configure("variant-heading", tabstyle="wordprocessor")
         self.text.tag_configure("value", foreground=self.palette["info"], font=self.make_font(self.ui_font, 10, "bold"))
         self.text.tag_configure("muted", foreground=self.palette["muted"], font=self.make_font(self.ui_font, 9))
         self.text.tag_configure("warning", foreground=self.palette["danger"])
@@ -222,7 +225,7 @@ class EndgamePanel(tk.Frame):
                 button.icon = icon
         elif isinstance(parent, FlowRow):
             parent.reflow()
-        else:
+        elif parent is not self.text:
             button.pack(side="left", padx=(0, 4))
         return button
 
@@ -275,6 +278,10 @@ class EndgamePanel(tk.Frame):
         if width <= 1:
             width = self.px(250)
         inset = int(self.text["padx"]) + int(self.text["highlightthickness"])
+        header_width = max(1, width - 2 * inset - self.px(3))
+        if header_width != self.variant_heading_width:
+            self.variant_heading_width = header_width
+            self.text.tag_configure("variant-heading", tabs=(header_width, "right"))
         for frame, columns, buttons in self.card_grids:
             cell = max(1, (width - 2 * inset - self.px(3)) // columns)
             if not frame.winfo_exists() or getattr(frame, "card_width", None) == cell:
@@ -435,13 +442,48 @@ class EndgamePanel(tk.Frame):
             self.control_buttons.reflow()
         self._button(self.controls, "Next", lambda: self._change_page(1), disabled=self.page + 1 >= pages)
 
+    def _variant_copy(self, copy):
+        if isinstance(copy, dict):
+            return tuple((self._text(label), self._text(line).strip()) for label, line in copy.items() if line.strip())
+        if isinstance(copy, str):
+            copy = (copy,)
+        return tuple(self._text(line).strip() for line in copy or () if line.strip())
+
+    def _variant_heading(self, title, compact, detailed, key):
+        use_compact, switch = detail_variant(self._variant_copy(compact), self._variant_copy(detailed),
+                                             default_compact=self.mode == "veteran",
+                                             overrides=self.detail_overrides, key=key)
+        if not switch:
+            self._line(title, "heading")
+            return use_compact
+
+        def toggle():
+            top = self.text.index("@0,0")
+            self.detail_overrides[key] = not use_compact
+            self.render(top_index=top)
+
+        color = self.tab_colors.get(self.tab, self.palette["gold"])
+        button = self._button(self.text, *detail_action(use_compact, self.get_language(), toggle))
+        button.configure(bg=mix_color(self.palette["control"], color, .22),
+                         activebackground=mix_color(self.palette["control"], color, .34),
+                         activeforeground=self.palette["text"],
+                         highlightbackground=mix_color(self.palette["edge"], color, .43))
+        start = self.text.index("end-1c")
+        self._line(title, "heading")
+        self.text.insert("end-2c", "\t", "heading")
+        self.text.window_create("end-2c", window=button, align="center")
+        self.text.tag_add("heading", "end-3c", "end-1c")
+        self.text.tag_add("variant-heading", start, "end-1c")
+        return use_compact
+
     def _website_sections(self, placement):
         language = self.get_language()
         for entry in self.data.get("website_sections", []):
             if entry["placement"] == placement:
-                self._line(entry["title"][language], "heading")
-                body = entry.get("compact", entry["body"]) if self.mode == "veteran" else entry["body"]
-                for index, line in enumerate(body[language]):
+                short = entry.get("compact", {}).get(language, ())
+                full = entry["body"].get(language, ())
+                use_compact = self._variant_heading(entry["title"][language], short, full, ("website", entry["id"]))
+                for index, line in enumerate((short if use_compact else full) or ()):
                     self._line("•  " + line, "list", task=hud_check_id("atlas-reference", entry["id"], index))
 
     def _web_guide(self, anchor="", *, label="Web guide ↗"):
@@ -674,7 +716,7 @@ class EndgamePanel(tk.Frame):
             self._line(progression["city_bonus"])
             self._line(progression["note"], "muted")
             if quick:
-                self._list(stage[self.mode])
+                self._tier_steps(stage, scope="progression-milestones")
             self._website_sections("atlas-details")
             self._website_sections("progression")
         else:
@@ -684,14 +726,7 @@ class EndgamePanel(tk.Frame):
                 self._metric_cards(checkpoints[:2])
             for name, value in checkpoints[2:]:
                 self._line(value, label=self._text(name), label_tag="value", checkable=False, card=True)
-            self._line("Playing this tier" if english else "So spielst du diese Stufe", "heading")
-            if not quick:
-                self._list(stage[self.mode])
-            elif self.mode == "basis":
-                self._list(quick["basis"])
-            else:
-                for label, tip in quick["veteran"].items():
-                    self._line(tip, label=self._text(label), label_tag="warning" if label == "Reroll" else "decision")
+            self._tier_steps(stage, quick)
             if quick:
                 self._line(quick["farm"], label=self._text("Farm"), label_tag="value")
             self._website_sections("progression")
@@ -701,6 +736,17 @@ class EndgamePanel(tk.Frame):
         self._detail_button("Milestones" if english else "Atlas-Etappen")
         self._web_guide(PROGRESSION_ANCHORS.get(stage.get("id"), "guide-atlas-progression"),
                         label="Tier on website ↗" if english else "Stufe im Web ↗")
+
+    def _tier_steps(self, stage, quick=None, *, scope="progression"):
+        variants = quick or stage
+        short, full = variants.get("veteran"), variants.get("basis")
+        title = "Playing this tier" if self.get_language() == "en" else "So spielst du diese Stufe"
+        use_compact = self._variant_heading(title, short, full, (scope, stage["id"]))
+        if use_compact and isinstance(short, dict):
+            for label, tip in short.items():
+                self._line(tip, label=self._text(label), label_tag="warning" if label == "Reroll" else "decision")
+        else:
+            self._list((short if use_compact else full) or ())
 
     def _toggle_tiers(self):
         self._set("lower_tiers", not self.lower_tiers)
@@ -721,8 +767,9 @@ class EndgamePanel(tk.Frame):
             layers = data["special_layers"]
             self._dropdown("Crafting layer", "layer_index", [item["label"] for item in layers], parent=fields)
             layer = layers[self.layer_index]
-            self._line(layer["label"], "heading")
-            self._line(layer[self.mode])
+            short, full = layer.get("veteran"), layer.get("basis")
+            use_compact = self._variant_heading(layer["label"], short, full, ("crafting-layer", layer["id"]))
+            self._line((short if use_compact else full) or "")
             if self.details:
                 for example in layer["examples"]:
                     self._line(example["label"], "value")
@@ -736,8 +783,10 @@ class EndgamePanel(tk.Frame):
         slot = slots[self.slot_index]
         build = builds[self.build_index - 1] if self.build_index else None
         if not affix_only and self.craft_view == "steps":
-            self._line(f'{self._text(slot["label"])} · {self._text("Crafting Steps")}', "heading")
-            self._list(slot[self.mode + "_craft"], ordered=True)
+            title = f'{self._text(slot["label"])} · {self._text("Crafting Steps")}'
+            short, full = slot.get("veteran_craft"), slot.get("basis_craft")
+            use_compact = self._variant_heading(title, short, full, ("crafting-steps", slot["id"]))
+            self._list((short if use_compact else full) or (), ordered=True)
             if build:
                 self._line(build["label"], "heading")
                 self._line(build["priorities"], checkable=False)
@@ -867,14 +916,17 @@ class EndgamePanel(tk.Frame):
         presets = data["presets"]
         self._dropdown("Farming preset", "preset_index", [item["label"] for item in presets])
         if self.details:
-            self._line("Tablet crafting", "heading")
-            self._list(data["crafting"][self.mode], ordered=True)
-            self._line(data["crafting"]["caveat"], "warning")
+            crafting = data["crafting"]
+            short, full = crafting.get("veteran"), crafting.get("basis")
+            use_compact = self._variant_heading("Tablet crafting", short, full, ("tablet-crafting",))
+            self._list((short if use_compact else full) or (), ordered=True)
+            self._line(crafting["caveat"], "warning")
         else:
             preset = presets[self.preset_index]
-            self._line(preset["label"], "heading")
+            short, full = preset.get("veteran"), preset.get("basis")
+            use_compact = self._variant_heading(preset["label"], short, full, ("tablet-preset", preset["id"]))
             self._line(preset["setup"], "value")
-            self._list(preset[self.mode])
+            self._list((short if use_compact else full) or ())
             all_affixes = {mod["id"]: mod for item in data["types"] for mod in item["affixes"]}
             summary = " · ".join(self._text(all_affixes[id_]["label"]) for id_ in preset["priorities"])
             self._line(summary, "muted", checkable=False)
@@ -1001,7 +1053,7 @@ class EndgamePanel(tk.Frame):
                     self.page = 0
                     return
 
-    def render(self, *, scroll=0):
+    def render(self, *, scroll=0, top_index=None):
         self.rendered_mode = self.mode
         self.rendered_language = self.get_language()
         self.rendered_tab = self.tab
@@ -1045,8 +1097,9 @@ class EndgamePanel(tk.Frame):
         if self.tab == "quests" and self.quest_jump:
             index = self.quest_steps.get(self.quest_step, "1.0")
             self.quest_jump = False
-        if index:
-            self.text.yview(index)
+        self._fit_card_grids()
+        if index or top_index:
+            self.text.yview(index or top_index)
         else:
             self.text.yview_moveto(scroll)
         self.control_buttons.reflow()

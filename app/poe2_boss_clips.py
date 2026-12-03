@@ -11,6 +11,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 from poe2_website_content import API_BASE, ContentError, TIMEOUT, fetch
+from poe2_files import replace_file
 
 
 STAGING_API = "https://buildschmiede.de/grissom/index.php?rest_route=/buildschmiede/v1/companion"
@@ -77,7 +78,7 @@ def _download(item, target):
                     chunk = response.read(min(64 * 1024, remaining + 1))
             if remaining:
                 raise ContentError("Die MP4-Datei wurde nicht vollständig geladen.")
-        temporary.replace(target)
+        replace_file(temporary, target)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -106,7 +107,7 @@ class BossClipStore:
             with NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.folder, suffix=".tmp", delete=False) as stream:
                 temporary = Path(stream.name)
                 json.dump(payload, stream, ensure_ascii=False)
-            temporary.replace(self.index)
+            replace_file(temporary, self.index)
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)

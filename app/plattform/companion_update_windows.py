@@ -1,4 +1,4 @@
-"""Install authenticated Companion upgrades from a separate Windows process."""
+"""Install authenticated Runbook upgrades from a separate Windows process."""
 
 from contextlib import contextmanager
 import ctypes
@@ -18,6 +18,7 @@ from threading import Lock
 from time import monotonic, sleep
 
 from plattform import windows_profile_dir
+from poe2_overlay_version import APP_NAME
 
 
 APP_EXE = "PoE2-Companion.exe"
@@ -268,7 +269,7 @@ def _wait_for_ready(pending):
         if (pending.job / "ready").is_file():
             return
         sleep(.05)
-    raise OSError("The Companion updater did not become ready")
+    raise OSError("The Runbook updater did not become ready")
 
 
 def cleanup_finished_updaters():
@@ -353,7 +354,7 @@ def start_update_installer(package, expected_bytes, expected_sha256, *, payload,
 
 def approve_update_install(pending):
     if pending.process.poll() is not None:
-        raise OSError("The Companion updater exited before installation")
+        raise OSError("The Runbook updater exited before installation")
     _write_request_file(pending.job / "commit", b"")
 
 
@@ -367,13 +368,13 @@ def cancel_update_install(pending):
 def _relaunch(directory, signer, expected_build):
     executable = directory / APP_EXE
     if not _registered_installation(directory) or authenticode_signer_sha256(executable) != signer:
-        raise OSError("Could not verify the installed Companion after Setup")
+        raise OSError("Could not verify the installed Runbook after Setup")
     _spawn_external([str(executable), "--updated-build", str(expected_build)],
                     cwd=directory, env=_independent_environment())
 
 
 def _error_message(language, english, german):
-    ctypes.windll.user32.MessageBoxW(None, english if language == "en" else german, "PoE2 Companion", 0x10)
+    ctypes.windll.user32.MessageBoxW(None, english if language == "en" else german, APP_NAME, 0x10)
 
 
 def _read_staged(path):
@@ -388,13 +389,13 @@ def _await_confirmation(parent, job):
     while not (job / "cancel").exists():
         if (job / "commit").is_file():
             if wait(parent, 60000) != WAIT_OBJECT_0:
-                raise OSError("Companion did not exit")
+                raise OSError("Runbook did not exit")
             return not (job / "cancel").exists()
         state = wait(parent, 100)
         if state == WAIT_OBJECT_0:
             return not (job / "cancel").exists() and (job / "commit").is_file()
         if state != WAIT_TIMEOUT:
-            raise OSError("Could not wait for the Companion")
+            raise OSError("Could not wait for Runbook")
     return False
 
 
@@ -467,8 +468,8 @@ def main():
             _close_handle(parent)
     except (KeyError, OSError, RuntimeError, ValueError):
         if staged and (staged[0] / "commit").is_file():
-            _error_message(language, "The Companion update could not be completed.",
-                           "Das Companion-Update konnte nicht abgeschlossen werden.")
+            _error_message(language, "The Runbook update could not be completed.",
+                           "Das Runbook-Update konnte nicht abgeschlossen werden.")
         return 1
     finally:
         if staged:

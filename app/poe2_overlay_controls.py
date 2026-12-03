@@ -4,7 +4,33 @@ import logging
 import tkinter as tk
 from tkinter import ttk
 
+from poe2_hud_icons import hud_icon
 from poe2_overlay_theme_art import mix_color
+
+
+WHEEL_EVENTS = ("<MouseWheel>", "<Button-4>", "<Button-5>")
+
+
+def bind_wheel(widget, scroll):
+    widget.bind("<MouseWheel>", lambda event: scroll(-int(event.delta / 120)))
+    # Tk 9 can report different button numbers for the same bound wheel events.
+    widget.bind("<Button-4>", lambda _: scroll(-1))
+    widget.bind("<Button-5>", lambda _: scroll(1))
+
+
+def detail_variant(compact, detailed, *, default_compact, overrides, key):
+    """Select an authored view and offer a switch only for two distinct views."""
+    if not (compact and detailed):
+        return bool(compact), False
+    return overrides.get(key, default_compact), compact != detailed
+
+
+def detail_action(compact, language, toggle):
+    if compact:
+        label = "Explain in detail" if language == "en" else "Ausführlich erklären"
+    else:
+        label = "Show compact view" if language == "en" else "Kompakt anzeigen"
+    return label, toggle
 
 
 class _GuidePointerTarget:
@@ -44,18 +70,39 @@ class AutoHideScrollbar(ttk.Scrollbar):
 
 
 class SettingsSwitch(tk.Frame):
-    """A native checkbutton with a switch indicator and a readable state."""
+    """A native checkbutton with either a state label or a descriptive row."""
 
-    def __init__(self, parent, *, variable, language, px, **options):
+    @staticmethod
+    def configure_style(style, theme, family, px):
+        name = "Settings.Switch.TCheckbutton"
+        style.layout(name, [("Button.padding", {"sticky": "nswe", "children": [
+            ("Button.focus", {"sticky": "nswe", "children": [("Button.label", {"sticky": "w"})]})
+        ]})])
+        style.configure(name, background=theme.control, foreground=theme.text, focuscolor=theme.accent,
+                        font=(family, -px(40 / 3)), padding=(px(2), px(3)))
+        style.map(name, foreground=[("disabled", mix_color(theme.text, theme.control, 0.55))],
+                  background=[("disabled", theme.control), ("!disabled", theme.control)])
+
+    def __init__(self, parent, *, variable, language, px, descriptionvariable=None, **options):
         super().__init__(parent)
         self.variable = variable
         self.language = language
         self.px = px
         self.theme = None
+        self.description = None
         self.button = ttk.Checkbutton(self, variable=variable, style="Settings.Switch.TCheckbutton", **options)
-        self.indicator = tk.Canvas(self, width=px(69), height=px(24), bd=0, highlightthickness=0)
-        self.indicator.pack(side="left", padx=(0, px(6)))
-        self.button.pack(side="left", anchor="w")
+        indicator_width = px(69 if descriptionvariable is None else 36)
+        self.indicator = tk.Canvas(self, width=indicator_width, height=px(24), bd=0, highlightthickness=0)
+        if descriptionvariable is None:
+            self.indicator.pack(side="left", padx=(0, px(6)))
+            self.button.pack(side="left", anchor="w")
+        else:
+            self.columnconfigure(0, weight=1)
+            self.button.grid(row=0, column=0, sticky="w")
+            self.description = tk.Label(self, textvariable=descriptionvariable, bd=0, anchor="w", justify="left")
+            self.description.grid(row=1, column=0, sticky="ew", padx=px(2))
+            self.description.bind("<Configure>", lambda event: self.description.configure(wraplength=event.width))
+            self.indicator.grid(row=0, column=1, rowspan=2, sticky="e", padx=(px(6), 0))
         self.indicator.bind("<ButtonRelease-1>", self._click_indicator)
         self.indicator.bind("<Motion>", self._indicator_cursor)
         self.traces = [(value, value.trace_add("write", self.draw)) for value in (variable, language)]
@@ -104,9 +151,10 @@ class SettingsSwitch(tk.Frame):
         x = px(26 if enabled else 10)
         y, radius = px(12), px(6)
         canvas.create_oval(x-radius, y-radius, x+radius, y+radius, fill=knob, outline="")
-        off, on = ("Off", "On") if self.language.get() == "en" else ("Aus", "Ein")
-        canvas.create_text(px(42), y, text=on if enabled else off, anchor="w", fill=status_color,
-                           font=(self.family, -px(12)), tags="status")
+        if self.description is None:
+            off, on = ("Off", "On") if self.language.get() == "en" else ("Aus", "Ein")
+            canvas.create_text(px(42), y, text=on if enabled else off, anchor="w", fill=status_color,
+                               font=(self.family, -px(12)), tags="status")
 
     def destroy(self):
         for value, trace in self.traces:
@@ -246,14 +294,27 @@ class SettingsSearch(tk.Frame):
         self.px, self.normalize = px, normalize
         self.aliases = {normalize(label): normalize(terms) for labels, terms in aliases for label in labels}
         self.matches = []
+        self.result_limit = 5
         self.reveal_job = self.highlight_job = None
         self.query = tk.StringVar(self)
-        self.caption = tk.Label(self, anchor="w", bd=0)
-        self.caption.pack(side="left", anchor="n", padx=(0, px(8)), pady=px(4))
         self.field = tk.Frame(self)
-        self.field.pack(side="left", fill="both", expand=True)
-        self.entry = tk.Entry(self.field, textvariable=self.query)
-        self.entry.pack(fill="x", ipady=px(3))
+        self.field.pack(fill="x")
+        self.search_box = tk.Frame(self.field, bd=0, highlightthickness=1)
+        self.search_box.pack(fill="x")
+        self.search_box.columnconfigure(1, weight=1)
+        self.focus_color = self.search_box.cget("highlightcolor")
+        self.border_color = self.search_box.cget("highlightbackground")
+        self.icon = tk.Label(self.search_box, bd=0)
+        self.icon.grid(row=0, column=0, sticky="ns", padx=(px(8), px(6)))
+        self.entry = tk.Entry(self.search_box, width=1, textvariable=self.query)
+        self.entry.grid(row=0, column=1, sticky="nsew", ipady=px(4))
+        self.caption = tk.Label(self.search_box, anchor="w", padx=0, bd=0)
+        self.shortcut = tk.Label(self.search_box, padx=px(5), pady=px(1), bd=0)
+        self.shortcut.grid(row=0, column=2, padx=px(7))
+        for widget in (self.icon, self.caption, self.shortcut):
+            widget.bind("<Button-1>", self.focus_search)
+        self.entry.bind("<FocusIn>", self._sync_prompt)
+        self.entry.bind("<FocusOut>", self._sync_prompt)
         self.result_panel = tk.Frame(self.field)
         self.result_panel.columnconfigure(0, weight=1)
         self.results = tk.Listbox(self.result_panel, height=1, activestyle="none", exportselection=False,
@@ -264,8 +325,7 @@ class SettingsSearch(tk.Frame):
         scroll.grid(row=0, column=1, sticky="ns")
         self.results.configure(yscrollcommand=scroll.set)
         self.results.bind("<ButtonRelease-1>", self._click_result)
-        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.results.bind(sequence, self._scroll_results)
+        bind_wheel(self.results, self._scroll_results)
         self.outline = [tk.Frame(sheet, bd=0, highlightthickness=0) for _ in range(4)]
         self.trace = self.query.trace_add("write", self.refresh)
         for sequence, step in (("<Up>", -1), ("<Down>", 1)):
@@ -281,25 +341,46 @@ class SettingsSearch(tk.Frame):
         self.entry.selection_range(0, "end")
         return "break"
 
+    def limit_results(self, rows):
+        if rows != self.result_limit:
+            self.result_limit = rows
+            self.results.configure(height=min(rows, max(1, len(self.matches))))
+
     def set_language(self, language):
         self.english = language == "en"
-        self.caption.configure(text="Find a setting" if self.english else "Option suchen")
+        self.caption.configure(text="Search settings" if self.english else "Optionen durchsuchen")
+        self.shortcut.configure(text="Ctrl+F" if self.english else "Strg+F")
         self.refresh()
+
+    def _sync_prompt(self, _event=None):
+        focused = self.focus_get() is self.entry
+        if self.query.get() or focused:
+            self.caption.place_forget()
+        else:
+            self.caption.place(in_=self.entry, relwidth=1, relheight=1)
+            self.caption.lift()
+        self.search_box.configure(highlightbackground=self.focus_color if focused else self.border_color)
 
     def apply_theme(self, theme, family):
         font = (family, -self.px(40 / 3))
+        muted = mix_color(theme.text, theme.field_color, 0.30)
+        self.focus_color, self.border_color = theme.accent, theme.edge
         self.configure(bg=theme.panel)
-        self.caption.configure(bg=theme.panel, fg=theme.text, font=font)
         self.field.configure(bg=theme.panel)
+        self.search_box.configure(bg=theme.field_color)
+        self.search_icon = hud_icon(self.icon, "lookup", self.px(15), muted)
+        self.icon.configure(image=self.search_icon, bg=theme.field_color)
+        self.caption.configure(bg=theme.field_color, fg=muted, font=font)
+        self.shortcut.configure(bg=theme.control, fg=muted, font=(family, -self.px(11), "bold"))
         self.result_panel.configure(bg=theme.panel)
         self.entry.configure(bg=theme.field_color, fg=theme.text, insertbackground=theme.text,
-                             relief="flat", bd=0, highlightthickness=1,
-                             highlightbackground=theme.edge, highlightcolor=theme.accent, font=font)
+                             relief="flat", bd=0, highlightthickness=0, font=font)
         self.results.configure(bg=theme.control, fg=theme.text, selectbackground=theme.active,
                                selectforeground=theme.accent, highlightbackground=theme.edge,
                                highlightcolor=theme.accent, font=font)
         for line in self.outline:
             line.configure(bg=theme.accent)
+        self._sync_prompt()
 
     @staticmethod
     def _label(widget):
@@ -346,6 +427,7 @@ class SettingsSearch(tk.Frame):
         return max(labels, default=(0, None), key=lambda item: item[0])[1]
 
     def refresh(self, *_):
+        self._sync_prompt()
         query = self.normalize(self.query.get())
         self.results.delete(0, "end")
         self.matches = []
@@ -380,7 +462,7 @@ class SettingsSearch(tk.Frame):
             self.results.selection_set(0)
         else:
             self.results.insert("end", "No settings found" if self.english else "Keine passende Option")
-        self.results.configure(height=min(5, max(1, len(matches))))
+        self.results.configure(height=min(self.result_limit, max(1, len(matches))))
         self.result_panel.pack(fill="x")
 
     def _move_selection(self, step):
@@ -399,9 +481,8 @@ class SettingsSearch(tk.Frame):
             return self._choose(index=index)
         return "break"
 
-    def _scroll_results(self, event):
-        direction = -1 if event.num == 4 or event.delta > 0 else 1
-        self.results.yview_scroll(direction, "units")
+    def _scroll_results(self, steps):
+        self.results.yview_scroll(steps, "units")
         return "break"
 
     def _dismiss_results(self, _event):

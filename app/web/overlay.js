@@ -29,7 +29,7 @@ function render() {
   const next = run.next || (index ? actionForRun(data, index, run, prefs) : null);
   const phase = phaseLabel(run, area);
   const seconds = elapsed(run);
-  const body = `<section class="hud" aria-label="Race Overlay">
+  const body = `<section class="hud" aria-label="Buildschmiede Runbook · OBS">
     <header class="hud-top"><div class="eyebrow">${icon('pin')}${tr('Aktuelles Gebiet', 'Current area')}</div>${badge(status, tone)}</header>
     <h1>${esc(run.zone || unknown())}</h1>
     <div class="hud-metrics">
@@ -41,7 +41,7 @@ function render() {
     <div class="hud-mode">${icon('shield')}<span>${tr('Spielmodus', 'Game mode')} <b>${esc([phase, run.mode].filter(Boolean).join(' · ') || unknown())}</b></span><span>HC SSF <b>${esc(hcSsf(run))}</b></span></div>
     <div class="hud-next"><span class="eyebrow">${icon('flag')}${tr('Nächste Aktion', 'Next action')}</span><strong>${itemText(next || unknown())}</strong></div>
   </section>`;
-  const outer = isObs ? body : `<header class="preview-head">${badge(`${RELEASE_LABEL} · Overlay`, 'gold')}</header>${body}`;
+  const outer = isObs ? body : `<header class="preview-head">${badge(`${RELEASE_LABEL} · Buildschmiede Runbook`, 'gold')}</header>${body}`;
   if (outer !== lastMarkup) {
     root.innerHTML = outer;
     lastMarkup = outer;

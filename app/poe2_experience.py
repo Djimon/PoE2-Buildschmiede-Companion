@@ -42,5 +42,11 @@ def saved_experience(prefs):
     return value if isinstance(value, str) and value in EXPERIENCE_LEVELS else default
 
 
+def focus_detail_mode(level, preferred=None):
+    if preferred in ("basis", "veteran"):
+        return preferred
+    return "veteran" if level in ("maps", "experimental") else "basis"
+
+
 def experience_allows(level, feature):
     return _RANK[level] >= _RANK[_FEATURES[feature]]

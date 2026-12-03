@@ -1,25 +1,25 @@
-﻿PoE2 Ingame Guide
+﻿Buildschmiede Runbook
 Kampagne, Bosse, Builds & Atlas · Stand v.0.21.0 · vorbereitet für PoE2 1.0
 
 SCHNELLSTART
 
 1. Rechtsklick auf die ZIP und „Alle extrahieren“ wählen.
-2. Im entpackten Ordner „PoE2 Guide starten“ doppelklicken.
+2. Im entpackten Ordner „Buildschmiede Runbook starten“ doppelklicken.
 3. Path of Exile 2 öffnen und ein Gebiet betreten. Für die Anzeige über
    dem Spiel „Fenster“ oder „Randloses Fenster“ nutzen.
 
 Beim ersten Start öffnet sich der Willkommensdialog für Sprache,
-Ansichtsmodus und Kachelhintergrund. Danach erscheint das HUD.
-Bei späteren Starts öffnet sich das HUD direkt, sofern der
+Ansichtsmodus und Kachelhintergrund. Danach erscheint die Spielansicht.
+Bei späteren Starts öffnet sich die Spielansicht direkt, sofern der
 Willkommensdialog nicht für jeden Start aktiviert ist.
 Die Online-Guides findest du auf https://buildschmiede.de/.
 Voraussetzung ist Python 3.10 oder neuer für Windows mit Tcl/Tk.
 Doppelklicke einmal auf „Voraussetzungen installieren.cmd“. Die Datei
 prüft Python und öffnet ein Tk-Testfenster unsichtbar im Hintergrund.
 Falls nötig, lädt sie Python mit Tcl/Tk für dein Benutzerkonto herunter.
-Öffne danach „PoE2 Guide starten.cmd“.
+Öffne danach „Buildschmiede Runbook starten.cmd“.
 
-IM OVERLAY
+IM RUNBOOK
 
 Quest zeigt zuerst Wege und Erkennungsmerkmale und darunter das Ziel.
 Dauerhafte Boni sind grün. Die Boss-Links stehen unter den Hinweisen.
@@ -28,11 +28,11 @@ Build zeigt Leveling und Ausrüstung für Supporting Fire, Archon Varashta,
 Twister Spirit Walker und Whirling Assault. Unter „Automatisch“ wählst du
 die Build-Phase. Der Doktorhut öffnet Wissen mit Suche und Kategorien.
 Ab dem zweiten Profil findest du dort den Atlas.
-Version und Port stehen unter Optionen. Bei Konflikten wählt der Guide
+Version und Port stehen unter Optionen. Bei Konflikten wählt das Runbook
 automatisch einen freien Port.
 
 Im Quest-Reiter hakst du Aufgaben direkt ab. Klicke eine Überschrift zum Einklappen.
-Das HUD speichert deine Häkchen auf diesem PC.
+Das Runbook speichert deine Häkchen auf diesem PC.
 Eine frische Checkliste beginnst du unter Optionen → Kampagne.
 Ab Profil 3 findest du die Tastenkürzel unter Wissen.
 Stash Affinity und weitere Einsteiger-Tipps stehen auf Ausführlich.
@@ -40,7 +40,7 @@ Stash Affinity und weitere Einsteiger-Tipps stehen auf Ausführlich.
 Ausführlich erklärt die Schritte. Kompakt zeigt die wichtigsten Stichpunkte.
 Der Guide startet mit Ausführlich und speichert deine Auswahl.
 
-F8 blendet das Overlay ein oder aus.
+F8 blendet das Runbook ein oder aus.
 F9 wechselt zwischen Spielmodus und Bearbeiten. Im Spielmodus bleiben
 Reiter, Boss-Links und Schaltflächen anklickbar. Klicks auf den Text
 und freie Flächen gehen an PoE2. Längeren Text kannst du in beiden
@@ -50,16 +50,16 @@ Strg+Umschalt+F9 holt die Bedienung zurück. Du kannst dafür auch dieselbe
 Startdatei noch einmal öffnen.
 
 Im Bearbeitungsmodus die Gebietsüberschrift zum Verschieben ziehen.
-Unter Optionen → HUD & Anzeige stellst du Breite, Höhe und Zoom ein.
-Das HUD nutzt höchstens 20 Prozent der Monitorbreite.
+Unter Optionen → Spielansicht stellst du Breite, Höhe und Zoom ein.
+Das Runbook nutzt höchstens 20 Prozent der Monitorbreite.
 
 HILFE
 
 • Gebiet wird nicht erkannt: In Optionen „Client.txt wählen“ anklicken.
   Die Datei liegt im Ordner „logs“ deiner PoE2-Installation.
-• Stoppuhr einblenden: Die laufende Zeit steht rechts in der HUD-Leiste.
+• Stoppuhr einblenden: Die laufende Zeit steht rechts in der Runbook-Leiste.
   Auf die Zeit klicken, um die Aktzeiten zu sehen. Das Zusatzfenster folgt
-  dem Transparenzregler unter Optionen → HUD & Anzeige.
+  dem Transparenzregler unter Optionen → Spielansicht.
   F6 für Start, Pause und Weiter, F7 für Reset auf 00:00.
   F4 startet und stoppt die separate Boss-Zeit. Die Belegung steht
   unter Optionen → Tastenkürzel. Dort kannst du sie ändern.

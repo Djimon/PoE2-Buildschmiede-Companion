@@ -11,6 +11,9 @@ BUILD_TOPICS = {
     "weaknesses": ("Schwächen", "Weaknesses"),
 }
 WEBSITE_TOPICS = {"overview": "guideIntro", "strengths": "strengths", "weaknesses": "weaknesses"}
+WEBSITE_FACTS = {"playstyle": "guidePlaystyle", "budget": "guideBudget", "difficulty": "guideDifficulty"}
+WEBSITE_FIELDS = (*WEBSITE_TOPICS.values(),
+                  *(f"{key}{suffix}" for key in WEBSITE_FACTS.values() for suffix in ("", "I18n", "Language")))
 PHASE_TOPICS = {
     "next": ("Als Nächstes", "Up next"),
     "playstyle": ("So spielst du", "How to play"),
@@ -52,6 +55,19 @@ def editorial_lines(owner, key, language):
         if lines:
             return lines
     return []
+
+
+def guide_facts(build, language):
+    """Use the Web-Planer's explicit language variants and its legacy field fallback."""
+    facts = {}
+    for key, field in WEBSITE_FACTS.items():
+        localized = build.get(f"{field}I18n")
+        value = localized.get(language) if isinstance(localized, dict) else None
+        if value is None and language in ("de", "hybrid") and isinstance(localized, dict):
+            value = localized.get("hybrid" if language == "de" else "de")
+        if line := plain_guide_text(build.get(field) if value is None else value):
+            facts[key] = line
+    return facts
 
 
 def website_export(build, language):

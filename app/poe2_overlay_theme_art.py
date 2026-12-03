@@ -3,6 +3,17 @@
 from dataclasses import dataclass
 
 
+BUILD_GUIDE_SURFACE = "#464e37"
+BUILD_GUIDE_SELECTED = "#596447"
+BUILD_GUIDE_EDGE = "#81876b"
+BUILD_GUIDE_ACCENT = "#e5d39e"
+BUILD_GUIDE_INK = "#f4f2e7"
+BUILD_TOPIC_ACCENTS = {
+    "checklist": "#cedeae", "build": "#d3d9b8", "gem": "#9adbd0", "inventory": "#e6ce9b",
+    "passive": "#d1c2e4", "quest": "#e4d7ac", "external": "#c8d5d9",
+}
+
+
 @dataclass(frozen=True)
 class ThemeTreatment:
     motif: str = "classic"

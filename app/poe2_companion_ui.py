@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 import json
 import logging
 from pathlib import Path
@@ -12,9 +13,11 @@ import webbrowser
 
 from poe2_boss_clips import clip_id
 from poe2_build_art import build_icon
-from poe2_build_editorial import BUILD_TOPICS, PHASE_TOPICS, editorial_lines, phase_label, stage_view
+from poe2_build_editorial import (
+    BUILD_TOPICS, PHASE_TOPICS, editorial_lines, guide_facts, phase_label, plain_guide_text, stage_view,
+)
 from poe2_build_import_interface import CLASS_DE
-from poe2_build_loadout import stage_loadout
+from poe2_build_loadout import slot_label, stage_loadout
 from poe2_build_loadout_ui import render_gems, render_items, render_tree_link
 from poe2_build_terms import equipped_gem_ids
 from poe2_build_tree_ui import render_passive_list, render_passive_tree
@@ -23,14 +26,35 @@ from poe2_gif import AnimatedGif
 from poe2_language import BOSS_LANGUAGES, area_label, boss_text, display_label, guide_edit, ui_text
 from poe2_lexicon import catalogue
 from poe2_shared_content import project
-from poe2_overlay_controls import FlowRow
+from poe2_overlay_controls import FlowRow, WHEEL_EVENTS, detail_action, detail_variant
+from poe2_overlay_lookup import make
 from poe2_r18_features import GUIDE, hud_check_id
-from poe2_website_content import BUILD_PLANNER_URL, LEGACY_BUILD_CLASSES
+from poe2_website_content import BUILD_PLANNER_URL, LEGACY_BUILD_CLASSES, build_planner_url
 
 
 GUIDE_IMAGES = Path(__file__).resolve().parent / "web" / "images"
 CLASS_ART_KEYS = {label.casefold(): key.casefold() for key, label in CLASS_DE.items()}
 BUILD_BROWSER_CLASS_DE = {**CLASS_DE, "Duelist": "Duellant", "Shadow": "Schatten"}
+# Topic art used by the website's homepage, glossary categories and basics guides.
+BUILD_TILE_ART = {
+    "playstyle": "topics/book-of-specialisation.webp",
+    "skills": "game/skill-ancestralcryplayer.webp",
+    "craft": "topics/gear-sceptre.webp",
+    "passives": "topics/lexicon-passive.webp",
+    "quests": "topics/area-jungle-ruins.webp",
+    "why": "topics/book-of-specialisation.webp",
+    "glossary": "topics/book-of-specialisation.webp",
+    "web": "topics/planner-passive.webp",
+}
+BUILD_TILE_SHORT_LABELS = {
+    "skills": ("Fertigkeiten", "Skills", "Skills"),
+    "craft": ("Ausrüstung", "Gear", "Gear"),
+    "passives": ("Passivbaum", "Passives", "Passives"),
+    "quests": ("Questwahl", "Questwahl", "Quests"),
+    "why": ("Erklärung", "Erklärung", "Why"),
+    "glossary": ("Begriffe", "Begriffe", "Glossary"),
+    "web": ("Build-Planer", "Build-Planer", "Web planner"),
+}
 
 
 def build_classes(language):
@@ -69,8 +93,11 @@ class CompanionPanel:
         self.boss_id = ""
         self.build_id = ""
         self.stage_id = ""
-        self.expanded = False
-        self.context = None
+        self.build_topic = None
+        self.build_phases_expanded = False
+        self.boss_detail_overrides = {}
+        self.boss_focus_context = None
+        self.boss_focus_selection = {}
         self.card_folds = {}
         self.gear_selection = {}
         self.visible_animations = set()
@@ -82,18 +109,17 @@ class CompanionPanel:
             if key and key in [self.overlay.zone_key(name) for name in [boss["zone"], *boss.get("aliases", [])]]
         ]
 
-    def _row(self, parent, text, *, tone="text", points=11, marker=False, manual_colors=None, task=None):
+    def _row(self, parent, text, *, tone="text", points=11, marker=False, manual_colors=None, task=None, lead="", font=None):
         if text:
             return self.overlay.pack_task(parent, ui_text(text, self.overlay.app.language), task, tone=tone,
-                                             points=points, padding=3, marker=marker,
+                                             points=points, font=font, padding=3, marker=marker,
                                              body_color=self.overlay.app.theme.text if marker else None,
-                                             manual_colors=manual_colors)
+                                             manual_colors=manual_colors, lead=lead, lead_tone=tone)
 
-    def _card(self, parent, context, key, title, *, tone="gold", closed=False, pinned=False,
-              neutral=False, fold_labels=None):
+    def _card(self, parent, context, key, title, *, tone="gold", closed=False, pinned=False, neutral=False,
+              header_action=None):
         title = ui_text(title, self.overlay.app.language)
         identity = (*context, key)
-        label = tk.StringVar(parent) if fold_labels else None
 
         def toggle():
             folded = not self.card_folds.get(identity, closed)
@@ -103,16 +129,13 @@ class CompanionPanel:
             self.overlay._schedule_targets()
 
         header, body = self.overlay.guide_card(parent, tone, neutral=neutral,
-                                               header_action=(label, toggle) if label is not None else None)
+                                               header_action=header_action, prominent_action=bool(header_action))
         if pinned:
             header.configure(text=title, cursor="", state="disabled", disabledforeground=header.cget("fg"))
             return body
 
         def set_fold(folded):
             header.configure(text=("▸ " if folded else "▾ ") + title, command=toggle)
-            if label is not None:
-                show, hide = fold_labels
-                label.set(show if folded else hide)
             if folded:
                 body.pack_forget()
             else:
@@ -122,12 +145,15 @@ class CompanionPanel:
         return body
 
     def _source_card(self, parent, context, sources):
-        available = [code for code in sources if code in self.data["sources"]]
+        available = [code for code in sources if code in self.data.get("sources", {})]
         if available:
             body = self._card(parent, context, "sources", "Quellen", tone="gameplay_title", closed=True)
-            footer = FlowRow(body, bg=body.guide_card_color)
-            footer.pack(fill="x")
-            self._sources(footer, available)
+            self._render_boss_sources(body, available)
+
+    def _render_boss_sources(self, body, sources):
+        footer = FlowRow(body, bg=body.guide_card_color)
+        footer.pack(fill="x")
+        self._sources(footer, sources)
 
     def _sources(self, parent, sources):
         for code in sources:
@@ -142,18 +168,17 @@ class CompanionPanel:
             font=self.overlay.ui_font(9), style="Atlas.TCombobox",
         )
         options.current(current)
+        if self.overlay.desktop_mode:
+            for event in WHEEL_EVENTS:
+                options.bind(event, self.overlay.scroll_guide)
         options.pack(fill="x", pady=(0, gap))
         options.bind("<<ComboboxSelected>>", lambda event: on_change(options.current()))
-
-    def _toggle(self, parent):
-        label = "Kurzansicht" if self.expanded else "Details anzeigen"
-        self.overlay.small_button(parent, ui_text(label, self.overlay.app.language), self._flip).pack(anchor="w", pady=(4, 0))
 
     def _attack_animation(self, parent, filename, title):
         path = GUIDE_IMAGES / filename
         if not path.is_file():
             logging.warning("Boss-Animation fehlt: %s", filename)
-            return
+            return False
         english = self.overlay.app.language == "en"
         show_label = "Show clip" if english else "Clip einblenden"
         hide_label = "Hide clip" if english else "Clip ausblenden"
@@ -200,14 +225,15 @@ class CompanionPanel:
         if filename in self.visible_animations:
             show_clip()
         controls.reflow()
+        return True
 
     def _video_actions(self, parent, boss, attack):
         key = clip_id(boss, attack)
         if not key:
-            return
+            return False
         app = self.overlay.app
         if not hasattr(app, "boss_clips"):
-            return
+            return False
         store = app.boss_clips
         item = store.catalogue.get(key)
         file = store.playable(key)
@@ -225,7 +251,7 @@ class CompanionPanel:
 
             if executable := which("ffmpeg"):
                 preview = None
-                play_label = "Play in HUD" if en else "Im HUD abspielen"
+                play_label = "Play in Runbook" if en else "Im Runbook abspielen"
                 stop_label = "Stop preview" if en else "Wiedergabe stoppen"
 
                 def toggle_preview():
@@ -257,7 +283,8 @@ class CompanionPanel:
                 preview_button = self.overlay.small_button(controls, play_label, toggle_preview)
             self.overlay.small_button(controls, "Open in browser" if en else "Im Browser öffnen", play)
             controls.reflow()
-        elif item and self.overlay.allows("endgame"):
+            return True
+        if item and self.overlay.allows("endgame"):
             def download():
                 self.overlay.flash("Downloading clip …" if en else "Clip wird geladen …")
                 app.run_clip_job(lambda: store.download([item]), lambda ok, _:
@@ -267,93 +294,70 @@ class CompanionPanel:
 
             label = "Download clip" if en else "Clip herunterladen"
             self.overlay.small_button(parent, label, download).pack(anchor="e", padx=4, pady=(0, 6))
+            return True
+        return False
 
-    def _flip(self):
-        self.expanded = not self.expanded
-        self.overlay.refresh_guide()
+    @staticmethod
+    def _boss_quick_lines(boss):
+        if steps := boss.get("compactSteps"):
+            return [(("compactSteps", index), step) for index, step in enumerate(steps)]
+        return [(("quick",), boss.get("quick"))]
 
-    def render(self, parent, section, mode, level):
-        if section == "boss" and not self.data:
-            self._row(parent, "Guide-Daten konnten nicht geladen werden.")
-            return
-        context = (section, self.boss_id) if section == "boss" else (section,)
-        if self.context != context:
-            self.context = context
-            self.expanded = False
-        if section == "boss":
-            self.render_boss(parent, mode)
-        else:
-            self._render_build(parent, mode, level)
+    def _boss_variant_text(self, boss, language):
+        def texts(lines):
+            copy = (guide_edit("bossEdits", boss["id"], *path).get(language, fallback)
+                    for path, fallback in lines)
+            return tuple(text.strip() for text in copy if text and text.strip())
 
-    def render_boss(self, parent, mode, boss=None):
-        language = self.overlay.app.language
-        tr = lambda text: ui_text(text, language)
-        inline = boss is not None
-        if boss is None:
-            boss = next((row for row in self.data["bosses"] if row["id"] == self.boss_id), None)
-        if boss is None:
-            self._row(parent, "This boss guide is unavailable." if language == "en" else
-                      "Dieser Boss-Guide ist nicht verfügbar.", tone="muted")
-            return
-        boss = boss_text(boss, language)
-        kind = tr("Pflichtboss") if boss["required"] else tr("Optionaler Boss")
-        context = ("boss", boss["id"])
-        boss_tone = "danger" if self.overlay.app.card_accents in {"headings", "both"} else "text"
-        self._row(parent, "⚔ BOSS · " + boss["name"], tone=boss_tone, points=15)
-        self._row(parent, kind, tone="muted", points=10)
-        if language != "hybrid" and language not in BOSS_LANGUAGES.get(boss["id"], {}):
-            self._row(parent, tr("Hybridtext · Übersetzung ausstehend"), tone="muted", points=9)
+        detailed = [((field,), boss.get(field)) for field in ("prep", "plan", "window")]
+        for index, attack in enumerate(boss.get("attacks") or ()):
+            detailed.extend((("attacks", index, field), attack.get(field)) for field in ("name", "tell", "answer"))
+        return texts(self._boss_quick_lines(boss)), texts(detailed)
 
-        terms = self.overlay.route_term_colors([boss])
+    def boss_has_detail_variants(self, boss):
+        language = self.overlay.display_language
+        compact, detailed = self._boss_variant_text(boss_text(boss, language), language)
+        return detail_variant(compact, detailed, default_compact=True, overrides={}, key=boss["id"])[1]
 
-        def line(parent, path, original, *, label="", role="quest", **options):
-            edit = guide_edit("bossEdits", boss["id"], *path)
-            text = edit.get(language, original)
-            if text:
-                self.overlay.pack_message(parent, text, lead=tr(label) if label else "", lead_tone=role,
-                                          term_colors=terms, manual_colors=self.overlay.editor_colors(edit),
-                                          **options)
+    def reset_boss_focus(self):
+        self.boss_focus_selection.clear()
 
-        detailed = mode == "basis" or (not inline and self.expanded)
-        if detailed:
-            def has_field(key):
-                return bool(guide_edit("bossEdits", boss["id"], key).get(language, boss.get(key)))
+    def sync_boss_focus(self, context):
+        if context != self.boss_focus_context:
+            self.reset_boss_focus()
+            self.boss_focus_context = context
 
-            if has_field("prep"):
-                body = self._card(parent, context, "prep", "Vor dem Kampf", tone="gameplay_title")
-                line(body, ("prep",), boss.get("prep"))
-            if has_field("plan") or has_field("window"):
-                body = self._card(parent, context, "plan", "Kampftaktik", tone="info")
-                line(body, ("plan",), boss.get("plan"))
-                line(body, ("window",), boss.get("window"), label="Konter", role="success")
-            if boss.get("attacks"):
-                body = self._card(parent, context, "attacks", "Angriffe & Phasen", tone="danger")
-                phase = None
-                for index, attack in enumerate(boss["attacks"]):
-                    if attack.get("phase") != phase:
-                        phase = attack.get("phase")
-                        if phase:
-                            self._row(body, phase, tone="quest")
-                    line(body, ("attacks", index, "name"), attack["name"], tone="danger", padding=5)
-                    line(body, ("attacks", index, "tell"), attack["tell"], label="Signal")
-                    line(body, ("attacks", index, "answer"), attack["answer"],
-                         label="Reaktion", role="success")
-                    if filename := attack.get("animation"):
-                        self._attack_animation(body, filename, attack["name"])
-                    else:
-                        self._video_actions(body, boss, attack)
-        else:
-            body = self._card(parent, context, "quick", "Kampf auf einen Blick", tone="info")
-            if boss.get("compactSteps"):
-                for index, step in enumerate(boss["compactSteps"]):
-                    line(body, ("compactSteps", index), step, marker=True)
+    def _render_boss_attacks(self, body, boss, line, *, compact=False):
+        phase = None
+        for index, attack in enumerate(boss.get("attacks") or ()):
+            path = ("attacks", index)
+            if not compact and attack.get("phase") != phase:
+                phase = attack.get("phase")
+                if phase:
+                    self._row(body, phase, tone="quest")
+            line(body, (*path, "name"), attack.get("name"), tone="danger", padding=5)
+            if compact:
+                if not line(body, (*path, "answer"), attack.get("answer"), label="Reaktion", role="success"):
+                    line(body, (*path, "tell"), attack.get("tell"), label="Signal")
             else:
-                line(body, ("quick",), boss.get("quick"), marker=True)
-        if mode == "veteran" and not inline:
-            self._toggle(parent)
-        kind = boss.get("rewardKind", "reward")
-        title = {"none": "Fundort", "progress": "Fundort & Fortschritt", "nearby": "Fundort"}.get(kind, "Fundort & Belohnung")
-        body = self._card(parent, context, "reward", title, tone="quest")
+                line(body, (*path, "tell"), attack.get("tell"), label="Signal")
+                line(body, (*path, "answer"), attack.get("answer"), label="Reaktion", role="success")
+            filename = attack.get("animation")
+            if filename and self._attack_animation(body, filename, attack.get("name") or boss["name"]):
+                continue
+            if not self._video_actions(body, boss, attack):
+                label = "Show clip" if self.overlay.display_language == "en" else "Clip einblenden"
+                placeholder = self.overlay.small_button(body, label, None)
+                placeholder.configure(state="disabled", takefocus=False, cursor="arrow")
+                placeholder.pack(anchor="w", padx=4, pady=(3, 5))
+
+    @staticmethod
+    def _boss_reward_title(boss):
+        return {"none": "Fundort", "progress": "Fundort & Fortschritt", "nearby": "Fundort"}.get(
+            boss.get("rewardKind"), "Fundort & Belohnung")
+
+    def _render_boss_reward(self, body, boss, line, *, compact=False):
+        language = self.overlay.display_language
         location = area_label(boss["zone"], language)
         if self.overlay.section_available("lookup"):
             link = self.overlay.small_button(body, location + "  →", lambda: self.overlay.show_boss_area(boss))
@@ -361,12 +365,185 @@ class CompanionPanel:
             link.pack(anchor="w", padx=4, pady=(3, 4))
         else:
             self._row(body, location)
+        kind = boss.get("rewardKind", "reward")
         labels = {"drop": "Beute", "quest": "Questbelohnung", "progress": "Fortschritt", "nearby": "In der Nähe"}
-        if kind != "none":
-            line(body, ("rewardText",), boss.get("rewardText") or boss.get("reward"), label=labels.get(kind, "Belohnung"))
-        line(body, ("afterFight",), boss.get("afterFight"), label="Nach dem Sieg")
-        if detailed:
-            self._source_card(parent, context, boss.get("sources", []))
+        reward = boss.get("rewardText") or boss.get("reward")
+        visible_reward = kind != "none" and line(body, ("rewardText",), reward, label=labels.get(kind, "Belohnung"))
+        if not compact or not visible_reward:
+            line(body, ("afterFight",), boss.get("afterFight"), label="Nach dem Sieg")
+
+    def _render_boss_tldr(self, parent, boss, title, kind, show_translation, value, line):
+        window = self.overlay
+        card, _ = window.guide_now_card(parent, "TLDR")
+        self._row(card, title, tone="danger", points=13, font=window.ui_font(13, "bold"))
+        self._row(card, kind, tone="muted", points=10)
+        if show_translation:
+            self._row(card, "Hybridtext · Übersetzung ausstehend", tone="muted", points=9)
+        quick = tuple((path, text) for path, text in self._boss_quick_lines(boss) if value(path, text))
+        prep, plan, counter = (value((key,), boss.get(key)) for key in ("prep", "plan", "window"))
+        if quick:
+            path, text = quick[0]
+            line(card, path, text, points=13, font=window.ui_font(13, "bold"))
+        else:
+            for index, attack in enumerate(boss.get("attacks") or ()):
+                path = ("attacks", index)
+                if not (value((*path, "tell"), attack.get("tell")) or value((*path, "answer"), attack.get("answer"))):
+                    continue
+                line(card, (*path, "tell"), attack.get("tell"), label="Signal")
+                line(card, (*path, "answer"), attack.get("answer"), label="Reaktion", role="success")
+                break
+            else:
+                if counter:
+                    line(card, ("window",), boss.get("window"), label="Konter", role="success")
+                elif plan:
+                    line(card, ("plan",), boss.get("plan"))
+                elif prep:
+                    line(card, ("prep",), boss.get("prep"), first_sentence=True)
+
+    def _render_boss_focus(self, parent, boss, title, kind, show_translation, value, line):
+        window = self.overlay
+        language = window.display_language
+        english = language == "en"
+        tr = lambda label: ui_text(label, language)
+        boss_id = boss["id"]
+        current_topic, compact_override = self.boss_focus_selection.get(boss_id, ("", None))
+        compact = window.default_focus_compact if compact_override is None else compact_override
+        attacks = boss.get("attacks") or ()
+        prep, plan, counter, after_fight = (value((key,), boss.get(key)) for key in ("prep", "plan", "window", "afterFight"))
+        self._render_boss_tldr(parent, boss, title, kind, show_translation, value, line)
+        topics = []
+        if prep:
+            def preparation(body, compact):
+                line(body, ("prep",), boss.get("prep"), first_sentence=compact)
+
+            topics.append(("prep", "Vor dem Kampf", "Preparation" if english else "Vorbereitung", "inventory", "gameplay_title",
+                           ". " in prep, preparation))
+
+        if plan or counter:
+            def tactics(body, compact):
+                line(body, ("plan",), boss.get("plan"), first_sentence=compact)
+                if not compact or not plan:
+                    line(body, ("window",), boss.get("window"), label="Konter", role="success")
+
+            topics.append(("plan", "Kampftaktik", "Tactics" if english else "Taktik", "detailed", "info",
+                           bool(plan and (". " in plan or counter)), tactics))
+
+        if attacks:
+            variants = any(
+                attack.get("phase") or (value(("attacks", index, "tell"), attack.get("tell"))
+                                        and value(("attacks", index, "answer"), attack.get("answer")))
+                for index, attack in enumerate(attacks)
+            )
+            topics.append(("attacks", "Angriffe & Phasen", "Attacks" if english else "Angriffe", "boss", "danger",
+                           variants, partial(self._render_boss_attacks, boss=boss, line=line)))
+
+        reward = value(("rewardText",), boss.get("rewardText") or boss.get("reward"))
+        topics.append(("reward", self._boss_reward_title(boss), "Location" if english else "Fundort", "quest", "gold",
+                       bool(after_fight and reward and boss.get("rewardKind") != "none"),
+                       partial(self._render_boss_reward, boss=boss, line=line)))
+        def select(topic, compact_override=None):
+            self.boss_focus_selection[boss_id] = (topic, compact_override)
+            window.update(window.app.state, force=True)
+
+        grid = window.guide_topic_grid(parent)
+        for index, (topic, label, short, icon, tone, variants, render) in enumerate(topics):
+            selected = topic == current_topic
+            window.guide_topic_button(grid, tr(label), icon, tone,
+                                      partial(select, "" if selected else topic), index=index, selected=selected,
+                                      short_label=short)
+            if selected:
+                action = detail_action(compact, language, partial(select, topic, not compact)) if variants else None
+                header, body = window.guide_card(parent, tone, header_action=action, prominent_action=bool(action))
+                header.configure(text=tr(label), state="disabled", takefocus=False, cursor="arrow",
+                                 disabledforeground=header.cget("fg"))
+                render(body, compact=compact)
+
+    def render(self, parent, section, mode, level, *, campaign_section=""):
+        if section == "boss" and not self.data:
+            self._row(parent, "Guide-Daten konnten nicht geladen werden.")
+            return
+        if section == "boss":
+            self.render_boss(parent, mode)
+        else:
+            self._render_build(parent, level, campaign_section=campaign_section)
+
+    def render_boss(self, parent, mode, boss=None):
+        language = self.overlay.display_language
+        tr = lambda text: ui_text(text, language)
+        if boss is None:
+            boss = next((row for row in self.data["bosses"] if row["id"] == self.boss_id), None)
+        if boss is None:
+            self._row(parent, "This boss guide is unavailable." if language == "en" else
+                      "Dieser Boss-Guide ist nicht verfügbar.", tone="muted")
+            return
+        boss = boss_text(boss, language)
+        kind = tr("Pflichtboss") if boss.get("required") else tr("Optionaler Boss")
+        boss_id = boss["id"]
+        title = "⚔ BOSS · " + boss["name"]
+        show_translation = language != "hybrid" and language not in BOSS_LANGUAGES.get(boss_id, {})
+        terms = self.overlay.route_term_colors([boss])
+
+        def value(path, original):
+            return guide_edit("bossEdits", boss_id, *path).get(language, original)
+
+        def line(parent, path, original, *, label="", role="quest", first_sentence=False, **options):
+            edit = guide_edit("bossEdits", boss_id, *path)
+            text = edit.get(language, original)
+            if not text:
+                return False
+            if first_sentence and ". " in text:
+                text = text.partition(". ")[0] + "."
+            self.overlay.pack_message(parent, text, lead=tr(label) if label else "", lead_tone=role,
+                                      term_colors=terms, manual_colors=self.overlay.editor_colors(edit),
+                                      **options)
+            return True
+
+        if self.overlay.view_mode == "focus":
+            self._render_boss_focus(parent, boss, title, kind, show_translation, value, line)
+            return
+
+        context = ("boss", boss_id)
+        compact_text, detailed_text = self._boss_variant_text(boss, language)
+        compact, switchable = detail_variant(
+            compact_text, detailed_text, default_compact=mode != "basis",
+            overrides=self.boss_detail_overrides, key=boss_id,
+        )
+        intro = parent
+        if switchable:
+            def toggle_detail():
+                self.boss_detail_overrides[boss_id] = not compact
+                self.overlay.refresh_guide()
+
+            header, intro = self.overlay.guide_card(parent, "danger", prominent_action=True,
+                                                    header_action=detail_action(compact, language, toggle_detail))
+            header.configure(text=title, state="disabled", takefocus=False,
+                             cursor="arrow", disabledforeground=header.cget("fg"))
+        else:
+            boss_tone = "danger" if self.overlay.app.card_accents in {"headings", "both"} else "text"
+            self._row(parent, title, tone=boss_tone, points=15)
+        self._row(intro, kind, tone="muted", points=10)
+        if show_translation:
+            self._row(intro, tr("Hybridtext · Übersetzung ausstehend"), tone="muted", points=9)
+
+        if not compact:
+            if value(("prep",), boss.get("prep")):
+                body = self._card(parent, context, "prep", "Vor dem Kampf", tone="gameplay_title")
+                line(body, ("prep",), boss.get("prep"))
+            if value(("plan",), boss.get("plan")) or value(("window",), boss.get("window")):
+                body = self._card(parent, context, "plan", "Kampftaktik", tone="info")
+                line(body, ("plan",), boss.get("plan"))
+                line(body, ("window",), boss.get("window"), label="Konter", role="success")
+            if boss.get("attacks"):
+                body = self._card(parent, context, "attacks", "Angriffe & Phasen", tone="danger")
+                self._render_boss_attacks(body, boss, line)
+        elif compact_text:
+            body = self._card(parent, context, "quick", "Kampf auf einen Blick", tone="info")
+            for path, text in self._boss_quick_lines(boss):
+                line(body, path, text, marker=True)
+        body = self._card(parent, context, "reward", self._boss_reward_title(boss), tone="quest")
+        self._render_boss_reward(body, boss, line)
+        if not compact:
+            self._source_card(parent, context, boss.get("sources") or ())
 
     def available_builds(self):
         builds = self.data.get("builds", [])
@@ -386,24 +563,45 @@ class CompanionPanel:
         eligible = (row for row in reversed(stages) if row["min_level"] <= min(level, 100))
         return max(eligible, key=lambda row: row["min_level"], default=min(stages, key=lambda row: row["min_level"]))
 
-    def stage_for_level(self, build, level):
+    def stage_for_level(self, build, level, campaign_section=""):
         stages = build["stages"]
         if self.build_id == build["id"] and self.stage_id:
             selected = next((row for row in stages if row["id"] == self.stage_id), None)
             if selected is not None:
                 return selected
-        return self.auto_stage(build, level)
+        return self.automatic_stage(build, level, campaign_section)[0]
 
-    def _build_overview(self, parent, context, build, language):
-        parts = {key: editorial_lines(build, key, language) for key in BUILD_TOPICS}
-        if not any(parts.values()):
-            return
+    @classmethod
+    def automatic_stage(cls, build, level, campaign_section):
+        if campaign_section:
+            stages = [stage for stage in build["stages"] if stage.get("guide_section") == campaign_section]
+            if stages:
+                return cls.auto_stage({"stages": stages}, level), "auto"
+        stage = cls.auto_stage(build, level)
+        if stage.get("manual_phase") or stage["min_level"] > 100:
+            return stage, "manual"
+        return stage, "preview" if stage["min_level"] > min(level, 100) else "auto"
+
+    def _build_overview(self, body, build, language):
         english = language == "en"
-        body = self._card(parent, context, "overview", "Build overview" if english else "Build-Überblick",
-                          closed=True, neutral=True,
-                          fold_labels=("Show", "Hide") if english else ("Einblenden", "Ausblenden"))
+        window = self.overlay
+        switch = window.build_guide_button(body, "Switch build" if english else "Build wechseln",
+                                           self._choose_another_build)
+        switch.pack(anchor="w", padx=window.layout.px(4), pady=(0, window.layout.px(4)))
+        parts = {key: editorial_lines(build, key, language) for key in BUILD_TOPICS}
+        facts = guide_facts(build, language)
+        author = build.get("author")
+        if author:
+            self._row(body, author, points=10, lead="Author" if english else "Autor")
+        if not (author or facts or any(parts.values())):
+            self._row(body, "No build description saved." if english else "Keine Build-Beschreibung hinterlegt.",
+                      tone="muted")
         for line in parts["overview"]:
             self._row(body, line)
+        fact_labels = {"playstyle": ("Spielstil", "Playstyle"), "budget": ("Budget", "Budget"),
+                       "difficulty": ("Schwierigkeit", "Difficulty")}
+        for key, value in facts.items():
+            self._row(body, value, points=10, lead=fact_labels[key][english])
         for key, glyph in (("strengths", "+"), ("weaknesses", "−")):
             if not parts[key]:
                 continue
@@ -419,20 +617,29 @@ class CompanionPanel:
             for line in parts[key]:
                 self._row(content, line)
 
-    def open_planner_website(self):
+    def open_planner_website(self, url=BUILD_PLANNER_URL):
         window = self.overlay
         try:
-            if webbrowser.open(BUILD_PLANNER_URL):
+            if webbrowser.open(url):
                 return
         except webbrowser.Error:
             pass
         window.flash("Could not open the browser." if window.app.language == "en"
                      else "Der Browser konnte nicht geöffnet werden.")
 
+    @staticmethod
+    def _wrap_build_button(button, inset):
+        def fit(event):
+            width = max(1, event.width - inset)
+            if button.winfo_pixels(button.cget("wraplength")) != width:
+                button.configure(wraplength=width)
+
+        button.bind("<Configure>", fit, add="+")
+
     def _build_button(self, parent, label, icon, command, *, class_name=""):
         window = self.overlay
         button = window.small_button(parent, label, command)
-        size = window.layout.px(18 if class_name else 15)
+        size = window.layout.content_px(18 if class_name else 15)
         photo = build_class_photo(button, class_name, size)
         if photo is None:
             window._set_hud_icon(button, icon, size, window.theme.accent)
@@ -447,27 +654,22 @@ class CompanionPanel:
         en = app.language == "en"
         key = build["id"]
         local = key in app.build_import_store.plans
-        source = ("Local" if en else "Lokal") if local else "Guide"
+        source = ("Local" if en else "Lokal") if local else ""
         title_row = window._favorite_heading(parent, ("builds", key), build["name"], with_content=True)
-        show_labels = app.hud_icon_labels
-        if show_labels:
-            actions = FlowRow(parent, bg=window.hud_bg, gap=window.layout.px(4))
-            actions.pack(fill="x", pady=(0, window.layout.px(4)))
-        else:
-            actions = tk.Frame(title_row, bg=window.hud_bg)
-            actions.pack(side="right", anchor="n", padx=(window.layout.px(4), 0))
-        label = "Switch build" if en else "Build wechseln"
-        action = self._build_button(actions, label, "switch", window._lookup_home)
-        if show_labels:
-            actions.reflow()
-        else:
-            action.configure(compound="none", padx=window.layout.px(3))
-            action.pack(side="left")
-        heading = tk.Label(title_row, text=f"{build['name']}  ·  {source}",
-                           font=window.title_font(13, "bold"), fg=window.theme.accent,
-                           bg=window.hud_bg, anchor="w", justify="left")
+        title_row.pack_configure(padx=window.layout.px(4))
+        overview = self.build_topic == "overview"
+        caption = " · ".join(filter(None, (build["name"], source)))
+        heading = window.build_guide_button(title_row, f"{caption}  {'▴' if overview else '▾'}",
+                                            lambda: self._open_build_page(None if overview else "overview"),
+                                            selected=overview)
+        heading.configure(font=window.title_font(12, "bold"), compound="left", anchor="w", justify="left", width=1)
+        icon_size = window.layout.content_px(20)
+        photo = build_class_photo(heading, build_entry_class(build), icon_size)
+        if photo:
+            heading.configure(image=photo)
+            heading.hud_icon = photo
         heading.pack(side="left", fill="x", expand=True, pady=(0, window.layout.px(3)))
-        heading.bind("<Configure>", lambda event: heading.configure(wraplength=max(1, event.width)))
+        self._wrap_build_button(heading, window.layout.px(18) + (icon_size if photo else 0))
 
     def _build_choices(self, parent, builds, *, manage_local=False):
         window, app = self.overlay, self.overlay.app
@@ -509,13 +711,15 @@ class CompanionPanel:
             label = "No builds saved." if en else "Keine Builds gespeichert."
             self._row(parent, label, tone="muted")
 
-    def _render_build(self, parent, mode, level):
+    def _render_build(self, parent, level, *, campaign_section=""):
         window = self.overlay
         language = window.app.language
         english = language == "en"
         build = self.current_build()
         if not build:
             self.build_id = self.stage_id = ""
+            self.build_topic = None
+            self.build_phases_expanded = False
             window.build_reference_context = ()
             window.build_gem_ids = ()
             window._favorite_heading(parent, ("menu", "build"), "Build guide" if english else "Build-Guide")
@@ -525,81 +729,280 @@ class CompanionPanel:
         if self.build_id != build["id"]:
             self.build_id = build["id"]
             self.stage_id = ""
-            self.expanded = False
+            self.build_topic = None
+            self.build_phases_expanded = False
         stages = build["stages"]
         if self.stage_id and not any(row["id"] == self.stage_id for row in stages):
             self.stage_id = ""
-        selected = self.stage_for_level(build, level)
+        selected = self.stage_for_level(build, level, campaign_section)
         stage = stage_view(selected, language, keep_references=True)
         self.overlay.build_reference_context = (build["id"], stage["id"])
         self.overlay.build_gem_ids = equipped_gem_ids(stage)
-        gap = self.overlay.layout.px(3)
-        self._build_heading(parent, build)
-        automatic = self.auto_stage(build, level)
-        auto_mode = "Auto" if automatic["min_level"] <= min(level, 100) else ("Preview" if english else "Vorschau")
-        auto_label = phase_label(automatic, language)
-        self._controls(parent, [f"{auto_mode} · {auto_label}", *(phase_label(row, language) for row in stages)],
-                       0 if not self.stage_id else stages.index(selected) + 1,
-                       lambda index: self._pick_stage(stages[index - 1]["id"] if index else ""), gap=gap)
-        self._build_overview(parent, ("build", build["id"]), build, language)
         context = ("build", build["id"], stage["id"])
-        compact = mode == "veteran"
-        quick = stage.get("quick")
-        craft = stage.get("craft", [])
-        next_step = stage.get("next") or (craft[0] if craft else None)
-        if next_step:
-            action_key = "quick" if next_step == quick else "next"
-            body = self._card(parent, context, action_key, "Als Nächstes", tone="success", pinned=True)
-            self._row(body, next_step, marker=True, task=hud_check_id(*context, action_key))
-            for index, line in enumerate(stage["nextSteps"][1:], 1):
-                self._row(body, line, marker=True, task=hud_check_id(*context, action_key, index))
-        playstyle = [line for line in stage["playstyle"] if line != next_step]
-        if playstyle:
-            body = self._card(parent, context, "quick", "Spielweise", closed=compact and bool(next_step))
-            for line in playstyle:
-                self._row(body, line)
-        for key, tone in (("why", "info"), ("quests", "quest")):
-            if stage[key]:
-                body = self._card(parent, context, key, PHASE_TOPICS[key][english], tone=tone, closed=True)
-                for index, line in enumerate(stage[key]):
-                    self._row(body, line, marker=key == "quests",
-                              task=hud_check_id(*context, key, index) if key == "quests" else None)
-
         upgrades = [row for row in GUIDE.get("upgrades", [])
                     if row["scope"] == build["id"] and row.get("stage") == stage["id"]]
+        tasks = self._build_tasks(context, stage, upgrades, language)
+        tiles = self._build_tiles_for_stage(build, context, stage, upgrades, tasks, language)
+        if self.build_topic != "overview" and self.build_topic not in tiles:
+            self.build_topic = None
+        self._build_heading(parent, build)
+        automatic, selection_mode = self.automatic_stage(build, level, campaign_section)
+        self._build_phase_picker(parent, stages, selected, automatic, selection_mode, language)
+        if self.build_phases_expanded:
+            return
+        if self.build_topic:
+            if self.build_topic == "overview":
+                title = "Build overview" if english else "Build-Überblick"
+                render = partial(self._build_overview, build=build, language=language)
+            else:
+                title, _, render, _, _ = tiles[self.build_topic]
+            action = self._open_build_page
+            if self.build_topic != "overview" and getattr(window, "build_from_lookup", False):
+                action = partial(window.select_guide_section, "lookup")
+            back = ("← Back" if english else "← Zurück", action)
+            render(self._card(parent, context, self.build_topic, title, tone="build", pinned=True,
+                              header_action=back))
+            return
+        self._build_now(parent, tasks, english)
+        self._render_build_tiles(parent, tiles, build_planner_url(build, language))
+
+    def _build_phase_picker(self, parent, stages, selected, automatic, selection_mode, language):
+        window = self.overlay
+        px = window.layout.px
+        modes = {"auto": ("Auto", "Auto"), "preview": ("Vorschau", "Preview"), "manual": ("Phase wählen", "Select phase")}
+        auto_caption = f"{modes[selection_mode][language == 'en']} · {phase_label(automatic, language)}"
+        active = stages.index(selected)
+        row = tk.Frame(parent, name="build_phase_picker", bg=window.hud_bg, width=1)
+        row.pack(fill="x", padx=px(4), pady=(0, px(3)))
+        row.columnconfigure(1, weight=1)
+        caption = phase_label(selected, language) if self.stage_id else auto_caption
+        selector = window.build_guide_button(row, f"{caption}  {'▴' if self.build_phases_expanded else '▾'}",
+                                             self._toggle_build_phases, selected=True)
+        selector.configure(width=1, justify="center", padx=px(4), pady=px(1))
+        selector.grid(row=0, column=1, sticky="nsew")
+        self._phase_focus_target = selector
+        for event in ("<Return>", "<KP_Enter>", "<space>"):
+            selector.bind(event, self._phase_key)
+        if not self.build_phases_expanded:
+            selector.bind("<Down>", self._phase_key)
+        self._wrap_build_button(selector, px(12))
+        if window.desktop_mode:
+            for event in WHEEL_EVENTS:
+                selector.bind(event, window.scroll_guide)
+
+        if len(stages) > 1:
+            row.columnconfigure((0, 2), minsize=window.layout.content_px(25), uniform="phase_arrows")
+            for glyph, column, index, gap in (("‹", 0, active - 1, (0, px(2))), ("›", 2, active + 1, (px(2), 0))):
+                available = 0 <= index < len(stages)
+                button = window.build_guide_button(row, glyph, lambda index=index: self._pick_stage(stages[index]["id"]))
+                button.configure(width=1, font=window.ui_font(10, "bold"), padx=0, pady=0,
+                                 state="normal" if available else "disabled", cursor="hand2" if available else "arrow")
+                button.grid(row=0, column=column, sticky="nsew", padx=gap)
+                for event in ("<Return>", "<KP_Enter>", "<space>"):
+                    button.bind(event, self._phase_key)
+
+        if self.build_phases_expanded:
+            choices = tk.Frame(parent, name="build_phase_choices", bg=window.hud_bg, width=1)
+            choices.pack(fill="x", padx=px(4))
+            entries = [("", auto_caption), *((stage["id"], phase_label(stage, language)) for stage in stages)]
+            for index, (stage_id, label) in enumerate(entries):
+                current = stage_id == self.stage_id
+                button = window.build_guide_button(choices, f"✓  {label}" if current else label,
+                                                   lambda stage_id=stage_id: self._pick_stage(stage_id), selected=current)
+                button.configure(width=1, anchor="w", justify="left", padx=px(4), pady=px(1))
+                button.pack(fill="x", pady=(0, px(2)))
+                self._wrap_build_button(button, px(12))
+                if current:
+                    self._phase_focus_target = button
+                if index:
+                    button.bind("<Up>", lambda event: event.widget.tk_focusPrev().focus_set() or "break")
+                if index + 1 < len(entries):
+                    button.bind("<Down>", lambda event: event.widget.tk_focusNext().focus_set() or "break")
+                for event in ("<Return>", "<KP_Enter>", "<space>", "<Escape>"):
+                    button.bind(event, self._phase_key)
+            selector.bind("<Escape>", self._phase_key)
+
+    def _phase_key(self, event):
+        if event.keysym == "Escape":
+            self._toggle_build_phases()
+        else:
+            event.widget.invoke()
+        # A phase change rebuilds the reader, including the focused button.
+        self._phase_focus_target.focus_set()
+        return "break"
+
+    def _toggle_build_phases(self, _event=None):
+        self.build_phases_expanded = not self.build_phases_expanded
+        self.overlay.refresh_guide()
+
+    def _open_build_page(self, topic=None):
+        self.build_phases_expanded = False
+        self.build_topic = topic
+        self.overlay.refresh_guide()
+
+    def _choose_another_build(self):
+        self.build_topic = None
+        self.overlay._lookup_home()
+
+    @staticmethod
+    def _build_tasks(context, stage, upgrades, language):
+        # Keep the same keys existing profiles have saved. A loadout or gear note alone is not a task.
+        role = "quick" if stage["next"] == stage["quick"] else "next"
+        first = hud_check_id(*context, role)
+        return {
+            "next": [(line, hud_check_id(*context, role, index) if index else first)
+                     for index, line in enumerate(stage["nextSteps"]) if line != stage.get("reference_next")],
+            "quests": [(line, hud_check_id(*context, "quests", index)) for index, line in enumerate(stage["quests"])],
+            "craft": [(row["body"].get(language, row["body"]["de"]), hud_check_id(*context, "upgrade", index))
+                      for index, row in enumerate(upgrades)],
+        }
+
+    def _build_now(self, parent, groups, english):
+        window = self.overlay
+        checks = window.app.checklist["checked"] if window.app.checklist_enabled else {}
+        tasks = [task for group in groups.values() for task in group]
+        body, _ = window.guide_now_card(parent, "Now" if english else "Jetzt", tone="build")
+        if not tasks:
+            label = "This phase has no written tasks." if english else "Für diese Phase sind keine Aufgaben hinterlegt."
+            self._row(body, label, tone="muted")
+            return
+        remaining = [(text, task) for text, task in tasks if not checks.get(task)]
+        if window.app.checklist_enabled:
+            count = f"{len(tasks) - len(remaining)} / {len(tasks)}"
+            label = f"{count} phase tasks done" if english else f"{count} Aufgaben dieser Phase erledigt"
+            self._row(body, label, tone="muted", points=9)
+        if not remaining:
+            label = "All phase tasks checked off." if english else "Alle Aufgaben dieser Phase sind abgehakt."
+            self._row(body, label, tone="success")
+            return
+        current, check_id = remaining[0]
+        self._row(body, current, points=13, font=window.ui_font(13, "bold"))
+        if len(remaining) > 1:
+            self._row(body, remaining[1][0], tone="muted", points=10, lead="Next" if english else "Danach")
+        if window.app.checklist_enabled:
+            def confirm():
+                if window.app.check_item(check_id, True):
+                    window.refresh_guide()
+
+            window.guide_now_actions(body, english, confirm)
+
+    def searchable_build_sections(self, language):
+        builds = tuple(self.available_builds())
+        cached = getattr(self, "_build_search_index", None)
+        if cached and cached[0] == language and len(builds) == len(cached[1]) and all(
+                current is previous for current, previous in zip(builds, cached[1])):
+            return cached[2]
+        entries = []
+        for build in builds:
+            for raw_stage in build["stages"]:
+                stage = stage_view(raw_stage, language, keep_references=True)
+                context = ("build", build["id"], stage["id"])
+                upgrades = [row for row in GUIDE.get("upgrades", ()) if (row["scope"], row.get("stage")) == context[1:]]
+                tasks = self._build_tasks(context, stage, upgrades, language)
+                tiles = self._build_tiles_for_stage(build, context, stage, upgrades, tasks, language, search_terms=True)
+                for topic, (title, _, _, terms, _) in tiles.items():
+                    phase = phase_label(raw_stage, language)
+                    subtitle = " · ".join(filter(None, (build["name"], phase)))
+                    entries.append(make("build-section", title, (build["id"], stage["id"], topic),
+                                        details=(subtitle,), aliases=(plain_guide_text(term) for term in terms)))
+        self._build_search_index = language, builds, entries
+        return entries
+
+    def _build_tiles_for_stage(self, build, context, stage, upgrades, tasks, language, *, search_terms=False):
+        english = language == "en"
+        tiles = {}
+
+        def add(key, title, icon, render, terms, *, artwork=""):
+            tiles[key] = (title, icon, render, terms, artwork or BUILD_TILE_ART.get(key, ""))
+
+        if tasks["next"]:
+            title = "Tasks" if english else "Aufgaben"
+            add("next", title, "checklist", partial(self._build_task_rows, tasks["next"]),
+                [line for line, _ in tasks["next"]])
+
         loadout = stage_loadout(stage, language)
+        playstyle = [line for line in stage["playstyle"] if line != stage["next"]]
+        if note := stage.get("reference_next"):
+            playstyle.append(note)
+        if playstyle:
+            title = "How to play" if english else "Spielweise"
+            skill_icon = next((group.skill.icon for group in loadout.gems if group.skill.icon), "")
+            add("playstyle", title, "build", partial(self._build_rows, playstyle), playstyle, artwork=skill_icon)
+
+        def asset_names(asset):
+            record = asset.record or {}
+            return (asset.name, record.get("name", ""), record.get("de", ""), asset.note)
+
+        loadout_terms = {
+            "skills": [text for group in loadout.gems for gem in (group.skill, *group.sockets)
+                       for text in asset_names(gem)],
+            "craft": [text for item in loadout.items for text in (
+                slot_label(item.slot, language), *(asset_names(item.item) if item.item else ()),
+                item.goal, item.base, item.mod)],
+            "passives": [text for path in loadout.passives for node in path.nodes for text in asset_names(node)],
+        } if search_terms else {}
         sections = (
-            ("skills", ("Fertigkeiten & Supports", "Skills & Supports", "Skills & supports"), loadout.gems),
-            ("craft", ("Ausrüstung & Crafting", "Gear & Crafting", "Gear & crafting"), loadout.items),
-            ("passives", ("Passivbaum & Aszendenz", "Passives & Ascendancy", "Passives & ascendancy"), loadout.passives),
+            ("skills", ("Fertigkeiten & Supports", "Skills & Supports", "Skills & supports"), "gem", loadout.gems),
+            ("craft", ("Ausrüstung & Crafting", "Gear & Crafting", "Gear & crafting"), "inventory", loadout.items),
+            ("passives", ("Passivbaum & Aszendenz", "Passives & Ascendancy", "Passives & ascendancy"), "passive",
+             loadout.passives),
         )
-        section_tones = {"skills": "gem", "craft": "quest", "passives": "optional"}
-        for key, labels, structured in sections:
+        for key, labels, icon, structured in sections:
             lines = list(dict.fromkeys(stage.get(key, [])))
             tree_url = loadout.tree_url if key == "passives" else ""
             if key == "craft":
-                lines = [line for line in lines if line != next_step]
+                lines = [line for line in lines if line != stage["next"]]
             if lines or structured or tree_url or (key == "craft" and upgrades):
-                body = self._build_loadout_card(parent, context, key, display_label(labels, language),
-                                                section_tones[key], compact, structured, tree_url, stage.get("passiveSetup"))
-                for line in lines:
-                    self._row(body, line)
+                render = partial(self._build_loadout_body, context, key, structured, tree_url, stage.get("passiveSetup"),
+                                 lines, upgrades, tasks["craft"], language)
+                terms = [*labels, *lines, *loadout_terms.get(key, ())]
                 if key == "craft":
-                    for index, upgrade in enumerate(upgrades):
-                        self._row(body, upgrade["title"].get(language, upgrade["title"]["de"]), tone="gold", points=10)
-                        self._row(body, upgrade["body"].get(language, upgrade["body"]["de"]),
-                                  task=hud_check_id(*context, "upgrade", index))
+                    terms.extend(line for line, _ in tasks["craft"])
+                add(key, display_label(labels, language), icon, render, terms)
 
+        if tasks["quests"]:
+            add("quests", PHASE_TOPICS["quests"][english], "quest",
+                partial(self._build_task_rows, tasks["quests"]), [line for line, _ in tasks["quests"]])
+        if stage["why"]:
+            add("why", PHASE_TOPICS["why"][english], "detailed", partial(self._build_rows, stage["why"]), stage["why"])
         if build.get("glossary"):
-            body = self._card(parent, context, "glossary", "Begriffe erklären", closed=True)
-            for term, meaning in build["glossary"].items():
-                self._row(body, term, tone="gold")
-                self._row(body, meaning)
-        self._source_card(parent, context, stage.get("sources", build.get("sources", [])))
+            title = ui_text("Begriffe erklären", language)
+            add("glossary", title, "learn", partial(self._build_glossary, build["glossary"]),
+                [text for pair in build["glossary"].items() for text in pair])
+        return tiles
 
-    def _build_loadout_card(self, parent, context, key, title, tone, closed, structured, tree_url, passive_setup):
+    def _render_build_tiles(self, parent, tiles, planner_url):
         window = self.overlay
-        body = self._card(parent, context, key, title, tone=tone, closed=closed)
+        matches = [(key, title, icon, artwork, partial(self._open_build_page, key))
+                   for key, (title, icon, _, _, artwork) in tiles.items()]
+        if planner_url:
+            title = "Open in web planner" if window.app.language == "en" else "Im Build-Planer öffnen"
+            matches.append(("web", title, "external", BUILD_TILE_ART["web"], partial(self.open_planner_website, planner_url)))
+        if not matches:
+            return
+
+        topics = window.guide_topic_grid(parent, responsive=True)
+        for index, (key, title, icon, artwork, action) in enumerate(matches):
+            short_label = display_label(BUILD_TILE_SHORT_LABELS.get(key, ("", "", "")), window.app.language)
+            window.guide_topic_button(topics, title, icon, "build", action,
+                                      index=index, short_label=short_label, artwork=artwork)
+
+    def _build_rows(self, lines, body):
+        for line in lines:
+            self._row(body, line)
+
+    def _build_task_rows(self, rows, body):
+        for line, task in rows:
+            self._row(body, line, marker=True, task=task)
+
+    def _build_glossary(self, glossary, body):
+        for term, meaning in glossary.items():
+            self._row(body, term, tone="gold")
+            self._row(body, meaning)
+
+    def _build_loadout_body(self, context, key, structured, tree_url, passive_setup, lines, upgrades, upgrade_tasks,
+                            language, body):
+        window = self.overlay
         if key == "skills":
             render_gems(window, body, structured)
         elif key == "craft":
@@ -612,9 +1015,14 @@ class CompanionPanel:
             render_passive_list(window, body, structured, view, passive_setup)
             if tree_url and not view:
                 render_tree_link(window, body, tree_url)
-        return body
+        self._build_rows(lines, body)
+        if key == "craft":
+            for upgrade, (line, task) in zip(upgrades, upgrade_tasks):
+                title = upgrade["title"].get(language, upgrade["title"]["de"])
+                self._row(body, title, tone="gold", points=10)
+                self._row(body, line, task=task)
 
     def _pick_stage(self, stage_id):
         self.stage_id = stage_id
-        self.expanded = False
+        self.build_phases_expanded = False
         self.overlay.refresh_guide()

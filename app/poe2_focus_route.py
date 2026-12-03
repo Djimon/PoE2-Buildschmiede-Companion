@@ -1,7 +1,11 @@
-"""Short Act 1 instructions driven by the current area and confirmed checklist goals."""
+"""Campaign instructions driven by the current area and confirmed checklist goals."""
 from dataclasses import dataclass
 
+from poe2_focus_act2 import ACT_TWO_ZONES, act_two_steps
+from poe2_focus_act3 import ACT_THREE_ZONES, act_three_steps
+from poe2_focus_act4 import ACT_FOUR_ZONES, act_four_steps
 from poe2_language import CATALOG, display_label
+from poe2_focus_steps import step
 from poe2_r18_features import area_key
 
 
@@ -12,18 +16,6 @@ class FocusView:
     check_id: str | None
     previous_check_id: str | None
     next_zone: str | None
-
-
-@dataclass(frozen=True)
-class FocusStep:
-    text: tuple[str, str, str]
-    check: str | None = None
-    destination: str | None = None
-    blocks_exit: bool = False
-
-
-def step(de, hybrid, en, *, check=None, to=None, blocks_exit=False):
-    return FocusStep((de, hybrid, en), check, to, blocks_exit)
 
 
 FIRST_GEM = "run:hud-c08cfb3505695fb4d9e52eaa"
@@ -303,12 +295,27 @@ AREA_STEPS = {
 }
 
 LOCALIZED_ZONE_KEYS = {
-    area_key(row["de"]): key for key, row in CATALOG.get("areas", {}).items() if row.get("de")
+    area_key(row["de"]): area_key(row.get("en") or key)
+    for key, row in CATALOG.get("areas", {}).items() if row.get("de")
 }
 ZONE_ALIASES = {
     "freydorn": "freythorn",
     "iron manor": "ogham manor",
     "ackerlande von ogham": "ogham farmlands",
+    "dreadnaught": "dreadnought",
+    "dreadnaught vanguard": "dreadnought vanguard",
+    "vorhut der festungskarawane": "dreadnought vanguard",
+    "utzaal (past)": "utzaal",
+    "black chambers (past)": "black chambers",
+    "ziggurat encampment (present)": "ziggurat encampment",
+    "fernstation": "deserted post",
+    "brunnen der seelen": "well of souls",
+    "shark pit": "whakapanu island",
+}
+LATER_ACT_ROUTES = {
+    **dict.fromkeys(ACT_TWO_ZONES, act_two_steps),
+    **dict.fromkeys(ACT_THREE_ZONES, act_three_steps),
+    **dict.fromkeys(ACT_FOUR_ZONES, act_four_steps),
 }
 
 
@@ -381,6 +388,8 @@ def _cemetery_steps(checked):
 
 
 def _steps(zone, checked, recent):
+    if route := LATER_ACT_ROUTES.get(zone):
+        return route(zone, checked, recent)
     if zone == "clearfell encampment":
         return _town_steps(checked, recent)
     if zone == "cemetery of the eternals":
@@ -448,16 +457,19 @@ def focus_view(zone, checked, language, visited=()):
         return None
 
     current = pending[0]
-    following = pending[1:2] if not current.destination else []
-    if current.blocks_exit and following and following[0].destination:
+    first_act = key not in LATER_ACT_ROUTES
+    following = pending[1:2] if first_act and not current.leaves_area else []
+    if current.blocks_exit and following and following[0].leaves_area:
         following = []
 
     past = None
-    for item in steps:
-        if item is current:
-            break
-        if item.check and checked.get(item.check):
-            past = item.check
+    # Later acts can reorder their steps after a hand-in. The HUD uses its actual confirmation order there.
+    if first_act:
+        for item in steps:
+            if item is current:
+                break
+            if item.check and checked.get(item.check):
+                past = item.check
     return FocusView(
         display_label(current.text, language),
         display_label(following[0].text, language) if following else "",

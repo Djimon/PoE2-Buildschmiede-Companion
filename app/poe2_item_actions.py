@@ -70,7 +70,7 @@ def _download_trade_leagues():
     try:
         with closing(HTTPSConnection(TRADE_HOST, timeout=4)) as connection:
             connection.request("GET", TRADE_LEAGUE_PATH, headers={
-                "Accept": "application/json", "User-Agent": f"Buildschmiede Companion/{BUILD_LABEL}",
+                "Accept": "application/json", "User-Agent": f"Buildschmiede Runbook/{BUILD_LABEL}",
             })
             response = connection.getresponse()
             if response.status != 200:

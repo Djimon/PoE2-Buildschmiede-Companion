@@ -1,9 +1,9 @@
 #!/bin/sh
-# PoE2 Ingame Guide for Linux (X11 or XWayland).
+# Buildschmiede Runbook for Linux (X11 or XWayland).
 #
-# Start:   sh PoE2-Guide-starten.sh      (works even without the executable flag)
-#    or:   ./PoE2-Guide-starten.sh
-# Option:  POE2_SCALE=1.5 sh PoE2-Guide-starten.sh   (fixed scale for HiDPI or mixed-DPI setups)
+# Start:   sh Buildschmiede-Runbook-starten.sh      (works even without the executable flag)
+#    or:   ./Buildschmiede-Runbook-starten.sh
+# Option:  POE2_SCALE=1.5 sh Buildschmiede-Runbook-starten.sh   (fixed scale for HiDPI or mixed-DPI setups)
 #
 # Started by double-click there is no terminal: errors then appear as a dialog
 # (zenity, kdialog, notify-send or xmessage) and in app/userdata/start.log.
@@ -24,13 +24,13 @@ say() {
         return
     fi
     if command -v zenity >/dev/null 2>&1; then
-        zenity --error --title="PoE2 Companion" --no-wrap --text="$1" 2>/dev/null
+        zenity --error --title="Buildschmiede Runbook" --no-wrap --text="$1" 2>/dev/null
     elif command -v kdialog >/dev/null 2>&1; then
-        kdialog --title "PoE2 Companion" --error "$1" 2>/dev/null
+        kdialog --title "Buildschmiede Runbook" --error "$1" 2>/dev/null
     elif command -v notify-send >/dev/null 2>&1; then
-        notify-send "PoE2 Companion" "$1" 2>/dev/null
+        notify-send "Buildschmiede Runbook" "$1" 2>/dev/null
     elif command -v xmessage >/dev/null 2>&1; then
-        xmessage -center "$1" 2>/dev/null
+        xmessage -center -title "Buildschmiede Runbook" "$1" 2>/dev/null
     fi
     printf '%s\n' "$1" >&2
 }
@@ -60,7 +60,7 @@ fi
 if [ -z "${DISPLAY:-}" ]; then
     say "Kein X11-Display gefunden.
 Unter Wayland wird XWayland benötigt (bei KDE Plasma und GNOME Standard).
-Über SSH oder in einer reinen Konsole startet der Guide nicht."
+Über SSH oder in einer reinen Konsole startet das Runbook nicht."
     exit 1
 fi
 
@@ -74,7 +74,7 @@ log="$app/userdata/start.log"
 "$python" -B "$app/poe2_standalone_overlay.py" "$@" 2>>"$log"
 status=$?
 if [ "$status" -ne 0 ]; then
-    say "Der Guide wurde mit Fehler $status beendet.
+    say "Das Runbook wurde mit Fehler $status beendet.
 Details: $log
 $(tail -n 8 "$log" 2>/dev/null)"
 fi

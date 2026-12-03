@@ -5,14 +5,19 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from pathlib import Path
+from tkinter import TclError
 from tkinter import font as tkfont
+from poe2_files import replace_file
 
 
 HUD_SIZE = (432, 368)
 HUD_MIN_SIZE = (340, 275)
-SECOND_MONITOR_MAX_WIDTH = 1000
-SECOND_MONITOR_DEFAULT_WIDTH = 680
+VERTICAL_HUD_MIN_HEIGHT = 54
+SECOND_MONITOR_DEFAULT_SIZE = (680, 520)
+SECOND_MONITOR_CONTENT_SCALE = 1.15
+ABSOLUTE_WINDOW_GEOMETRY = re.compile(r"\d+x\d+\+(-?\d+)\+(-?\d+)")
 
 
 class OverlayLayout:
@@ -33,8 +38,9 @@ class OverlayLayout:
         self._top_bar_position = None
         self.top_bar_content_height = 0
         self.second_monitor = second_monitor
-        self._classic_width = None
-        self._second_monitor_width = None
+        self.unrestricted_preview = False
+        self._classic_geometry = None
+        self._desktop_geometry = None
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
             if isinstance(saved, dict):
@@ -49,18 +55,28 @@ class OverlayLayout:
                 x, y = saved.get("top_bar_x"), saved.get("top_bar_y")
                 if type(x) is int and type(y) is int:
                     self._top_bar_position = x, y
-                second_width = saved.get("second_monitor_width")
-                if type(second_width) is int and second_width > 0:
-                    self._second_monitor_width = second_width
+                desktop = tuple(saved.get(f"second_monitor_{key}") for key in ("x", "y", "width", "height"))
+                if all(type(value) is int for value in desktop) and min(desktop[2:]) > 0:
+                    self._desktop_geometry = desktop
+                elif type(desktop[2]) is int and desktop[2] > 0:
+                    # Older profiles saved only the independent desktop width.
+                    self._desktop_geometry = self.x, self.y, desktop[2], self.height
         except (OSError, ValueError):
             pass
         self.scale = min(160, max(80, self.scale))
         if second_monitor:
-            self._classic_width = self.width
-            self.width = self._second_monitor_width or max(self.width, self.px(SECOND_MONITOR_DEFAULT_WIDTH))
+            self._classic_geometry = self.x, self.y, self.width, self.height
+            self.x, self.y, self.width, self.height = self._desktop_start_geometry()
 
     def px(self, length):
         return max(1, round(length * self.dpi / 96))
+
+    @property
+    def content_scale(self):
+        return SECOND_MONITOR_CONTENT_SCALE if self.second_monitor else 1.0
+
+    def content_px(self, length):
+        return self.px(length * self.content_scale)
 
     def font(self, family, points, weight="normal"):
         key = (family, points, weight)
@@ -71,7 +87,7 @@ class OverlayLayout:
         return self.fonts[key]
 
     def _font_pixels(self, points):
-        return -max(8, round(points * self.dpi / 72 * self.scale / 100))
+        return -max(8, round(points * self.dpi / 72 * self.scale / 100 * self.content_scale))
 
     def sync_dpi(self):
         dpi = self.native.dpi_for_window(self.native.hwnd(self.window)) if self.native else 0
@@ -89,7 +105,7 @@ class OverlayLayout:
 
     def restore(self):
         self.window.update_idletasks()
-        if self.has_geometry:
+        if self.has_geometry or self.second_monitor and self._desktop_geometry is not None:
             self.place(self.x, self.y, self.width, self.height)
             self.sync_dpi()
             return
@@ -101,8 +117,9 @@ class OverlayLayout:
         width, height = HUD_SIZE
         for _ in range(2):
             desired_width = self.width if self.second_monitor else self.px(width)
+            desired_height = self.height if self.second_monitor else self.px(height)
             w = min(desired_width, self._width_limit(left, right, bottom - top))
-            h = min(self.px(height), round((bottom - top) * .63))
+            h = min(desired_height, round((bottom - top) * .63))
             x, y = (left + right - w) // 2, (top + bottom - h) // 2
             self.place(x, y, w, h)
             if not self.sync_dpi():
@@ -122,29 +139,64 @@ class OverlayLayout:
             x, y, _, height = self._standard_geometry
             self._standard_geometry = x, y, width, height
         else:
-            self.place(self.x, self.y, width, self.height)
+            self.place(self.x, self.y, width, self.height,
+                       monitor_geometry=(self.x, self.y, self.width, self.height))
         self.save()
 
     def set_second_monitor(self, enabled):
         if enabled == self.second_monitor:
             return
-        width = self.standard_width
-        self.second_monitor = enabled
         if enabled:
-            self._classic_width = width
-            width = self._second_monitor_width or max(width, self.px(SECOND_MONITOR_DEFAULT_WIDTH))
+            if self.top_bar:
+                self.set_top_bar(False, 0)
+            else:
+                self.finish()
+            normal_height = self.expanded_height if self.collapsed_height is not None else self.height
+            self._classic_geometry = self.x, self.y, self.width, normal_height
+            bounds = self._desktop_start_geometry()
         else:
-            self._second_monitor_width = width
-            width = self._classic_width
-            self._classic_width = None
-        if self.top_bar:
-            x, y, _, height = self._standard_geometry
-            left, top, right, bottom = self._work_area(x, y, width, height)
-            self._standard_geometry = x, y, min(width, self._width_limit(left, right, bottom - top)), height
-        elif self.has_geometry:
-            self.place(self.x, self.y, width, self.height)
+            self.capture_desktop_geometry()
+            bounds = self._classic_geometry
+            self._classic_geometry = None
+        self.second_monitor = enabled
+        self._resize_fonts()
+        self.collapsed_height = None
+        if self.has_geometry:
+            self.place(*bounds)
         else:
-            self.width = width
+            self.x, self.y, self.width, self.height = bounds
+
+    def _desktop_start_geometry(self):
+        if self._desktop_geometry is not None:
+            return self._desktop_geometry
+        width, height = (self.px(dimension) for dimension in SECOND_MONITOR_DEFAULT_SIZE)
+        return self.x, self.y, max(width, self.width), max(height, self.height)
+
+    def capture_desktop_geometry(self):
+        """Record normal window bounds from the window manager without re-placing it."""
+        if not self.second_monitor or not self.window.winfo_ismapped() or self._desktop_window_not_normal():
+            return False
+        width, height = self.window.winfo_width(), self.window.winfo_height()
+        if min(width, height) <= 1:
+            return False
+        # X11 winfo_x/y can include the client offset inside the WM's frame.
+        position = ABSOLUTE_WINDOW_GEOMETRY.fullmatch(self.window.wm_geometry())
+        x, y = map(int, position.groups()) if position else (self.window.winfo_x(), self.window.winfo_y())
+        bounds = x, y, width, height
+        if bounds == self._desktop_geometry:
+            return False
+        self._desktop_geometry = bounds
+        self.x, self.y, self.width, self.height = bounds
+        return True
+
+    def _desktop_window_not_normal(self):
+        if self.window.state() != "normal":
+            return True
+        try:
+            # X11 window managers report maximized windows as normal in wm state.
+            return bool(self.window.attributes("-zoomed"))
+        except TclError:
+            return False
 
     def standard_width_limits(self):
         x, y, width, height = self._standard_geometry or (self.x, self.y, self.width, self.height)
@@ -154,7 +206,7 @@ class OverlayLayout:
         return minimum, maximum, min(width, maximum)
 
     def reset_second_monitor_geometry(self):
-        self._second_monitor_width = None
+        self._desktop_geometry = None
 
     def _top_bar_work_area(self):
         x, y, width, height = self._standard_geometry or (self.x, self.y, self.width, self.height)
@@ -171,7 +223,7 @@ class OverlayLayout:
         width_min = min(width, self.px(510))
         width_max = max(width_min, round(width * .90))
         width_default = min(round(width * .54), self.px(1120))
-        height_min = min(height, max(self.px(70), self.top_bar_content_height))
+        height_min = min(height, max(self.px(VERTICAL_HUD_MIN_HEIGHT), self.top_bar_content_height))
         height_max = min(height, max(height_min, self.px(320), round(height * .35)))
         preferred_width = self.px(self._top_bar_sizes["width"]) if "width" in self._top_bar_sizes else width_default
         preferred_height = self.px(self._top_bar_sizes["height"]) if "height" in self._top_bar_sizes else height_min
@@ -203,6 +255,8 @@ class OverlayLayout:
         self.top_bar_content_height = 0
 
     def set_top_bar(self, enabled, height):
+        if self.second_monitor:
+            return
         if enabled == self.top_bar:
             return
         self.finish()
@@ -224,23 +278,41 @@ class OverlayLayout:
         work = (self.native.work_area(rect=rect) if self.native else None) or self._screen()
         display = self.native.work_area(rect=rect, full_monitor=True) if self.native else None
         # Allow the HUD to meet the physical left edge even with a docked taskbar.
-        return (display[0], *work[1:]) if display and not self.second_monitor else work
+        return (display[0], *work[1:]) if display and not (self.second_monitor or self.unrestricted_preview) else work
 
-    def _width_limit(self, left, right, work_height=None):
+    def _width_limit(self, left, right, work_height):
         available = max(1, right - left)
-        if self.second_monitor:
-            return min(available, SECOND_MONITOR_MAX_WIDTH)
+        if self.second_monitor or self.unrestricted_preview:
+            return available
         limit = available // 5
-        if work_height is not None and work_height > available:
-            limit = max(limit, self.px(HUD_MIN_SIZE[0] * self.scale / 100))
+        if work_height > available:
+            # Keep room to resize on narrow portrait displays at high zoom.
+            minimum = self.px(HUD_MIN_SIZE[0] * self.scale / 100)
+            limit = max(available // 2, minimum + self.px(160))
         return max(1, min(available, limit))
 
     def height_limit(self, rect):
+        if self.second_monitor:
+            left, top, right, bottom = rect
+            _, work_top, _, work_bottom = self._work_area(left, top, right - left, bottom - top)
+            return max(1, work_bottom - work_top)
         display = self.native.work_area(rect=rect, full_monitor=True) if self.native else None
         _, top, _, bottom = display or self._screen()
         return max(1, round((bottom - top) * 1500 / 2160))
 
-    def place(self, x, y, width, height):
+    def place(self, x, y, width, height, *, monitor_geometry=None):
+        if self.second_monitor:
+            if self.window.winfo_ismapped() and self._desktop_window_not_normal():
+                return
+            left, top, right, bottom = self._work_area(x, y, width, height)
+            self.width = min(max(width, self.px(HUD_MIN_SIZE[0])), right - left)
+            self.height = min(max(height, self.px(HUD_MIN_SIZE[1])), bottom - top)
+            self.x = min(max(x, left), right - self.width)
+            self.y = min(max(y, top), bottom - self.height)
+            self._desktop_geometry = self.x, self.y, self.width, self.height
+            # An initial "+" makes signed coordinates absolute rather than right/bottom-relative.
+            self.window.geometry(f"{self.width}x{self.height}+{self.x}+{self.y}")
+            return
         if self.top_bar:
             work = self._top_bar_work_area()
             left, top, right, bottom = work
@@ -253,12 +325,15 @@ class OverlayLayout:
             self.y = min(max(y, top), bottom - self.height)
             self._apply_geometry()
             return
-        left, top, right, bottom = self._work_area(x, y, width, height)
+        # A proposed resize can overlap the next monitor more than the current one.
+        monitor_x, monitor_y, monitor_width, monitor_height = monitor_geometry or (x, y, width, height)
+        left, top, right, bottom = self._work_area(monitor_x, monitor_y, monitor_width, monitor_height)
         min_width, min_height = HUD_MIN_SIZE
         self.width = min(max(width, self.px(min_width * self.scale / 100)),
                          self._width_limit(left, right, bottom - top))
+        monitor_rect = (monitor_x, monitor_y, monitor_x + monitor_width, monitor_y + monitor_height)
         self.height = min(max(height, self.px(min_height * self.scale / 100)), bottom - top,
-                          self.height_limit((x, y, x + width, y + height)))
+                          self.height_limit(monitor_rect))
         if self.collapsed_height is not None:
             self.height = min(self.collapsed_height, bottom - top)
         self.x = min(max(x, left), right - self.width)
@@ -272,7 +347,7 @@ class OverlayLayout:
             self.window.geometry(f"{self.width}x{self.height}+{self.x}+{self.y}")
 
     def enforce_width(self):
-        if self.top_bar:
+        if self.top_bar or self.second_monitor:
             return
         if self.native:
             rect = self.native.positioned_at(self.native.hwnd(self.window))
@@ -290,7 +365,7 @@ class OverlayLayout:
         return (self.native.pointer() if self.native else None) or (event.x_root, event.y_root)
 
     def begin(self, operation, event):
-        if self.top_bar and operation != "move":
+        if self.second_monitor or self.top_bar and operation != "move":
             return
         if self.native:
             rect = self.native.positioned_at(self.native.hwnd(self.window))
@@ -301,7 +376,8 @@ class OverlayLayout:
     def move(self, event):
         if not self.gesture:
             return
-        operation, (start_x, start_y), (x, y, width, height) = self.gesture
+        operation, (start_x, start_y), origin = self.gesture
+        x, y, width, height = origin
         pointer_x, pointer_y = self.pointer(event)
         dx, dy = pointer_x - start_x, pointer_y - start_y
         if self.top_bar:
@@ -309,7 +385,7 @@ class OverlayLayout:
                 self._top_bar_position = x + dx, y + dy
                 self.place(x, y, width, height)
         elif operation == "resize":
-            self.place(x, y, width + dx, height + dy)
+            self.place(x, y, width + dx, height + dy, monitor_geometry=origin)
         else:
             self.place(x + dx, y + dy, width, height)
 
@@ -326,22 +402,23 @@ class OverlayLayout:
         self.scale = min(160, max(80, self.scale + step))
         if self.scale != current:
             self._resize_fonts()
-            self.place(self.x, self.y, self.width, self.height)
+            if not self.second_monitor:
+                self.place(self.x, self.y, self.width, self.height)
             self.save()
 
     def save(self):
-        if self.top_bar:
+        if self.second_monitor:
+            x, y, width, height = self._classic_geometry
+        elif self.top_bar:
             x, y, width, height = self._standard_geometry
         else:
             x, y, width, height = self.x, self.y, self.width, self.height
             if self.collapsed_height is not None:
                 height = self.expanded_height
         geometry = {"x": x, "y": y, "width": width, "height": height, "scale": self.scale}
-        second_width = width if self.second_monitor else self._second_monitor_width
-        if self.second_monitor:
-            geometry["width"] = self._classic_width
-        if second_width is not None:
-            geometry["second_monitor_width"] = second_width
+        if self._desktop_geometry is not None:
+            geometry.update(dict(zip(("second_monitor_x", "second_monitor_y", "second_monitor_width",
+                                      "second_monitor_height"), self._desktop_geometry)))
         geometry.update({f"top_bar_{dimension}": size for dimension, size in self._top_bar_sizes.items()})
         if self._top_bar_position is not None:
             geometry.update(dict(zip(("top_bar_x", "top_bar_y"), self._top_bar_position)))
@@ -349,6 +426,6 @@ class OverlayLayout:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             temporary.write_text(json.dumps(geometry, indent=2) + "\n", encoding="utf-8")
-            temporary.replace(self.path)
+            replace_file(temporary, self.path)
         except OSError:
             logging.exception("Fensterposition konnte nicht gespeichert werden.")

@@ -46,6 +46,7 @@ NODE_KINDS = {
     "keystone": ("Schlüsselfertigkeiten", "Keystones", "Keystones"),
     "socket": ("Juwelensockel", "Juwelensockel", "Jewel sockets"),
 }
+LINEAGE_GEM_LABELS = ("Abstammungsgemme", "Lineage Gem", "Lineage Gem")
 ITEM_KINDS = {
     "base": ("Basisgegenstände", "Basen", "Base items"),
     "unique": ("Einzigartige Gegenstände", "Einzigartige Items", "Uniques"),
@@ -169,6 +170,14 @@ def lineage_sources():
         for drop in location["drops"]:
             by_support[drop["supportId"]].append((ident, drop))
     return LineageSources(locations, dict(by_support))
+
+
+def gem_tags(record, field="tags"):
+    return tuple(tag for value in (record.get(field) or "").split(",") if (tag := value.strip()))
+
+
+def is_lineage_support(record):
+    return any(tag.casefold() == "lineage" for tag in gem_tags(record))
 
 
 @lru_cache(maxsize=1)
