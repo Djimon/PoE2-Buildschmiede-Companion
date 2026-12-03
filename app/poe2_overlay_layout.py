@@ -284,12 +284,10 @@ class OverlayLayout:
         available = max(1, right - left)
         if self.second_monitor or self.unrestricted_preview:
             return available
-        limit = available // 5
-        if work_height > available:
-            # Keep room to resize on narrow portrait displays at high zoom.
-            minimum = self.px(HUD_MIN_SIZE[0] * self.scale / 100)
-            limit = max(available // 2, minimum + self.px(160))
-        return max(1, min(available, limit))
+        preferred_limit = available // (2 if work_height > available else 5)
+        # Leave room to resize even when DPI and zoom raise the minimum width.
+        minimum = self.px(HUD_MIN_SIZE[0] * self.scale / 100)
+        return min(available, max(preferred_limit, minimum + self.px(160)))
 
     def height_limit(self, rect):
         if self.second_monitor:

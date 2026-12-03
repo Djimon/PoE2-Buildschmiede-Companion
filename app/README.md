@@ -62,7 +62,7 @@ Die Gebietserkennung sucht zuerst nach dem Spiel-Log in den Steam-Bibliotheken u
 | **Stoppuhr** und **Checkliste** in der Runbook-Leiste | Timeranzeige und Abhakfelder ein- oder ausblenden |
 | **Buildschmiede-Signet** neben dem Gebietstitel | Website öffnen |
 
-Im Spielmodus sind die Reiter, Boss-Links und Schaltflächen direkt anklickbar. Klicks auf den Guide-Text und die freien Flächen gehen an PoE2. Fahre mit der Maus über längeren Text und scrolle dort mit dem Mausrad. **F9** ermöglicht das Verschieben am Titel. Im Querformat nutzen Kampagne und Atlas höchstens 20 % der Monitorbreite. Im Hochformat hat der Breitenregler unter **Optionen → Design** einen größeren Einstellbereich.
+Im Spielmodus sind die Reiter, Boss-Links und Schaltflächen direkt anklickbar. Klicks auf den Guide-Text und die freien Flächen gehen an PoE2. Fahre mit der Maus über längeren Text und scrolle dort mit dem Mausrad. **F9** ermöglicht das Verschieben am Titel. Unter **Optionen → Design** stellst du die Breite des klassischen HUDs ein. Der Einstellbereich richtet sich nach Monitorgröße, DPI und Zoom.
 
 Unter **Optionen → Tastenkürzel** stellst du die Runbook- und Timer-Tasten ein. Gib etwa `F6` oder `Strg+Alt+R` ein und wähle dort **Tastenkürzel speichern**. Ein leeres Feld deaktiviert die Belegung. Die Boss-Zeit läuft separat und wird per Taste gestoppt.
 
