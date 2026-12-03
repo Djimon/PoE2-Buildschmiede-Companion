@@ -46,6 +46,7 @@ NODE_KINDS = {
     "keystone": ("Schlüsselfertigkeiten", "Keystones", "Keystones"),
     "socket": ("Juwelensockel", "Juwelensockel", "Jewel sockets"),
 }
+LINEAGE_GEM_LABELS = ("Abstammungsgemme", "Lineage Gem", "Lineage Gem")
 ITEM_KINDS = {
     "base": ("Basisgegenstände", "Basen", "Base items"),
     "unique": ("Einzigartige Gegenstände", "Einzigartige Items", "Uniques"),
@@ -58,6 +59,36 @@ CURRENCY_FAMILIES = {
     "Abyss": "Abgrund", "Atziri's Temple": "Atziris Tempel", "Fragments": "Fragmente",
     "Runes": "Runen", "Ritual": "Ritual", "Soul Cores": "Seelenkerne", "Idols": "Götzen",
     "Uncut Gems": "Ungeschnittene Gemmen", "Expedition": "Expedition",
+}
+# Curated trade priorities shared by the market view and Companion search.
+FEATURED_TRADE_ITEMS = {
+    "Currency": (
+        "Mirror of Kalandra", "Hinekora's Lock", "Chaos Orb", "Fracturing Orb",
+        "Perfect Chaos Orb", "Perfect Exalted Orb", "Perfect Jeweller's Orb",
+        "Perfect Regal Orb", "Perfect Orb of Augmentation", "Perfect Orb of Transmutation",
+        "Orb of Annulment", "Divine Orb", "Exalted Orb", "Vaal Orb", "Orb of Chance",
+        "Greater Chaos Orb", "Greater Exalted Orb",
+    ),
+    "Ritual": (
+        "Omen of Whittling", "Omen of Light", "Omen of Sinistral Annulment", "Omen of Dextral Annulment",
+        "Omen of Sinistral Erasure", "Omen of Dextral Erasure", "Omen of Chance", "Omen of Sanctification",
+        "Omen of the Hunt", "Omen of Secret Compartments", "Omen of Answered Prayers",
+        "Omen of Reinforcements", "Omen of Abyssal Echoes", "Omen of Sinistral Exaltation",
+        "Omen of Dextral Exaltation", "Omen of Sinistral Crystallisation", "Omen of Dextral Crystallisation",
+    ),
+    "Fragments": (
+        "The Arbiter's Reliquary Key", "Twilight Reliquary Key", "Xesht's Reliquary Key",
+        "Breachlord Sac", "Origin Core", "Ancient Crisis Fragment", "Weathered Crisis Fragment",
+        "Faded Crisis Fragment", "Deadly Fate", "Cowardly Fate", "Victorious Fate",
+        "Origin Spark", "Origin Cradle", "Kulemak's Invitation", "Simulacrum Splinter",
+        "An Audience with the King", "Olroth's Reliquary Key",
+    ),
+    "LineageSupportGems": (
+        "Uul-Netol's Embrace", "Garukhan's Resolve", "Uhtred's Exodus", "Atziri's Communion",
+        "Seraph's Heart", "Her Declaration", "Tul's Stillness", "Rakiata's Flow", "Rigwald's Ferocity",
+        "Esh's Radiance", "Uhtred's Augury", "Xoph's Pyre", "Breachlord's Rift", "Vorana's Siege",
+        "Breachlord's Amalgam", "Dialla's Desire", "Olroth's Conviction", "Uhtred's Omen",
+    ),
 }
 GERMAN_ITEM_TYPES = {
     "Amulet": "Amulett", "Belt": "Gürtel", "Body Armour": "Körperrüstung", "Boots": "Stiefel",
@@ -139,6 +170,14 @@ def lineage_sources():
         for drop in location["drops"]:
             by_support[drop["supportId"]].append((ident, drop))
     return LineageSources(locations, dict(by_support))
+
+
+def gem_tags(record, field="tags"):
+    return tuple(tag for value in (record.get(field) or "").split(",") if (tag := value.strip()))
+
+
+def is_lineage_support(record):
+    return any(tag.casefold() == "lineage" for tag in gem_tags(record))
 
 
 @lru_cache(maxsize=1)

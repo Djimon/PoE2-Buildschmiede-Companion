@@ -11,6 +11,7 @@ from poe2_lexicon import catalogue
 from poe2_lexicon_ui import _item_lines
 from poe2_overlay_controls import FlowRow
 from poe2_overlay_lookup import QUERY_LIMIT, search_text
+from poe2_overlay_theme_art import mix_color
 from poe2_website_content import localized_text
 
 
@@ -21,7 +22,7 @@ CHOICES_PER_PAGE = 14
 FILTER_LABELS = {
     "category": ("Kategorie", "Category"),
     "profile": ("Attributprofil", "Attribute profile"),
-    "base": ("Basis", "Base"),
+    "base": ("Gegenstandsbasis", "Item base"),
     "database": ("Modifikatorliste", "Modifier list"),
     "pool": ("Modpool", "Mod pool"),
     "side": ("Modart", "Modifier type"),
@@ -31,31 +32,32 @@ FILTER_LABELS = {
 ADVANCED_FILTERS = ("database", "pool", "side", "tag", "sort")
 CATEGORY_SECTIONS = (
     (("Rüstung & Nebenhand", "Armour & off-hand"),
-     ("boots", "body", "helmet", "gloves", "shield", "buckler", "focus", "quiver")),
+     ("boots", "body", "helmet", "gloves", "shield", "buckler", "focus", "quiver", "armour", "offhand", "equipment")),
     (("Einhandwaffen", "One-handed weapons"),
-     ("onehand-axe", "onehand-sword", "onehand-mace", "dagger", "claw", "wand", "sceptre", "spear", "flail")),
+     ("onehand-axe", "onehand-sword", "onehand-mace", "dagger", "claw", "wand", "sceptre", "spear", "flail", "onehand")),
     (("Zweihandwaffen", "Two-handed weapons"),
-     ("twohand-axe", "twohand-sword", "twohand-mace", "bow", "crossbow", "staff", "warstaff", "talisman", "traptool")),
+     ("twohand-axe", "twohand-sword", "twohand-mace", "bow", "crossbow", "staff", "warstaff", "talisman", "traptool", "twohand")),
     (("Schmuck & Zubehör", "Jewellery & accessories"),
-     ("belt", "amulet", "ring", "charms", "jewels", "life-flasks", "mana-flasks")),
-    (("Allgemeine Mechaniken", "General mechanics"),
-     ("waystones", "relics", "strongboxes", "shrines", "burning-monolith", "trial-sekhemas", "trial-chaos")),
+     ("belt", "amulet", "ring", "charms", "jewels", "life-flasks", "mana-flasks", "jewellery", "flasks")),
+    (("Endgame & Mechaniken", "Endgame & mechanics"),
+     ("waystones", "tablets", "relics", "corruption", "strongboxes", "shrines", "burning-monolith", "trial-sekhemas", "trial-chaos")),
     (("Liga-Mechaniken", "League mechanics"),
      ("aldur", "temple", "essence", "azmeri", "rogue-exile", "abyss", "breach", "ritual", "delirium", "expedition", "league")),
 )
-CATEGORY_HEADINGS = {key: title for title, keys in CATEGORY_SECTIONS for key in keys}
+FILTER_TONE = "#8eb6ff"
 COLOR = re.compile(r"#[0-9a-f]{6}", re.IGNORECASE)
 
 
 @dataclass
 class AffixBrowser:
     filters: AffixFilters = field(default_factory=AffixFilters)
-    show_tags: bool = False
     show_advanced: bool = False
     page: int = 0
     picker: str = ""
     picker_query: str = ""
     picker_page: int = 0
+    picker_group: int | None = None
+    picker_all: bool = False
     current: str = ""
     variant_page: int = 0
 
@@ -63,6 +65,8 @@ class AffixBrowser:
         self.filters = replace(self.filters, **changes)
         self.page = self.variant_page = self.picker_page = 0
         self.current = self.picker = self.picker_query = ""
+        self.picker_group = None
+        self.picker_all = False
 
 
 def render_affix_tool(window, parent):
@@ -137,9 +141,35 @@ class _AffixView:
     def wide_button(self, parent, value, action, *, active=False):
         button = self.button(parent, value, action, active=active)
         button.configure(anchor="w", justify="left", padx=self.px(8), pady=self.px(4))
-        button.bind("<Configure>", lambda event: button.configure(wraplength=max(1, event.width - self.px(20))))
+        self.wrap_button(button)
         button.pack(fill="x", padx=self.px(4), pady=(0, self.px(3)))
         return button
+
+    def wrap_button(self, button):
+        def fit(event):
+            width = max(1, event.width - self.px(20))
+            if button.winfo_pixels(button.cget("wraplength")) != width:
+                button.configure(wraplength=width)
+
+        button.bind("<Configure>", fit)
+
+    def tiles(self, parent, choices):
+        grid = tk.Frame(parent, bg=self.surface)
+        grid.pack(fill="x", padx=self.px(4), pady=(0, self.px(5)))
+        grid.columnconfigure((0, 1), weight=1, uniform="affix")
+        entries = tuple(choices)
+        for index, (value, action, active, color) in enumerate(entries):
+            row, column = divmod(index, 2)
+            button = self.button(grid, value, action, active=active)
+            button.configure(width=1, anchor="w", justify="left", padx=self.px(8), pady=self.px(5))
+            if color and not active:
+                tone = self.window.section_color(color)
+                button.configure(fg=tone, bg=mix_color(self.theme.control, tone, .12),
+                                 activebackground=mix_color(self.theme.control, tone, .19))
+            self.wrap_button(button)
+            button.grid(row=row, column=column, columnspan=2 if len(entries) == 1 else 1, sticky="nsew",
+                        padx=(0, self.px(4)) if column == 0 and len(entries) > 1 else 0,
+                        pady=(self.px(4) if row else 0, 0))
 
     def link(self, row, text, url):
         if url and urlsplit(url).scheme == "https":
@@ -178,12 +208,8 @@ class _AffixView:
             self.memo_filters = self.state.filters
             self.results = None
         title = self.text("PoE 2 Affix-Datenbank", "PoE 2 affix database")
-        self.window.pack_message(self.root, title, font=self.title_font, body_color="#f5eee2")
-        if self.state.picker == "refine" and not self.item_refinements():
-            self.state.picker = ""
-        if self.state.picker == "refine":
-            self.draw_refinement()
-        elif self.state.picker:
+        self.window.pack_message(self.root, title, font=self.title_font, body_color=self.theme.text)
+        if self.state.picker:
             self.draw_picker(self.available)
         else:
             self.draw_navigation()
@@ -193,38 +219,13 @@ class _AffixView:
 
     def draw_navigation(self):
         current = self.state.filters
-        field = tk.Frame(self.root, bg=self.surface)
-        field.pack(fill="x", padx=self.px(4), pady=(0, self.px(4)))
-        search_label = self.text("Affix oder Gegenstand suchen", "Search for an affix or item")
-        search = self.button(field, current.query or search_label, lambda: self.prompt(
-            search_label, current.query, lambda value: self.set_filters(query=value[:QUERY_LIMIT])))
-        search.configure(compound="left", anchor="w", bg=self.theme.field_color, font=self.body_font, padx=self.px(8))
-        self.window._set_hud_icon(search, "lookup", self.window._icon_pixels(13), self.theme.accent)
-        if current.query:
-            clear = self.button(field, "×", lambda: self.set_filters(query=""))
-            clear.pack(side="right", padx=(self.px(4), 0))
-        search.pack(side="left", fill="x", expand=True)
-        self.fit_caption(search, current.query or search_label, inset=40, font=self.body_font)
-        actions = self.row(self.root, distribute=True)
-        for view, label in (("affixes", self.text("Affixe", "Affixes")),
-                            ("items", self.text("Gegenstände", "Items"))):
-            self.button(actions, label, lambda view=view: self.set_view(view),
-                        active=current.view == view)
-
-    def fit_caption(self, button, caption, *, inset=20, font=None):
-        font = font or self.button_font
-
-        def fit(event):
-            available = max(0, event.width - self.px(inset))
-            text = caption
-            if font.measure(text) > available:
-                while text and font.measure(text + "…") > available:
-                    text = text[:-1]
-                text += "…"
-            if button.cget("text") != text:
-                button.configure(text=text)
-
-        button.bind("<Configure>", fit)
+        search_label = (self.text("Affix oder Wert suchen", "Search affixes or stats") if current.view == "affixes"
+                        else self.text("Gegenstand suchen", "Search items"))
+        self.window.inline_search(self.root, search_label, current.query,
+                                  lambda value: self.set_filters(query=value[:QUERY_LIMIT]))
+        self.tiles(self.root, ((label, lambda view=view: self.set_view(view), current.view == view, FILTER_TONE)
+                              for view, label in (("affixes", self.text("Affixe", "Affixes")),
+                                                  ("items", self.text("Gegenstände", "Items")))))
 
     def toggle(self, key):
         setattr(self.state, key, not getattr(self.state, key))
@@ -233,15 +234,14 @@ class _AffixView:
     def prompt(self, title, initial, apply, *, validate=None):
         self.window._open_input_dialog(title, initial, apply, self.text("Übernehmen", "Apply"), validate=validate)
 
-    def set_filters(self, *, picker="", **changes):
+    def set_filters(self, **changes):
         self.state.set_filters(**changes)
-        self.state.picker = picker
         self.draw()
         self.scroll_top()
 
     def set_view(self, view):
         if view != self.state.filters.view:
-            self.set_filters(**vars(AffixFilters(view=view, query=self.state.filters.query)))
+            self.set_filters(**vars(AffixFilters(view=view)))
 
     def scroll_top(self):
         if canvas := getattr(self.window, "route_canvas", None):
@@ -250,124 +250,122 @@ class _AffixView:
     def draw_filters(self, available):
         current = self.state.filters
         affixes = current.view == "affixes"
-        primary = tk.Frame(self.root, bg=self.surface)
-        primary.pack(fill="x", padx=self.px(4), pady=(0, self.px(4)))
+        primary = ["category"]
         if affixes:
-            self.level_button(primary, "max_level", "max.").pack(side="right", padx=(self.px(4), 0))
-            self.level_button(primary, "min_level", "min.").pack(side="right", padx=(self.px(4), 0))
-        selection = self.item_selection() or self.text("Gegenstand wählen", "Choose item")
-        caption = selection + " ▾"
-        choose = self.button(primary, caption, lambda: self.select_picker("refine" if current.category else "category"),
-                             active=bool(self.item_selection()))
-        choose.configure(anchor="w", padx=self.px(6))
-        choose.pack(side="left", fill="x", expand=True)
-        self.fit_caption(choose, caption)
-        actions = self.row(self.root)
-        if affixes:
-            tag_caption = self.tag_title(current.tag) if current.tag else "Tags"
-            tag_caption += " ▴" if self.state.show_tags else " ▾"
-            self.button(actions, tag_caption, lambda: self.toggle("show_tags"),
-                        active=self.state.show_tags or bool(current.tag), color=self.color(current.tag) if current.tag else None)
-        extra_count = sum(bool(getattr(current, key)) for key in self.advanced_keys())
-        filter_caption = self.text("Filter", "Filters") + (f" ({extra_count})" if extra_count else "")
-        filter_caption += " ▴" if self.state.show_advanced else " ▾"
-        self.button(actions, filter_caption, lambda: self.toggle("show_advanced"), active=self.state.show_advanced)
-        if current != AffixFilters(view=current.view, query=current.query):
-            self.button(actions, self.text("Zurücksetzen", "Reset"), self.reset)
-        if affixes and self.state.show_tags:
-            valid = dict(available.get("tag", ()))
-            self.tags(self.root, (tag for tag in self.style.get("quickTags", QUICK_TAGS) if tag in valid))
+            primary.append("base")
+        elif available.get("profile") or current.profile:
+            primary.append("profile")
+        self.tiles(self.root, (self.filter_choice(key, available) for key in primary))
+
+        keys = list(ADVANCED_FILTERS if affixes else ("tag", "sort"))
+        if affixes and (available.get("profile") or current.profile):
+            keys.insert(0, "profile")
+        count = sum(bool(getattr(current, key)) for key in (*keys, "min_level", "max_level"))
+        filters = self.text("Weitere Filter", "More filters")
+        if count:
+            filters += f" ({count})"
+        filters += " ▴" if self.state.show_advanced else " ▾"
+        self.tiles(self.root, (
+            (filters, lambda: self.toggle("show_advanced"), self.state.show_advanced, FILTER_TONE),
+            (self.text("Eingaben löschen", "Reset inputs"), self.reset, False, None),
+        ))
         if self.state.show_advanced:
-            extra = self.row(self.root)
-            for key in self.advanced_keys():
-                self.filter_button(extra, key, available)
+            levels = ((self.level_choice("min_level", self.text("Min. Gegenstandsstufe", "Min. item level")),
+                       self.level_choice("max_level", self.text("Max. Gegenstandsstufe", "Max. item level")))
+                      if affixes else ())
+            self.tiles(self.root, (*levels, *(self.filter_choice(key, available) for key in keys)))
 
-    def advanced_keys(self):
-        return ADVANCED_FILTERS if self.state.filters.view == "affixes" else ("tag", "sort")
-
-    def level_button(self, parent, key, label):
+    def level_choice(self, key, label):
         number = getattr(self.state.filters, key)
-        bound = "≥" if key == "min_level" else "≤"
-        prompt = f"iLvl {label}"
-        caption = f"iLvl {bound}{number}" if number else prompt
-        return self.button(parent, caption, lambda: self.prompt(
-            prompt, str(number or ""), lambda value: self.set_filters(**{key: int(value or 0)}),
-            validate=lambda value: not value or value.isascii() and value.isdecimal() and 1 <= len(value) <= 3),
-            active=bool(number))
+        caption = f"{label} · {number}" if number else label
 
-    def selection_label(self, key):
-        value = getattr(self.state.filters, key)
-        return dict(self.available.get(key, ())).get(value, value)
+        def edit_level():
+            self.prompt(label, str(number or ""), lambda value: self.set_filters(**{key: int(value or 0)}),
+                        validate=lambda value: not value or value.isascii() and value.isdecimal() and len(value) <= 3)
 
-    def item_selection(self):
-        return self.selection_label("base") or self.selection_label("category") or self.selection_label("profile")
-
-    def item_refinements(self):
-        keys = ("profile", "base") if self.state.filters.view == "affixes" else ("profile",)
-        return tuple(key for key in keys if self.available.get(key))
+        return caption, edit_level, bool(number), FILTER_TONE
 
     def reset(self):
         current = self.state.filters
-        self.set_filters(**vars(AffixFilters(view=current.view, query=current.query)))
+        self.state.show_advanced = False
+        self.set_filters(**vars(AffixFilters(view=current.view)))
 
-    def filter_button(self, row, key, available):
+    def filter_choice(self, key, available):
         current = getattr(self.state.filters, key)
         values = dict(available.get(key, ()))
-        if not any(values) and not current:
-            return
         title = self.text(*FILTER_LABELS[key])
-        caption = values.get(current, current) if current else title
-        self.button(row, caption + " ▾", lambda: self.select_picker(key), active=bool(current))
+        caption = f"{title} · {values.get(current, current)}" if current else f"{title} ▾"
+        return caption, lambda: self.select_picker(key), bool(current), FILTER_TONE
 
     def select_picker(self, key):
         self.state.picker = key
         self.state.picker_query = ""
         self.state.picker_page = 0
+        self.state.picker_group = None
+        self.state.picker_all = False
         self.draw()
         self.scroll_top()
 
-    def draw_refinement(self):
-        title = self.selection_label("category") or self.text("Gegenstand wählen", "Choose item")
-        self.label(self.root, title, tone="gold")
-        actions = self.row(self.root)
-        self.button(actions, self.text("Kategorien", "Categories"), lambda: self.select_picker("category"))
-        for key in self.item_refinements():
-            self.filter_button(actions, key, self.available)
-        self.wide_button(self.root, self.text("Treffer zeigen", "Show results"), lambda: self.select_picker(""), active=True)
-
     def draw_picker(self, available):
         key = self.state.picker
-        controls = self.row(self.root)
         title = self.text(*FILTER_LABELS[key])
-        back = "refine" if key in ("profile", "base") and self.state.filters.category else ""
-        self.button(controls, self.text("Zurück", "Back"), lambda: self.select_picker(back))
-        self.button(controls, self.text("Auswahl suchen", "Find an option"), lambda: self.prompt(
-            title, self.state.picker_query, self.picker_query))
-        self.label(self.root, title, tone="gold")
-        if self.state.picker_query:
-            self.label(self.root, self.state.picker_query, small=True)
+        category = key == "category"
+        group = self.state.picker_group
+        groups = self.category_groups(available.get(key, ())) if category else ()
+        current = getattr(self.state.filters, key)
+        values = [(value, label) for value, label in available.get(key, ()) if value]
+        self.window.inline_search(self.root, self.text(f"{title} suchen", f"Find {title.lower()}"),
+                                  self.state.picker_query, self.picker_query)
+        self.tiles(self.root, (
+            (self.text("‹ Kategorien" if category and group is not None else "‹ Filter",
+                       "‹ Categories" if category and group is not None else "‹ Filters"),
+             lambda: self.select_picker("category" if category and group is not None else ""), False, None),
+            (self.text("Ohne Filter", "Clear filter"), lambda: self.choose(key, ""), not current, None),
+        ))
         words = search_text(self.state.picker_query).split()
-        aliases = self.style.get("categoryAliases", {}) if key == "category" else {}
-        values = [(value, label) for value, label in available.get(key, ()) if value and all(
-            word in search_text(" ".join((value, label, *aliases.get(value, ())))) for word in words
-        )]
-        self.wide_button(self.root, self.text("Alle Kategorien", "All categories") if key == "category"
-                         else self.text("Alle", "All"), lambda: self.choose(key, ""),
-                         active=not getattr(self.state.filters, key))
+        if words:
+            aliases = self.style.get("categoryAliases", {}) if category else {}
+            if group is not None:
+                values = list(groups[group][1])
+            values = [(value, label) for value, label in values if all(
+                word in search_text(" ".join((value, label, *aliases.get(value, ())))) for word in words
+            )]
+        elif category and group is None:
+            self.tiles(self.root, ((self.text(*heading), lambda index=index: self.select_category_group(index),
+                                   any(value == current for value, _ in choices), FILTER_TONE)
+                                  for index, (heading, choices) in enumerate(groups) if choices))
+            return
+        elif group is not None:
+            heading, values = groups[group]
+            self.label(self.root, self.text(*heading), tone="gold")
+        elif len(values) > CHOICES_PER_PAGE and not self.state.picker_all:
+            if key == "tag":
+                quick = dict(values)
+                self.tags(self.root, (tag for tag in self.style.get("quickTags", QUICK_TAGS)[:6] if tag in quick))
+            self.wide_button(self.root, self.text("Alle Optionen anzeigen", "Show all options"), self.show_picker_options)
+            return
         if not values:
-            self.label(self.root, self.text("Keine passende Auswahl", "No matching option"), tone="muted")
+            self.label(self.root, self.text("Keine passende Auswahl", "No matching options"), tone="muted")
             return
         page = self.pager(self.root, self.state.picker_page, len(values), CHOICES_PER_PAGE,
                           lambda value: self.go("picker_page", value))
-        last_heading = None
-        for value, label in values[page * CHOICES_PER_PAGE:(page + 1) * CHOICES_PER_PAGE]:
-            if key == "category" and not words:
-                heading = CATEGORY_HEADINGS.get(value) or ("Weitere Kategorien", "More categories")
-                if heading != last_heading:
-                    self.label(self.root, self.text(*heading), small=True, color="#c2c4c6")
-                    last_heading = heading
-            self.wide_button(self.root, label, lambda value=value: self.choose(key, value),
-                             active=value == getattr(self.state.filters, key))
+        self.tiles(self.root, ((label, lambda value=value: self.choose(key, value), value == current, None)
+                              for value, label in values[page * CHOICES_PER_PAGE:(page + 1) * CHOICES_PER_PAGE]))
+
+    @staticmethod
+    def category_groups(values):
+        ids = {key for _, keys in CATEGORY_SECTIONS for key in keys}
+        groups = tuple((heading, tuple(pair for pair in values if pair[0] in keys)) for heading, keys in CATEGORY_SECTIONS)
+        return (*groups, (("Weitere Kategorien", "More categories"), tuple(pair for pair in values if pair[0] not in ids)))
+
+    def select_category_group(self, index):
+        self.state.picker_group = index
+        self.go("picker_page", 0)
+        self.scroll_top()
+
+    def show_picker_options(self):
+        self.state.picker_all = True
+        self.go("picker_page", 0)
 
     def picker_query(self, value):
         self.state.picker_query = value[:QUERY_LIMIT]
@@ -378,8 +376,7 @@ class _AffixView:
                  "base": ("database",), "database": ("base",)}
         updates = dict.fromkeys(reset.get(key, ()), "")
         updates[key] = value
-        refine = bool(value) and key in ("category", "profile")
-        self.set_filters(picker="refine" if refine else "", **updates)
+        self.set_filters(**updates)
 
     def go(self, field_name, page):
         setattr(self.state, field_name, page)
@@ -443,6 +440,10 @@ class _AffixView:
 
     def draw_results(self):
         current = self.state.filters
+        if current == AffixFilters(view=current.view, sort=current.sort):
+            self.label(self.root, self.text("Suche nach einem Namen oder wähle einen Filter.",
+                                           "Search for a name or choose a filter."), tone="muted", small=True)
+            return
         if self.results is None:
             self.results = search(current, self.language)
         if not self.results:
@@ -485,7 +486,6 @@ class _AffixView:
         return self.localized(self.style.get("tagLabels", {}).get(tag)) or tag_label(tag, self.language)
 
     def pick_tag(self, tag):
-        self.state.show_tags = False
         self.set_filters(tag="" if self.state.filters.tag == tag else tag)
 
     def tags(self, body, tags):

@@ -1,5 +1,7 @@
 """Labels and feature availability for the Companion's experience choices."""
 
+DEFAULT_GUIDE_MODE = "focus"
+
 EXPERIENCE_LEVELS = {
     "first_steps": (
         "Ich bin neu in PoE 2", "I’m new to PoE 2",
@@ -8,13 +10,13 @@ EXPERIENCE_LEVELS = {
     ),
     "campaign": (
         "Die ersten Schritte sind mir vertraut.", "I know how to get started.",
-        "Einstieg plus Builds, Boss-Guides, Lexikon, Atlas und Crafting. Guides starten ausführlich.",
-        "Beginner features plus builds, boss guides, the lexicon, Atlas and crafting. Guides start in detailed view.",
+        "Einstieg plus Builds, Boss-Guides, Lexikon, Atlas und Crafting.",
+        "Beginner features plus builds, boss guides, the lexicon, Atlas and crafting.",
     ),
     "maps": (
         "Ich kenne auch die tieferen Spielmechaniken.", "I know the deeper game mechanics too.",
-        "Alle bisherigen Funktionen plus weitere Werkzeuge. Guides starten kompakt.",
-        "Previous features plus more tools. Guides start in compact view.",
+        "Alle bisherigen Funktionen plus weitere Werkzeuge.",
+        "Previous features plus more tools.",
     ),
     "experimental": (
         "Ich öffne zuerst PoB und dann das Spiel.", "I open PoB before I launch the game.",
@@ -40,9 +42,11 @@ def saved_experience(prefs):
     return value if isinstance(value, str) and value in EXPERIENCE_LEVELS else default
 
 
+def focus_detail_mode(level, preferred=None):
+    if preferred in ("basis", "veteran"):
+        return preferred
+    return "veteran" if level in ("maps", "experimental") else "basis"
+
+
 def experience_allows(level, feature):
     return _RANK[level] >= _RANK[_FEATURES[feature]]
-
-
-def default_guide_mode(level):
-    return "veteran" if experience_allows(level, "endgame") else "basis"

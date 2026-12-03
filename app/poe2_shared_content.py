@@ -12,6 +12,7 @@ import sys
 
 from plattform import data_dir
 from poe2_shared_catalogs import CATALOG_FILES, check_catalog_refs, merge_catalog, validate_catalog
+from poe2_files import replace_file
 
 
 APP = Path(__file__).resolve().parent
@@ -336,7 +337,7 @@ class Exchange:
                             temp.unlink(missing_ok=True)
                             raise
                     try:
-                        temp.replace(self.directory/name)
+                        replace_file(temp, self.directory/name)
                         saved_document.cache_clear()
                     finally:
                         temp.unlink(missing_ok=True)

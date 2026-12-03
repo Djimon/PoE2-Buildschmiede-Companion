@@ -1,0 +1,202 @@
+{
+  "patch": "0.5.5",
+  "categories": [
+    {
+      "id": "grafik",
+      "label": {"de": "Grafik", "en": "Graphics"},
+      "settings": [
+        {
+          "label": {"de": "Renderer", "en": "Renderer"},
+          "keywords": ["DirectX", "DX12", "Vulkan", "Grafikschnittstelle", "graphics API"],
+          "recommendation": {"de": "DirectX 12 unter Windows", "en": "DirectX 12 on Windows"},
+          "recommendation_note": {
+            "de": "Bei Rucklern oder Freezes Vulkan im selben Gebiet mit geladenen Shadern vergleichen.",
+            "en": "If the game stutters or freezes, compare Vulkan in the same area after shaders have loaded."
+          }
+        },
+        {
+          "label": {"de": "Anzeigemodus", "en": "Display Mode"},
+          "menu_de": ["Modus"],
+          "menu_en": ["Mode"],
+          "keywords": ["Fenster", "Vollbild", "randlos", "windowed", "fullscreen", "borderless"],
+          "recommendation": {"de": "Randloses Vollbild", "hybrid": "Windowed Fullscreen", "en": "Windowed Fullscreen"},
+          "recommendation_note": {
+            "de": "Minimiert sich das Spiel beim Klick auf das Runbook? Prüfe, ob exklusives Vollbild aktiv ist.",
+            "hybrid": "Minimiert sich das Spiel beim Klick auf das Runbook? Prüfe, ob Fullscreen aktiv ist.",
+            "en": "If the game minimises when you click Runbook, check whether exclusive Fullscreen is active."
+          }
+        },
+        {
+          "label": {"de": "Vertikale Synchronisation", "en": "VSync"},
+          "keywords": ["Bildwiederholrate", "Tearing", "refresh rate"],
+          "recommendation": {"de": "Standard beibehalten", "hybrid": "Locked beibehalten", "en": "Keep Locked"},
+          "recommendation_note": {
+            "de": "Bei FreeSync oder G‑SYNC auch Aus testen und auf Bildrisse achten.",
+            "hybrid": "Bei FreeSync oder G‑SYNC auch Off testen und auf Tearing achten.",
+            "en": "With FreeSync or G-SYNC, try Off and check for tearing."
+          }
+        },
+        {
+          "label": {"de": "Dynamische Auflösung", "en": "Dynamic Resolution"},
+          "keywords": ["FPS", "GPU", "Renderauflösung", "Bildschärfe"],
+          "recommendation": {"de": "Zunächst aus", "en": "Off to start"},
+          "recommendation_note": {
+            "de": "Im effektlastigen Endgame einschalten, wenn die Bildrate einbricht und F1 ein GPU-Limit zeigt.",
+            "en": "Enable it in effects-heavy endgame if your frame rate drops and the F1 graph shows a GPU limit."
+          }
+        },
+        {
+          "label": {"de": "Hochskalierung", "en": "Upscale Mode"},
+          "keywords": ["DLSS", "FSR", "XeSS", "Upscaling", "GPU", "Quality", "Bildqualität"],
+          "recommendation": {"de": "RTX: DLSS Quality · AMD: FSR/XeSS Quality", "en": "RTX: DLSS Quality · AMD: FSR/XeSS Quality"},
+          "recommendation_note": {
+            "de": "Die veraltete FSR-Version in PoE 2 ist weiterhin nutzbar. XeSS liefert oft ähnliche FPS bei besserer Bildqualität.",
+            "en": "The older FSR version in PoE 2 is still usable. XeSS often delivers similar FPS with better image quality."
+          }
+        }
+      ]
+    },
+    {
+      "id": "spiel",
+      "label": {"de": "Spiel", "en": "Game"},
+      "settings": [
+        {
+          "label": {"de": "Gegenstandsfilter", "en": "Item Filter"},
+          "menu_de": ["Gegenstandsfilter"],
+          "menu_en": ["Guidance", "Item Filter"],
+          "keywords": ["Beutefilter", "Lootfilter", "loot filter", "FilterBlade"],
+          "recommendation": {"de": "NeverSink · 2 Semi-Strict", "en": "NeverSink · 2 Semi-Strict"},
+          "guide": {
+            "path": "/grundlagen/lootfilter-gegenstaende/",
+            "label": {"de": "Zum Lootfilter-Guide", "en": "Open the loot filter guide"}
+          }
+        },
+        {
+          "label": {"de": "Bildschirmwackeln", "en": "Screen Shake"},
+          "menu_de": ["Feedback", "Bildschirmwackeln"],
+          "menu_en": ["Feedback", "Screen Shake"],
+          "keywords": ["Kamera", "Bildschirmerschütterung", "Bildschirmerschuetterung"],
+          "recommendation": {"de": "Aus", "en": "Off"}
+        }
+      ]
+    },
+    {
+      "id": "benutzeroberflaeche",
+      "label": {"de": "Benutzeroberfläche", "en": "UI"},
+      "settings": [
+        {
+          "label": {"de": "Questverfolgung", "en": "Enable Quest Tracking"},
+          "keywords": ["Aufgaben", "quests", "quest tracker"],
+          "recommendation": {"de": "Minimal mit Runbook", "hybrid": "Show Minimal mit Runbook", "en": "Show Minimal with Runbook"},
+          "recommendation_note": {
+            "de": "Ohne Kampagnenmodus des Runbooks hilft die ausführliche Anzeige bei der Orientierung.",
+            "en": "Full tracking can help you find your way when you play without Runbook’s campaign mode."
+          }
+        },
+        {
+          "label": {"de": "Minikarte anzeigen", "en": "Show Corner Map"},
+          "menu_de": ["Karte", "Minikarte anzeigen"],
+          "menu_en": ["Map", "Show Corner Map"],
+          "keywords": ["Eckkarte", "Minimap", "Karte", "Kartentransparenz", "Geländetransparenz", "Map Transparency", "Landscape Transparency"],
+          "recommendation": {"de": "Ein", "en": "On"},
+          "recommendation_note": {
+            "de": "Passe Gelände- und Kartentransparenz so an, dass die Wege lesbar bleiben und du den Kampf gut siehst.",
+            "hybrid": "Passe Landscape Transparency und Map Transparency so an, dass die Wege lesbar bleiben und du den Kampf gut siehst.",
+            "en": "Adjust Landscape Transparency and Map Transparency until paths are readable and you can still see the fight clearly."
+          }
+        }
+      ]
+    },
+    {
+      "id": "eingabe",
+      "label": {"de": "Eingabe", "en": "Input"},
+      "settings": [
+        {
+          "label": {"de": "Eingabemethode", "en": "Input Method"},
+          "menu_de": ["Allgemein", "Eingabemethode"],
+          "menu_en": ["General", "Input Method"],
+          "keywords": ["Maus", "Tastatur", "WASD", "Controller", "Gamepad", "Click to Move", "Keyboard"],
+          "recommendation": {"de": "WASD mit Maus für den Einstieg", "en": "WASD with a mouse for new players"}
+        }
+      ]
+    }
+  ],
+  "faq": {
+    "label": {"de": "FAQ · Hilfe bei Problemen", "en": "FAQ · Troubleshooting"},
+    "intro": {
+      "de": "Probleme in PoE 2 können verschiedene Ursachen haben, darunter bekannte Spielfehler. Hier teilen wir erprobte Ansatzpunkte zur Selbsthilfe. Individuellen technischen Support können wir nicht leisten.",
+      "en": "PoE 2 problems can have several causes, including known game bugs. These are practical checks you can try yourself. We cannot provide individual technical support."
+    },
+    "entries": [
+      {
+        "id": "low-fps",
+        "label": {"de": "Meine FPS sind dauerhaft zu niedrig", "en": "My FPS are consistently low"},
+        "keywords": "fps framerate bilderrate allgemein generell permanent durchgehend dauerhaft schlecht niedrig wenig low poor always consistently everywhere overall quality balanced performance gpu",
+        "steps": {
+          "de": ["Drücke F1 und vergleiche die CPU- und GPU-Zeiten in einer typischen Szene. Ist die GPU-Zeit höher, teste beim Upscaling zuerst Balanced und danach bei Bedarf Performance statt Quality.", "Aktiviere bei weiterhin zu niedrigen FPS die dynamische Auflösung und setze eine erreichbare Zielbildrate. Das Bild kann unter Last weicher werden. Bei hoher CPU-Zeit bringt eine geringere Auflösung meist wenig."],
+          "en": ["Press F1 and compare CPU and GPU times in a typical scene. If GPU time is higher, try Balanced upscaling first, then Performance if needed.", "If FPS are still too low, enable Dynamic Resolution and set a realistic Target Framerate. The image may soften under load. Lowering resolution usually does little when CPU time is higher."]
+        }
+      },
+      {
+        "id": "oversharpening",
+        "label": {"de": "Das Bild wirkt überschärft", "en": "The image looks oversharpened"},
+        "keywords": "überschärft überschärfung zu scharf körnig konturen halos nachschärfen bild grafik image oversharpened oversharp sharpening grainy edges sharp nis image scaling",
+        "steps": {
+          "de": ["Prüfe unter Grafik → Hochskalierung, ob NIS (NVIDIA Image Scaling) aktiv ist. Reduziere die Schärfe, falls ein Regler verfügbar ist, oder vergleiche mit einem anderen verfügbaren Upscaler.", "Prüfe auf NVIDIA-Karten auch, ob Image Scaling im Treiberprofil für PoE 2 zusätzlich nachschärft."],
+          "en": ["Check Graphics → Upscale Mode for NIS (NVIDIA Image Scaling). Reduce sharpening if a slider is available, or compare with another available upscaler.", "On NVIDIA cards, check whether Image Scaling in the PoE 2 driver profile is applying additional sharpening."]
+        }
+      },
+      {
+        "id": "effect-drops",
+        "label": {"de": "Die FPS brechen bei Explosionen oder vielen Effekten ein", "en": "FPS drop during explosions or heavy effects"},
+        "keywords": "fps stabil stabilen einbrüche einbruch drops drop explosionen explosions explosion explosive shatter shattering zersplittern zerschmettern einfrieren eis kettenreaktion gegner endgame partikel particles effekte effects combat kampf dynamic culling",
+        "steps": {
+          "de": ["Wenn vor allem die GPU-Zeit bei Effekten ansteigt, teste dynamische Auflösung mit realistischer Zielbildrate.", "Teste danach Dynamic Culling separat. Das Spiel kann damit unter Last Partikel reduzieren. Vergleiche dieselbe Szene und achte darauf, ob wichtige Effekte für dich sichtbar bleiben."],
+          "en": ["If GPU time spikes during effects, try Dynamic Resolution with a realistic Target Framerate.", "Then test Dynamic Culling separately. It can reduce particles under load. Compare the same scene and check that important effects stay visible to you."]
+        }
+      },
+      {
+        "id": "loading",
+        "label": {"de": "Gebietswechsel laden sehr lange", "en": "Areas take a long time to load"},
+        "keywords": "lange langsame lang langsam ewig ladezeit ladezeiten ladescreen ladebildschirm laden gebietswechsel gebiete portal loading load screen zones area map transition shader cache kompilieren recompilation",
+        "steps": {
+          "de": ["Betritt dasselbe Gebiet erneut. Nach einem Patch oder Treiberwechsel kann der erste Besuch länger dauern, weil Shader neu erstellt werden.", "Bleibt es langsam, teste Vulkan statt DirectX 12 und vergleiche die wiederholten Ladezeiten. Den Shader-Cache erst bei anhaltenden Problemen testweise zurücksetzen. Der nächste Besuch kann dadurch zunächst langsamer werden."],
+          "en": ["Enter the same area again. The first visit after a patch or driver update can take longer while shaders rebuild.", "If loading stays slow, compare repeat visits with Vulkan and DirectX 12. Try resetting the shader cache only if the issue persists. The next visit can be slower while it rebuilds."]
+        }
+      },
+      {
+        "id": "latency",
+        "label": {"de": "Das Spiel ruckelt trotz stabiler FPS", "en": "The game stutters even though FPS are stable"},
+        "keywords": "ruckelt ruckler stabil stable fps stutter rubberband rubberbanding zurückspringen teleport ping netzwerk verbindung latenz latency server lag laggt",
+        "steps": {
+          "de": ["Drücke F1. Springt die Latenz hoch, während die FPS stabil bleiben, prüfe zuerst die Verbindung und pausiere laufende Downloads.", "Für unsere Region empfehlen wir am Login Mailand (Milan), Stockholm oder Amsterdam. Mit Frankfurt hatten wir häufiger Latenzspitzen. Wenn du dort spielst und es ruckelt, probier eines der drei Gateways.", "Bleibt die Latenz ruhig, schau auf Ausschläge bei der CPU- oder GPU-Zeit. So grenzt du sporadische Rendering-Ruckler ein."],
+          "en": ["Press F1. If latency spikes while FPS stay stable, check the connection first and pause active downloads.", "If latency stays steady, watch for CPU or GPU time spikes to narrow down intermittent rendering stutter."]
+        }
+      },
+      {
+        "id": "minimize",
+        "label": {"de": "PoE 2 minimiert sich beim Klick aufs Runbook", "en": "PoE 2 minimizes when I click Runbook"},
+        "keywords": "minimiert minimieren minimizes minimise minimize alt tab klick klicken click runbook overlay companion fullscreen vollbild desktop fokus",
+        "steps": {
+          "de": ["Prüfe den Anzeigemodus in PoE 2. Wenn Vollbild ausgewählt ist, wechsle auf randloses Vollbild und teste den Klick auf das Runbook erneut."],
+          "en": ["Check Display Mode in PoE 2. If Fullscreen is selected, switch to Windowed Fullscreen and try clicking Runbook again."]
+        }
+      }
+    ]
+  },
+  "sources": [
+    {"url": "https://vortexgaming.io/en/postdetail/439718", "label": {"de": "Reiter im PC-Client", "en": "PC option tabs"}},
+    {"url": "https://jessirocks.tv/guide/path-of-exile-2-beste-einstellungen-systemanforderungen-fps/", "label": {"de": "Grafik, FPS und Steuerung in 0.5.5", "en": "Graphics, frame rates and controls in 0.5.5"}},
+    {"url": "https://www.nvidia.com/en-us/geforce/news/indiana-jones-marvel-rivals-geforce-game-ready-driver/", "label": {"de": "NVIDIA zu DLSS in PoE 2", "en": "NVIDIA on DLSS in PoE 2"}},
+    {"url": "https://www.amd.com/en/products/graphics/technologies/fidelityfx/supported-games.html", "label": {"de": "AMDs Liste der FSR-Titel", "en": "AMD’s list of FSR titles"}},
+    {"url": "https://www.youtube.com/watch?v=XDEJLOHcdWw", "label": {"de": "GGG erklärt Shader und Grafikruckler (Video)", "en": "GGG on shaders and stuttering (video)"}},
+    {"url": "https://www.pathofexile.com/forum/view-thread/3991222", "label": {"de": "Shader-Ladezeiten und VSync in 0.5.4e", "en": "Shader loading times and VSync in 0.5.4e"}},
+    {"url": "https://www.pathofexile.com/forum/view-thread/3932540", "label": {"de": "GGG-Patchnotes zur Überarbeitung der Optionen", "en": "GGG patch notes on the options rework"}},
+    {"url": "https://mobalytics.gg/poe-2/guides/user-interface", "label": {"de": "Optionen der Benutzeroberfläche", "en": "Interface options"}},
+    {"url": "https://www.reddit.com/r/PathOfExile2/comments/1tz9qom/where_is_the_disable_screen_shake_option/", "label": {"de": "Menüpfad für Bildschirmwackeln (Reddit)", "en": "Screen shake menu path (Reddit)"}},
+    {"url": "https://www.reddit.com/r/PathOfExile2/comments/1y9nile/this_is_the_worst_version_of_a_mission_tab_ive/", "label": {"de": "Minimale Questanzeige in 0.5.5 (Reddit)", "en": "Minimal quest tracking in 0.5.5 (Reddit)"}},
+    {"url": "https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2/blob/main/README.md", "label": {"de": "NeverSink zu den Filterstufen", "en": "NeverSink on filter strictness"}},
+    {"url": "https://raiddex.com/en/path-of-exile-2/guides/loot-filter", "label": {"de": "Menüpfad für den Gegenstandsfilter", "en": "Item filter menu path"}},
+    {"url": "https://vtomes.com/poe2/guides/controller-console-settings/", "label": {"de": "Eingabemethode", "en": "Input method"}}
+  ]
+}

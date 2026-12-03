@@ -606,8 +606,8 @@
     {
       "group": "verify",
       "key": "Zu testen",
-      "de": "Crossbow-Reload und mögliche Doppelbelegung von F8 mit dem Overlay",
-      "en": "Crossbow reload and a possible F8 conflict with the overlay",
+      "de": "Crossbow-Reload und mögliche Doppelbelegung von F8 mit dem Runbook",
+      "en": "Crossbow reload and a possible F8 conflict with Runbook",
       "verify": true
     }
   ],

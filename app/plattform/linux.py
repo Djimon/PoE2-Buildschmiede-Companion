@@ -18,25 +18,47 @@ from __future__ import annotations
 
 import ctypes as c
 import ctypes.util
+from csv import DictReader
 import errno
+from io import StringIO
 import logging
 import os
 from pathlib import Path
+from shutil import which
 import signal
+import struct
+import subprocess
 import tempfile
 from threading import Event, Thread
 import time
 
+from plattform import game_boss_header_region, game_panel_header_height, is_poe2_window, panel_bitmap
+from poe2_hotkeys import HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY
 from poe2_overlay_version import BUILD, BUILD_LABEL, running_guide_build
 
 # X11 modifier masks
-SHIFT_MASK, LOCK_MASK, CONTROL_MASK, MOD1_MASK, MOD2_MASK, MOD4_MASK = 1, 2, 4, 8, 16, 64
+SHIFT_MASK, LOCK_MASK, CONTROL_MASK, MOD1_MASK, MOD2_MASK, MOD3_MASK, MOD4_MASK, MOD5_MASK = (1, 2, 4, 8, 16, 32, 64, 128)
 # poe2_hotkeys uses the Win32 flags ALT=1, CTRL=2, SHIFT=4, WIN=8
 MODIFIERS = {1: MOD1_MASK, 2: CONTROL_MASK, 4: SHIFT_MASK, 8: MOD4_MASK}
-RELEVANT_MASK = SHIFT_MASK | CONTROL_MASK | MOD1_MASK | MOD4_MASK
+RELEVANT_MASK = SHIFT_MASK | CONTROL_MASK | MOD1_MASK | MOD3_MASK | MOD4_MASK | MOD5_MASK
 # Grab each key also with Caps Lock and Num Lock, otherwise it fails while they are on.
 LOCK_VARIANTS = (0, LOCK_MASK, MOD2_MASK, LOCK_MASK | MOD2_MASK)
 XK_F1 = 0xFFBE
+XK_ISO_LEVEL3_SHIFT = 0xFE03
+XK_MODE_SWITCH = 0xFF7E
+XKB_CORE_KEYBOARD = 0x100
+NAMED_KEYSYMS = {
+    0x08: 0xFF08, 0x09: 0xFF09, 0x0C: 0xFF0B, 0x0D: 0xFF0D, 0x13: 0xFF13, 0x14: 0xFFE5, 0x1B: 0xFF1B,
+    0x20: 0x20, 0x21: 0xFF55, 0x22: 0xFF56, 0x23: 0xFF57, 0x24: 0xFF50,
+    0x25: 0xFF51, 0x26: 0xFF52, 0x27: 0xFF53, 0x28: 0xFF54,
+    0x2C: 0xFF61, 0x2D: 0xFF63, 0x2E: 0xFFFF, 0x5D: 0xFF67,
+    0x6A: 0xFFAA, 0x6B: 0xFFAB, 0x6C: 0xFFAC, 0x6D: 0xFFAD, 0x6E: 0xFFAE, 0x6F: 0xFFAF,
+    0x90: 0xFF7F, 0x91: 0xFF14, KEYPAD_ENTER: 0xFF8D,
+    0xA6: 0x1008FF26, 0xA7: 0x1008FF27, 0xA8: 0x1008FF29, 0xA9: 0x1008FF28,
+    0xAA: 0x1008FF1B, 0xAB: 0x1008FF30, 0xAC: 0x1008FF18,
+    0xAD: 0x1008FF12, 0xAE: 0x1008FF11, 0xAF: 0x1008FF13,
+    0xB0: 0x1008FF17, 0xB1: 0x1008FF16, 0xB2: 0x1008FF15, 0xB3: 0x1008FF14, 0xB4: 0x1008FF19,
+}
 KEY_PRESS, KEY_RELEASE = 2, 3
 GRAB_MODE_ASYNC = 1
 SHAPE_INPUT, SHAPE_SET, UNSORTED = 2, 0, 0
@@ -60,6 +82,13 @@ def x_keysym(virtual_key):
         return virtual_key
     if 0x41 <= virtual_key <= 0x5A:  # A-Z, X11 keysyms of the unshifted letters
         return virtual_key + 0x20
+    if 0x60 <= virtual_key <= 0x69:
+        return 0xFFB0 + virtual_key - 0x60
+    if virtual_key >= SYMBOL_KEY:
+        symbol = virtual_key - SYMBOL_KEY
+        return symbol if symbol <= 0xFF else 0x1000000 | symbol
+    if virtual_key in NAMED_KEYSYMS:
+        return NAMED_KEYSYMS[virtual_key]
     raise ValueError(f"Keine X11-Taste für {virtual_key:#x}")
 
 
@@ -141,6 +170,16 @@ class XKeyEvent(c.Structure):
 
 class XEvent(c.Union):
     _fields_ = [("type", c.c_int), ("xkey", XKeyEvent), ("pad", c.c_long * 24)]
+
+
+class XkbState(c.Structure):
+    _fields_ = [
+        ("group", c.c_ubyte), ("locked_group", c.c_ubyte),
+        ("base_group", c.c_ushort), ("latched_group", c.c_ushort),
+        ("mods", c.c_ubyte), ("base_mods", c.c_ubyte), ("latched_mods", c.c_ubyte), ("locked_mods", c.c_ubyte),
+        ("compat_state", c.c_ubyte), ("grab_mods", c.c_ubyte), ("compat_grab_mods", c.c_ubyte),
+        ("lookup_mods", c.c_ubyte), ("compat_lookup_mods", c.c_ubyte), ("ptr_buttons", c.c_ushort),
+    ]
 
 
 class XErrorEvent(c.Structure):
@@ -263,6 +302,10 @@ class Xlib:
         self.display_width = _bind(x11, "XDisplayWidth", i, p, i)
         self.display_height = _bind(x11, "XDisplayHeight", i, p, i)
         self.keysym_to_keycode = _bind(x11, "XKeysymToKeycode", c.c_ubyte, p, ul)
+        self.keycode_to_keysym = _bind(x11, "XkbKeycodeToKeysym", ul, p, c.c_ubyte, i, i)
+        self.keysym_to_modifiers = _bind(x11, "XkbKeysymToModifiers", ui, p, ul)
+        self.display_keycodes = _bind(x11, "XDisplayKeycodes", i, p, c.POINTER(i), c.POINTER(i))
+        self.keyboard_state = _bind(x11, "XkbGetState", i, p, ui, c.POINTER(XkbState))
         self.grab_key = _bind(x11, "XGrabKey", i, p, i, ui, ul, i, i, i)
         self.ungrab_key = _bind(x11, "XUngrabKey", i, p, i, ui, ul)
         self.pending = _bind(x11, "XPending", i, p)
@@ -276,6 +319,8 @@ class Xlib:
         self.intern_atom = _bind(x11, "XInternAtom", ul, p, c.c_char_p, i)
         self.get_property = _bind(x11, "XGetWindowProperty", i, p, ul, ul, c.c_long, c.c_long, i, ul,
                                   c.POINTER(ul), c.POINTER(i), c.POINTER(ul), c.POINTER(ul), c.POINTER(p))
+        self.get_geometry = _bind(x11, "XGetGeometry", i, p, ul, c.POINTER(ul), c.POINTER(i), c.POINTER(i),
+                                  c.POINTER(ui), c.POINTER(ui), c.POINTER(ui), c.POINTER(ui))
         self.free = _bind(x11, "XFree", i, p)
         # ARGB mirror window (see LinuxOverlay.mirror_update)
         self.match_visual_info = _bind(x11, "XMatchVisualInfo", i, p, i, i, i, c.POINTER(XVisualInfo))
@@ -320,6 +365,7 @@ class LinuxOverlay:
         self.worker = None
         self.queue = None
         self.extra_hotkeys = {}
+        self.hotkey_updates = HotkeyUpdates()
         self.wheel_target = None
         self.lock = None
         uid = os.getuid() if hasattr(os, "getuid") else 0
@@ -328,6 +374,9 @@ class LinuxOverlay:
         self._shape_warned = False
         self._argb = None  # XVisualInfo of a 32-bit ARGB visual, False if none
         self.mirrors = {}  # Tk window path -> ARGB mirror window state
+        self._panel_ocr = which("tesseract")
+        self.game_panel_detection = bool(self._panel_ocr)
+        self.boss_fight_detection = True
 
     def _x_error(self, display, event):
         # Xlib's default handler would end the process, e.g. when another program owns a hotkey.
@@ -356,10 +405,10 @@ class LinuxOverlay:
                     return False
                 if pid and build is not None and pid not in requested:
                     os.kill(pid, signal.SIGTERM)
-                    logging.info("Vorherigen PoE2 Ingame Guide zum Schließen aufgefordert.")
+                    logging.info("Vorherige Runbook-Instanz zum Schließen aufgefordert.")
                     requested.add(pid)
                 if time.monotonic() >= deadline:
-                    raise RuntimeError(f"Ein anderer Ingame Guide läuft noch. Beende ihn mit F10 und starte {BUILD_LABEL} erneut.")
+                    raise RuntimeError(f"Eine andere Runbook-Instanz läuft noch. Beende ihn mit F10 und starte {BUILD_LABEL} erneut.")
                 time.sleep(.08)
                 continue
             os.ftruncate(handle, 0)
@@ -477,6 +526,93 @@ class LinuxOverlay:
         hwnd.update_idletasks()
         return hwnd.winfo_rootx(), hwnd.winfo_rooty(), hwnd.winfo_width(), hwnd.winfo_height()
 
+    def _panel_property(self, window, name, format_bits):
+        atom = self.x.intern_atom(self.display, name, 1)
+        if not atom:
+            return None
+        kind, fmt, count, after, data = c.c_ulong(), c.c_int(), c.c_ulong(), c.c_ulong(), c.c_void_p()
+        status = self.x.get_property(self.display, window, atom, 0, 64, 0, 0, c.byref(kind), c.byref(fmt),
+                                     c.byref(count), c.byref(after), c.byref(data))
+        try:
+            if status or not data or fmt.value != format_bits or not count.value:
+                return None
+            if format_bits == 32:
+                return c.cast(data, c.POINTER(c.c_ulong))[0]
+            return c.string_at(data, count.value).decode("utf-8", "replace")
+        finally:
+            if data:
+                self.x.free(data)
+
+    def game_panel_view(self):
+        window = self._panel_property(self.root, b"_NET_ACTIVE_WINDOW", 32)
+        if not window:
+            return None
+        title = self._panel_property(window, b"_NET_WM_NAME", 8) or self._panel_property(window, b"WM_NAME", 8)
+        if not title or not is_poe2_window(title):
+            return None
+        root, x, y = c.c_ulong(), c.c_int(), c.c_int()
+        width, height, border, depth = (c.c_uint() for _ in range(4))
+        if not self.x.get_geometry(self.display, window, c.byref(root), c.byref(x), c.byref(y), c.byref(width),
+                                   c.byref(height), c.byref(border), c.byref(depth)):
+            return None
+        if not (640 <= width.value <= 7680 and height.value >= 360):
+            return None
+        return window, width.value, height.value
+
+    def capture_game_panel_headers(self, view):
+        window, width, height = view
+        height = game_panel_header_height(height)
+        pixels = self._capture_game_region(window, 0, 0, width, height)
+        return panel_bitmap(width, height, pixels) if pixels else None
+
+    def capture_game_boss_header(self, view):
+        window, width, height = view
+        if self._panel_property(self.root, b"_NET_ACTIVE_WINDOW", 32) != window:
+            return None
+        x, y, width, height = game_boss_header_region(width, height)
+        pixels = self._capture_game_region(window, x, y, width, height)
+        return (width, height, pixels) if pixels else None
+
+    def _capture_game_region(self, window, x, y, width, height):
+        image = self.x.get_image(self.display, window, x, y, width, height, ALL_PLANES, ZPIXMAP)
+        if not image:
+            return None
+        try:
+            source = image.contents
+            if (source.bits_per_pixel, source.byte_order, source.bytes_per_line) != (32, 0, width * 4):
+                return None
+            return c.string_at(source.data, width * height * 4)
+        finally:
+            IMAGE_DESTROY(image.contents.funcs[1])(image)
+
+    def read_game_panel_headers(self, bitmap):
+        return self._ocr_game_header(bitmap)
+
+    def _ocr_game_header(self, bitmap, *args):
+        try:
+            output = subprocess.run([self._panel_ocr, "stdin", "stdout", "--psm", "11", *args],
+                                    input=bitmap, capture_output=True, timeout=3, check=True)
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+            raise OSError("Tesseract could not read the game panel headers") from error
+        return output.stdout.decode("utf-8", "replace")
+
+    def read_game_boss_header(self, bitmap):
+        if not self._panel_ocr:
+            return ""
+        width, height = struct.unpack_from("<ii", bitmap, 18)
+        lines = {}
+        for row in DictReader(StringIO(self._ocr_game_header(bitmap, "tsv")), delimiter="\t"):
+            if row.get("level") == "5" and (word := (row.get("text") or "").strip()):
+                key = row["block_num"], row["par_num"], row["line_num"]
+                left, top, size, tall = (int(row[field]) for field in ("left", "top", "width", "height"))
+                lines.setdefault(key, []).append((left, top, left + size, top + tall, word))
+        return "\n".join(" ".join(word[-1] for word in words) for words in lines.values()
+                         if .38 * width <= (words[0][0] + words[-1][2]) / 2 <= .62 * width
+                         and (words[0][1] + words[0][3]) / 2 <= abs(height) * .8)
+
+    def stop_game_panel_reader(self):
+        pass  # the individual OCR request has a timeout
+
     def place(self, hwnd, x, y, width, height):
         hwnd.geometry(f"{width}x{height}+{x}+{y}")
 
@@ -509,6 +645,11 @@ class LinuxOverlay:
         self.set_opacity(window, alpha)
         # Play mode starts without input; the guide's InputRegion then adds its buttons.
         self.set_input_region(window, () if enabled else None)
+
+    def set_desktop_mode(self, window):
+        self.mirror_close(window)
+        window.attributes("-alpha", 1)
+        self.set_input_region(window, None)
 
     def set_opacity(self, window, alpha):
         mirror = self.mirrors.get(str(window))
@@ -648,7 +789,7 @@ class LinuxOverlay:
         self.place(window, *rect)
         window.lower(target)
 
-    def set_wheel_target(self, owner, rect, exclude=None):
+    def set_wheel_target(self, owner, rect, exclude=None, *, hover_window=None):
         # Wheel forwarding in play mode is not available on X11 yet; F9 enables scrolling.
         self.wheel_target = (owner, rect, exclude) if rect is not None else None
 
@@ -659,29 +800,68 @@ class LinuxOverlay:
         self.worker = Thread(target=self._hotkeys, args=(queue,), daemon=True)
         self.worker.start()
 
-    def configure_hotkeys(self, bindings):
-        self.extra_hotkeys = dict(bindings)
+    def configure_hotkeys(self, bindings, *, strict=False):
+        if strict:
+            self.hotkey_updates.apply(dict(bindings))
+        else:
+            self.extra_hotkeys = dict(bindings)
 
-    def _grab(self, display, root, bindings):
-        grabbed = {}
-        for ident, (flags, virtual_key) in bindings.items():
+    def _resolve_hotkey(self, display, flags, virtual_key):
+        keysym = x_keysym(virtual_key)
+        keycode = self.x.keysym_to_keycode(display, keysym)
+        mask = x_modifiers(flags)
+        if virtual_key < SYMBOL_KEY:
+            return (keycode, mask) if keycode else None
+        state = XkbState()
+        self.x.keyboard_state(display, XKB_CORE_KEYBOARD, c.byref(state))
+        low, high = c.c_int(), c.c_int()
+        self.x.display_keycodes(display, c.byref(low), c.byref(high))
+        level3 = (self.x.keysym_to_modifiers(display, XK_ISO_LEVEL3_SHIFT)
+                  or self.x.keysym_to_modifiers(display, XK_MODE_SWITCH))
+        for level in range(4 if level3 else 2):
+            for code in range(low.value, high.value + 1):
+                if self.x.keycode_to_keysym(display, code, state.group, level) == keysym:
+                    shift = SHIFT_MASK if level % 2 else 0
+                    return code, mask | shift | (level3 if level >= 2 else 0)
+        return None
+
+    def _grab(self, display, root, bindings, *, current=None, previous=None, strict=False):
+        current = current or {}
+        previous = previous or {}
+        existing = set(current.values())
+        grabbed, seen = {}, set()
+        for ident, raw in bindings.items():
+            changed = strict and previous.get(ident) != raw
             try:
-                keysym = x_keysym(virtual_key)
-            except ValueError as error:
-                logging.warning("Hotkey %s: %s", ident, error)
+                binding = self._resolve_hotkey(display, *raw)
+            except ValueError:
+                binding = None
+            if binding is None or binding in seen:
+                reason = "layout" if binding is None else "duplicate"
+                if changed or strict and reason == "duplicate":
+                    self._ungrab(display, root, {key: value for key, value in grabbed.items() if value not in existing})
+                    raise HotkeyRegistrationError(reason, ident)
+                logging.warning("Hotkey %s wird auf dieser Tastatur übersprungen (%s).", ident, reason)
                 continue
-            keycode = self.x.keysym_to_keycode(display, keysym)
-            if not keycode:
-                logging.warning("Hotkey %s hat auf dieser Tastatur keine Taste.", ident)
+            seen.add(binding)
+            if binding in existing:
+                grabbed[ident] = binding
                 continue
-            mask = x_modifiers(flags)
+            keycode, mask = binding
             before = len(self.errors)
             for extra in LOCK_VARIANTS:
                 self.x.grab_key(display, keycode, mask | extra, root, 1, GRAB_MODE_ASYNC, GRAB_MODE_ASYNC)
             self.x.sync(display, 0)
             if any(code == BAD_ACCESS for owner, code in self.errors[before:] if owner == display):
+                self._ungrab(display, root, {ident: binding})
+                if changed:
+                    self._ungrab(display, root, {key: value for key, value in grabbed.items() if value not in existing})
+                    raise HotkeyRegistrationError("busy", ident)
                 logging.warning("Hotkey %s ist bereits von einem anderen Programm belegt.", ident)
-            grabbed[ident] = keycode, mask
+                continue
+            grabbed[ident] = binding
+        remaining = set(grabbed.values())
+        self._ungrab(display, root, {key: binding for key, binding in current.items() if binding not in remaining})
         return grabbed
 
     def _ungrab(self, display, root, grabbed):
@@ -713,10 +893,19 @@ class LinuxOverlay:
         event = XEvent()
         try:
             while not self.stop.is_set():
-                wanted = self.extra_hotkeys
+                requested, result = self.hotkey_updates.take()
+                wanted = self.extra_hotkeys if result is None else requested
                 if wanted != bindings:
-                    self._ungrab(display, root, grabbed)
-                    grabbed, held, bindings = self._grab(display, root, wanted), set(), wanted
+                    try:
+                        grabbed = self._grab(display, root, wanted, current=grabbed, previous=bindings, strict=result is not None)
+                    except HotkeyRegistrationError as error:
+                        result.set_exception(error)
+                        result = None
+                    else:
+                        held, bindings = set(), wanted
+                if result is not None:
+                    self.extra_hotkeys = wanted
+                    result.set_result(None)
                 while self.x.pending(display):
                     self.x.next_event(display, c.byref(event))
                     if event.type not in (KEY_PRESS, KEY_RELEASE):

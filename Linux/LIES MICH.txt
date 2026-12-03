@@ -1,4 +1,4 @@
-PoE2 Ingame Guide für Linux
+Buildschmiede Runbook für Linux
 Kampagne, Bosse, Builds & Atlas · Stand v.0.21.0 · vorbereitet für PoE2 1.0
 
 VORSCHAU: Die Linux-Fassung ist noch nicht im Spiel abgenommen.
@@ -8,22 +8,22 @@ SCHNELLSTART
 
 1. Das Archiv auf dem Linux-System in einen eigenen Ordner im
    Home-Verzeichnis entpacken, zum Beispiel im Terminal:
-     tar -xzf PoE2-Companion-v.0.21.0-Linux.tar.gz
+     tar -xzf Buildschmiede-Runbook-v.0.21.0-Linux.tar.gz
    Nicht in einen freigegebenen VM-Ordner, auf einen USB-Stick oder eine
    Windows-Partition entpacken: Dort gehen die Ausführungsrechte verloren.
-2. Im Terminal in den Ordner wechseln und den Guide starten:
-     cd PoE2-Companion-v.0.21.0-Linux
-     sh PoE2-Guide-starten.sh
+2. Im Terminal in den Ordner wechseln und das Runbook starten:
+     cd Buildschmiede-Runbook-v.0.21.0-Linux
+     sh Buildschmiede-Runbook-starten.sh
    „sh …“ funktioniert immer, auch wenn die Datei nicht als ausführbar
    markiert ist.
 3. Path of Exile 2 über Steam (Proton) im Fenster oder randlosen Fenster
    starten und ein Gebiet betreten.
 
 Danach bequemer: „sh Desktop-Eintrag-anlegen.sh“ legt einmalig den Eintrag
-„PoE2 Companion“ im Anwendungsmenü an. Ein Doppelklick auf die .sh-Datei
+„Buildschmiede Runbook“ im Anwendungsmenü an. Ein Doppelklick auf die .sh-Datei
 öffnet sie je nach Dateimanager nur als Text, der Menüeintrag startet sicher.
 
-Startet der Guide nicht, zeigt der Starter den Grund an, ohne Terminal als
+Startet das Runbook nicht, zeigt der Starter den Grund an, ohne Terminal als
 Fenster. Details stehen in app/userdata/start.log und
 app/userdata/overlay_fehler.txt.
 
@@ -34,11 +34,11 @@ Voraussetzung ist Python 3.10 oder neuer mit Tkinter:
 
 DESKTOP UND WAYLAND
 
-Der Guide nutzt X11. Unter Wayland läuft er automatisch über XWayland,
+Das Runbook nutzt X11. Unter Wayland läuft er automatisch über XWayland,
 wie PoE2 unter Proton auch. KDE Plasma und GNOME bringen XWayland mit.
 Bei unscharfer oder falsch skalierter Anzeige mit zwei Monitoren einen
 festen Faktor setzen, zum Beispiel:
-  POE2_SCALE=1.5 sh PoE2-Guide-starten.sh
+  POE2_SCALE=1.5 sh Buildschmiede-Runbook-starten.sh
 KDE: Anzeige-Einstellungen → Legacy-Anwendungen (X11) →
 „Selbst skalieren lassen“ verhindert unscharfe Darstellung.
 
@@ -51,15 +51,15 @@ tool erzwingen → „Proton Hotfix“ wählen.
 
 UNTERSCHIEDE ZU WINDOWS
 
-• Der HUD-Hintergrund ist durchsichtig wie unter Windows. Dafür zeigt der
+• Der Hintergrund der Spielansicht ist durchsichtig wie unter Windows. Dafür zeigt der
   Guide sein Bild in einem eigenen transparenten X11-Fenster (wie Electron-
   Overlays, z. B. Exiled Exchange, unter XWayland). Das braucht einen
   Desktop mit Compositing, KDE Plasma und GNOME haben das.
   Unter Optionen → Anzeige → „Durchsichtiger Hintergrund“ lässt es sich
   abschalten (deckender Hintergrund, wirkt nach Neustart). Notschalter,
-  falls das HUD sich nicht mehr bedienen lässt:
-    POE2_SHAPE=0 sh PoE2-Guide-starten.sh
-• Der Regler „Transparenz“ macht das ganze HUD durchscheinend (benötigt
+  falls die Spielansicht sich nicht mehr bedienen lässt:
+    POE2_SHAPE=0 sh Buildschmiede-Runbook-starten.sh
+• Der Regler „Transparenz“ macht die ganze Spielansicht durchscheinend (benötigt
   einen Desktop mit Compositing, KDE Plasma und GNOME haben das).
 • Im Spielmodus (F9) sind Reiter, Boss-Links und Schaltflächen anklickbar,
   Klicks auf Text und freie Flächen gehen an PoE2.
@@ -67,11 +67,11 @@ UNTERSCHIEDE ZU WINDOWS
 
 HOTKEYS
 
-F8 blendet das Overlay ein oder aus, F9 wechselt zwischen Spielmodus und
-Bearbeiten, F10 beendet den Guide, Strg+Umschalt+F9 holt die Bedienung
-zurück. Die Stoppuhr zeigt die laufende Zeit rechts in der HUD-Leiste.
+F8 blendet das Runbook ein oder aus, F9 wechselt zwischen Spielmodus und
+Bearbeiten, F10 beendet das Runbook, Strg+Umschalt+F9 holt die Bedienung
+zurück. Die Stoppuhr zeigt die laufende Zeit rechts in der Runbook-Leiste.
 Klick auf die Zeit öffnet die Aktzeiten. Das Zusatzfenster folgt dem
-Transparenzregler unter Optionen → HUD & Anzeige.
+Transparenzregler unter Optionen → Spielansicht.
 F6 startet, pausiert und setzt den Speedrun-Timer fort. F7 setzt den Lauf
 zurück. F4 steuert die Boss-Zeit.
 Belegt ein anderes Programm eine Taste, steht das im Fehlerprotokoll.

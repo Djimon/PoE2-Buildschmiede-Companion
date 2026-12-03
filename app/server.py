@@ -17,10 +17,12 @@ import threading
 import time
 
 import poe2_speedrun as speedrun
+from poe2_experience import DEFAULT_GUIDE_MODE
 from poe2_overlay_version import APP_NAME, BUILD, BUILD_LABEL, SERVER_NAME
 from poe2_shared_content import FILES as SHARED_FILES, MAX_BYTES as SHARED_LIMIT, RESOURCES as SHARED_RESOURCES, SHARED, project, retired_campaign_record
 from poe2_language import CATALOG
 from poe2_r18_features import Checklists, HUBS, PALETTE, hub_kind
+from poe2_files import replace_file
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -39,7 +41,7 @@ GUIDE_LOCK = threading.Lock()
 PORT = 8765
 WEB_DIR = BASE_DIR / "web"
 WEB_IMAGES = {
-    "images/buildschmiede-hud.png", "images/buildschmiede-lockup.png",
+    "images/buildschmiede-runbook.png",
     "images/buildschmiede-mark.png",
 }
 CHECKLISTS = Checklists(BASE_DIR / "poe2_checklists.json")
@@ -78,10 +80,11 @@ LOCALIZED_AREAS = {
     _zone_key(row["de"]): _AREA_NAMES[key]
     for key, row in CATALOG.get("areas", {}).items() if key in _AREA_NAMES and row.get("de")
 }
+LOCALIZED_AREAS["ackerlande von ogham"] = _AREA_NAMES["ogham farmlands"]
 COMPANION = project(COMPANION_FILE.name,load_guide_data(COMPANION_FILE))
 GUIDE_BUILD_IDS = tuple(build["id"] for build in COMPANION.get("builds", []))
 CAMPAIGN_BOSSES = {boss["id"]: boss for boss in COMPANION.get("bosses", [])}
-GUIDE_CHOICES = {"mode": ("basis", "veteran"), "build": GUIDE_BUILD_IDS}
+GUIDE_CHOICES = {"mode": (DEFAULT_GUIDE_MODE, "basis", "veteran"), "build": ("", *GUIDE_BUILD_IDS)}
 BUNDLED_CLUES = {clue["id"]: clue for clue in CAMPAIGN_TIPS.get("clues", [])}
 BUNDLED_CLUE_CONTENT = {clue_id: clue_content(clue) for clue_id, clue in BUNDLED_CLUES.items()}
 # Older exports can lack highlights and still have the previous source labels.
@@ -186,6 +189,12 @@ def register_builds(build_ids):
         GUIDE_CHOICES["build"] = tuple(dict.fromkeys((*GUIDE_CHOICES["build"], *build_ids)))
 
 
+def unregister_build(build_id):
+    with GUIDE_LOCK:
+        if build_id not in GUIDE_BUILD_IDS:
+            GUIDE_CHOICES["build"] = tuple(key for key in GUIDE_CHOICES["build"] if key != build_id)
+
+
 def guide_preferences():
     with GUIDE_LOCK:
         settings = _read_guide_settings()
@@ -197,14 +206,14 @@ def load_guide_mode():
 
 
 def save_guide_setting(key, value):
-    if value not in GUIDE_CHOICES[key]:
-        raise ValueError("Ungültige Guide-Einstellung.")
     with GUIDE_LOCK:
+        if value not in GUIDE_CHOICES[key]:
+            raise ValueError("Ungültige Guide-Einstellung.")
         settings = _read_guide_settings()
         settings[key] = value
         temporary = GUIDE_CONFIG_FILE.with_suffix(".tmp")
         temporary.write_text(json.dumps(settings) + "\n", encoding="utf-8")
-        temporary.replace(GUIDE_CONFIG_FILE)
+        replace_file(temporary, GUIDE_CONFIG_FILE)
     return value
 
 
@@ -249,7 +258,7 @@ def load_state():
 def _write_state(state):
     temporary = STATE_FILE.with_suffix(".tmp")
     temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(STATE_FILE)
+    replace_file(temporary, STATE_FILE)
 
 
 def _seconds(value):
@@ -397,6 +406,7 @@ LOCATION = {
     "message": "PoE2-Installationspfad wird gesucht.",
     "resolved_path": "",
     "last_log_time": "",
+    "recent_zones": (),
     "area_level": None,
     "character_level": None,
     "manual_level": None,
@@ -418,7 +428,7 @@ def set_location_config(payload):
     serialized = json.dumps(settings, ensure_ascii=False, indent=2)
     with CONFIG_LOCK, LOCATION_LOCK:
         temporary.write_text(serialized + "\n", encoding="utf-8")
-        temporary.replace(LOCATION_CONFIG_FILE)
+        replace_file(temporary, LOCATION_CONFIG_FILE)
         LOCATION_CONFIG.clear()
         LOCATION_CONFIG.update(settings)
         LOCATION["enabled"] = settings["enabled"]
@@ -427,7 +437,7 @@ def set_location_config(payload):
         LOCATION["message"] = "Suche nach dem Spiel-Log." if settings["enabled"] else "Gebietserkennung ist ausgeschaltet."
         LOCATION["resolved_path"] = ""
         LOCATION["zone"] = ""
-        LOCATION.update(last_log_time="", area_level=None, character_level=None)
+        LOCATION.update(last_log_time="", recent_zones=(), area_level=None, character_level=None)
         LOCATION["atlasLocation"] = {"kind": "", "entry": ""}
 
 
@@ -645,13 +655,19 @@ def _advance_speedrun(state, events, now):
     state["speedrun"] = data
 
 
-def _record_zone(settings, path, event, status, endgame_entered, level_values, *, area_events=None):
+def _record_zone(settings, path, event, status, endgame_entered, level_values, *, area_events=None, session_changed=False):
     with STATE_LOCK:
         with LOCATION_LOCK:
             if any(LOCATION[key] != value for key, value in settings.items()) or LOCATION["resolved_path"] != str(path):
                 return
             entry = uuid4().hex if endgame_entered else LOCATION["atlasLocation"]["entry"]
+            recent_zones = [] if session_changed or area_events is None else list(LOCATION["recent_zones"])
+            observations = (event,) if session_changed or not area_events else area_events
+            for observed in observations:
+                if observed.zone and (not recent_zones or _zone_key(recent_zones[-1]) != _zone_key(observed.zone)):
+                    recent_zones.append(observed.zone)
             LOCATION.update(
+                recent_zones=tuple(recent_zones[-4:]),
                 status=status,
                 zone=event.zone,
                 area_id=event.area_id,
@@ -694,7 +710,8 @@ def _watch_client_log(stop):
         settings = get_location_config()
         if not settings.get("enabled", True):
             active_path = None
-            _set_watched_location(settings, status="disabled", message="Gebietserkennung ist ausgeschaltet.", resolved_path="")
+            _set_watched_location(settings, status="disabled", message="Gebietserkennung ist ausgeschaltet.",
+                                  resolved_path="", recent_zones=())
             stop.wait(1.5)
             continue
 
@@ -703,7 +720,7 @@ def _watch_client_log(stop):
             active_path = None
             status = "manual_missing" if settings.get("client_log_path") else "not_found"
             message = "Der eingetragene Client.txt-Pfad wurde nicht gefunden." if status == "manual_missing" else "PoE2-Client.txt wurde nicht gefunden. Pfad eintragen oder PoE2-Installation prüfen."
-            _set_watched_location(settings, status=status, message=message, resolved_path="", zone="", last_log_time="",
+            _set_watched_location(settings, status=status, message=message, resolved_path="", zone="", last_log_time="", recent_zones=(),
                                   atlasLocation={"kind": "", "entry": ""}, area_level=None, character_level=None)
             stop.wait(1)
             continue
@@ -731,6 +748,7 @@ def _watch_client_log(stop):
                     resolved_path=str(path),
                     zone="",
                     last_log_time="",
+                    recent_zones=(),
                     area_level=None,
                     character_level=None,
                     **clear_level,
@@ -759,13 +777,15 @@ def _watch_client_log(stop):
                     previous = latest
                     status = ("last_log_entry" if is_new_log else "detected") if latest.zone else "waiting"
                     should_switch = bool(latest.kind) if is_new_log else endgame_entered
-                    _record_zone(settings, path, latest, status, should_switch, level_values, area_events=area_events)
+                    _record_zone(settings, path, latest, status, should_switch, level_values,
+                                 area_events=area_events, session_changed=session_changed)
                 elif level_updated:
                     _set_watched_location(settings, **level_values)
         except OSError:
             active_path = None
             _set_watched_location(settings, status="read_error", message="Auf Client.txt konnte nicht zugegriffen werden.",
-                                  resolved_path="", zone="", last_log_time="", atlasLocation={"kind": "", "entry": ""},
+                                  resolved_path="", zone="", last_log_time="", recent_zones=(),
+                                  atlasLocation={"kind": "", "entry": ""},
                                   area_level=None, character_level=None)
         stop.wait(.7)
 
@@ -1061,7 +1081,7 @@ def start_local_server(directory, port=PORT, *, allow_alternate_port=False):
 
 if __name__ == "__main__":
     http = start_local_server(BASE_DIR, allow_alternate_port=True)
-    print(f"PoE2 Ingame Guide läuft auf http://127.0.0.1:{http.server_port}/race-overlay.html")
+    print(f"{APP_NAME} läuft auf http://127.0.0.1:{http.server_port}/race-overlay.html")
     try:
         http.worker.join()
     except KeyboardInterrupt:

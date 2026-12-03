@@ -24,7 +24,10 @@ from functools import lru_cache
 import logging
 import os
 from pathlib import Path
+import shutil
+import struct
 import sys
+from tempfile import TemporaryDirectory
 from typing import Protocol
 
 IS_WINDOWS = os.name == "nt"
@@ -44,26 +47,87 @@ class NativeOverlay(Protocol):
     def dpi_for_window(self, hwnd) -> int: ...  # 0: let Tk decide
     def pointer(self) -> tuple[int, int] | None: ...
     def set_click_mode(self, window, enabled, *, no_activate=False, alpha=255, owner=None) -> None: ...
+    def set_desktop_mode(self, window) -> None: ...
     def set_input_region(self, window, rectangles) -> None: ...  # None: whole window takes input
     # Optional (Linux): transparent_background, mirror_update(window, alpha), mirror_hide(window)
     # and mirror_close(window, alpha) show the HUD see-through via an ARGB mirror window;
     # see poe2_overlay_controls.BackgroundMirror.
     def set_opacity(self, window, alpha) -> None: ...
     def stack_below(self, window, target, rect) -> None: ...
-    def set_wheel_target(self, owner, rect, exclude=None) -> None: ...
+    def set_wheel_target(self, owner, rect, exclude=None, *, hover_window=None) -> None: ...
     def start_hotkeys(self, queue) -> None: ...
-    def configure_hotkeys(self, bindings) -> None: ...
+    def configure_hotkeys(self, bindings, *, strict=False) -> None: ...
     def style_dialog(self, window, *, palette=None) -> None: ...
     def display_bounds(self, window) -> tuple[int, int, int, int]: ...
     def work_area(self, *, rect=None, point=None, full_monitor=False): ...
     def positioned_at(self, hwnd): ...
     def place(self, hwnd, x, y, width, height) -> None: ...
+    game_panel_detection: bool
+    def game_panel_view(self): ...
+    def capture_game_panel_headers(self, view) -> bytes | tuple[bytes, int] | None: ...
+    def read_game_panel_headers(self, image: bytes | tuple[bytes, int]) -> str: ...
+    boss_fight_detection: bool
+    def capture_game_boss_header(self, view) -> tuple[int, int, bytes] | None: ...
+    def read_game_boss_header(self, bitmap: bytes) -> str: ...
+    def stop_game_panel_reader(self) -> None: ...
+
+
+def game_panel_header_height(height, *, include_secondary_line=False):
+    # Keep the title and the first line below it. The world and minimap can also show "Stash".
+    return min(600, round(height * (.17 if include_secondary_line else .13)))
+
+
+def game_boss_header_region(width, height):
+    # Keep the crop centered and constrain its width by client height on wide displays.
+    crop = min(round(width * .56), round(height * .96))
+    return (width - crop) // 2, 0, crop, min(320, round(height * .145))
+
+
+def is_poe2_window(title):
+    title = title.strip().casefold()
+    return title == "path of exile 2" or title.startswith(
+        ("path of exile 2 - ", "path of exile 2 – ", "path of exile 2 [", "path of exile 2 ("))
+
+
+def panel_bitmap(width, height, pixels):
+    """Wrap a top-down BGRA image for the platform OCR decoder."""
+    header = struct.pack("<2sIHHI", b"BM", 54 + len(pixels), 0, 0, 54)
+    return header + struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0,
+                                len(pixels), 0, 0, 0, 0) + pixels
+
+
+@lru_cache(maxsize=1)
+def _migrate_windows_profile(legacy: Path, profile: Path) -> Path:
+    def ignore_update_downloads(directory, _names):
+        # An older updater may still be running from this folder during the first launch.
+        return ("update-downloads",) if Path(directory) == legacy else ()
+
+    try:
+        profile.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".profile-migration-", dir=profile.parent) as staging:
+            staged_profile = Path(staging) / profile.name
+            shutil.copytree(legacy, staged_profile, symlinks=True, ignore=ignore_update_downloads)
+            staged_profile.rename(profile)
+    except OSError as error:
+        if not profile.is_dir():
+            logging.getLogger(__name__).warning("Runbook-Profil konnte nicht übernommen werden: %s", error)
+            return legacy
+    return profile
+
+
+def windows_profile_dir(*, migrate: bool = False) -> Path:
+    root = Path(os.environ["LOCALAPPDATA"])
+    profile = root / "Buildschmiede" / "PoE2-Companion"
+    legacy = root / "Bildschmiede" / "PoE2-Companion"
+    if not profile.is_dir() and legacy.is_dir():
+        return _migrate_windows_profile(legacy, profile) if migrate else legacy
+    return profile
 
 
 def data_dir(base_dir: Path, installed: bool) -> Path:
     """User data folder: per-user app data for the installed build, otherwise next to the app."""
     if installed and IS_WINDOWS:
-        return Path(os.environ["LOCALAPPDATA"]) / "Bildschmiede" / "PoE2-Companion"
+        return windows_profile_dir(migrate=True)
     if installed:
         # Packaged Linux builds follow the XDG base directory convention.
         root = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"

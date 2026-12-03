@@ -51,6 +51,10 @@ STAT_LABELS = {
     "to chaos resistance": ("Chaoswiderstand", "Chaos Resistance"),
 }
 PER_PAGE = 7
+GOLD = "#edc36b"
+BLUE = "#8eb6ff"
+GREEN = "#a0ee7d"
+VIOLET = "#c4a9f5"
 
 
 @lru_cache(maxsize=1)
@@ -89,6 +93,12 @@ class Target:
             labels = STAT_LABELS.get(STAT_VALUE.sub("", english).casefold())
             result.append(labels[language != "de"] if labels else (stats[index] if index < len(stats) else english))
         return " + ".join(result or (self.names_de if language == "de" and self.names_de else self.names_en))
+
+    def keywords(self):
+        return search_text(" ".join((
+            self.label("de"), self.label("en"), *self.names_de, *self.names_en,
+            *self.stats("de"), *self.stats("en"), *SIDES[self.side],
+        )))
 
 
 def valid_item_level(value):
@@ -193,13 +203,17 @@ class _CraftingView:
     def message(self, value, **style):
         self.window.pack_message(self.parent, value, **style)
 
-    def button(self, label, action, *, selected=False):
-        button = self.window.small_button(self.parent, label, action)
-        button.configure(anchor="w", justify="left")
+    def button(self, label, action, *, icon, tone=GOLD, selected=False, prominent=False):
+        padding = self.px(7), self.px(5 if prominent else 3)
+        wrap = self.px(250)
+        button = self.window._lookup_tile(
+            self.parent, (label, icon, tone, action), padding=padding, wrap=wrap,
+            icon_size=19 if prominent else 15, points=10 if prominent else 9,
+        )
         if selected:
             theme = self.window.theme
             button.configure(bg=theme.selection_color, fg=theme.selection_text)
-        button.bind("<Configure>", lambda event: button.configure(wraplength=max(1, event.width - self.px(20))))
+        self.window._fit_lookup_label(button, padding[0], wrap)
         button.pack(fill="x", pady=(0, self.px(4)))
 
     def update(self, **changes):
@@ -221,42 +235,43 @@ class _CraftingView:
             state.base = bases[0]
         targets = eligible_targets(state.base, state.level)
         target = next((target for target in targets if target.key == state.target), None)
-        if target is None and targets:
-            target = targets[0]
         state.target = target.key if target else ()
         profiles = catalogue()["profiles"]
         label_index = self.language != "de"
         types = [(key, profiles[keys[0]][label_index].split("(")[0].strip()) for key, keys in groups.items()]
         variants = [(key, profiles[key][label_index]) for key in bases]
-        goals = [(item.key, f"{item.label(self.language)} · {self.text(*SIDES[item.side])}") for item in targets]
-        rarities = [(key, self.text(*label)) for key, label in RARITIES.items()]
-        fields = {
-            "item_type": (self.text("Gegenstandsart", "Item type"), types),
-            "base": (self.text("Basis", "Base"), variants),
-            "target": (self.text("Gewünschter Wert", "Target modifier"), goals),
-            "rarity": (self.text("Zustand des Gegenstands", "Item state"), rarities),
-        }
-        if state.picker in fields:
-            self.draw_picker(*fields[state.picker])
+        rarity_choices = [(key, self.text(*label)) for key, label in RARITIES.items()]
+        target_title = self.text("Gewünschter Wert", "Target modifier")
+        item_type_field = ("item_type", self.text("Gegenstandsart", "Item type"), types, "inventory", BLUE)
+        base_field = ("base", self.text("Basis", "Base"), variants, "build", BLUE)
+        rarity_field = ("rarity", self.text("Zustand des Gegenstands", "Item state"), rarity_choices, "modifier", VIOLET)
+        if state.picker == "target":
+            goals = [(item.key, f"{item.label(self.language)} · {self.text(*SIDES[item.side])}") for item in targets]
+            self.draw_picker(target_title, goals, "modifier", GOLD,
+                             keywords={item.key: item.keywords() for item in targets})
             return
-        for key in ("item_type", "base"):
-            self.draw_field(key, *fields[key])
-        self.button(self.text("Gegenstandsstufe (Itemlevel)", "Item level") + f" · {state.level}  ›", self.edit_level)
+        for field, title, choices, icon, tone in (item_type_field, base_field, rarity_field):
+            if state.picker == field:
+                self.draw_picker(title, choices, icon, tone)
+                return
+        caption = f"{target_title} · {target.label(self.language)}" if target else target_title
+        self.button(caption, lambda: self.open_picker("target"), icon="lookup", prominent=True)
         if target:
-            self.draw_field("target", *fields["target"])
-        self.draw_field("rarity", *fields["rarity"])
-        if not target:
-            self.message(self.text("Für diese Basis und Stufe gibt es keinen passenden Mod.",
-                                   "No modifier matches this base and item level."))
-        else:
             self.draw_result(target)
+        self.window._lookup_grid(self.parent, (
+            self.field_tile(*item_type_field),
+            self.field_tile(*base_field),
+            (self.text("Gegenstandsstufe", "Item level") + f" · {state.level}",
+             "atlas_progression", GREEN, self.edit_level),
+            self.field_tile(*rarity_field),
+        ))
         self.draw_checks()
-        self.draw_example()
 
     def draw_example(self):
         expanded = self.state.show_example
         title = self.text("Praxisbeispiel · Bewegungsgeschwindigkeit", "Example · Movement Speed")
-        self.button(f"{'▾' if expanded else '▸'} {title}", lambda: self.update(show_example=not expanded))
+        self.button(f"{'▾' if expanded else '▸'} {title}", lambda: self.update(show_example=not expanded),
+                    icon="learn", tone=BLUE)
         if not expanded:
             return
         if self.language == "hybrid":
@@ -272,27 +287,32 @@ class _CraftingView:
 
     def draw_checks(self):
         if CRAFTING_TIPS.get("schema") != "buildschmiede.crafting-tips.v1":
+            self.draw_example()
             return
         expanded = self.state.show_checks
         title = CRAFTING_TIPS["title"][self.language]
-        self.button(f"{'▾' if expanded else '▸'} {title}", lambda: self.update(show_checks=not expanded))
+        self.button(f"{'▾' if expanded else '▸'} {title}", lambda: self.update(show_checks=not expanded),
+                    icon="checklist", tone=BLUE)
         if not expanded:
             return
         variant = "compact" if self.window.guide_mode == "veteran" else "detail"
         for check in CRAFTING_TIPS["checks"]:
             self.message(check[variant][self.language], marker=True)
-        if not self.window.lookup_category_available("lexicon"):
-            return
-        links = FlowRow(self.parent, bg=self.parent.cget("background"), gap=self.px(4))
-        links.pack(fill="x", pady=(self.px(4), 0))
-        for ident in CRAFTING_TIPS["lexicon"]:
-            entry = self.window.app.term_tips.build_lexicon_entry(("term", ident))
-            if entry:
-                self.window.small_button(links, entry.title, lambda entry=entry: self.window._pick_lookup(entry))
+        if self.window.lookup_category_available("lexicon"):
+            links = FlowRow(self.parent, bg=self.parent.cget("background"), gap=self.px(4))
+            links.pack(fill="x", pady=(self.px(4), 0))
+            for ident in CRAFTING_TIPS["lexicon"]:
+                entry = self.window.app.term_tips.build_lexicon_entry(("term", ident))
+                if entry:
+                    self.window.small_button(links, entry.title, lambda entry=entry: self.window._pick_lookup(entry))
+        self.draw_example()
 
-    def draw_field(self, field, title, choices):
+    def open_picker(self, field):
+        self.update(picker=field, query="", page=0)
+
+    def field_tile(self, field, title, choices, icon, tone):
         caption = dict(choices)[getattr(self.state, field)]
-        self.button(f"{title} · {caption}  ›", lambda: self.update(picker=field, query="", page=0))
+        return f"{title} · {caption}", icon, tone, lambda: self.open_picker(field)
 
     def edit_level(self):
         self.window._open_input_dialog(
@@ -301,30 +321,43 @@ class _CraftingView:
             validate=valid_item_level,
         )
 
-    def draw_picker(self, title, choices):
+    def draw_picker(self, title, choices, icon, tone, *, keywords=None):
         state = self.state
         field = state.picker
-        self.button(self.text("‹ Zurück zum Crafting-Helfer", "‹ Back to Crafting Helper"), lambda: self.update(picker=""))
-        self.message(title, tone="gold")
-        if len(choices) > PER_PAGE:
-            title = self.text("Auswahl durchsuchen", "Search choices")
-            self.button(f"{title} · {state.query}" if state.query else title, lambda: self.window._open_input_dialog(
-                title, state.query, lambda value: self.update(query=value[:QUERY_LIMIT], page=0),
-                self.text("Suchen", "Search"),
-            ))
-            if state.query:
-                self.button(self.text("Suche leeren", "Clear search"), lambda: self.update(query="", page=0))
+        back = self.window.small_button(self.parent, self.text("‹ Zurück zur Auswahl", "‹ Back to setup"),
+                                        lambda: self.open_picker(""))
+        back.pack(anchor="w", pady=(0, self.px(4)))
+        if field == "target" or len(choices) > PER_PAGE:
+            self.window.inline_search(self.parent, title,
+                                      state.query, lambda value: self.update(query=value[:QUERY_LIMIT], page=0))
+        else:
+            self.message(title, tone="gold")
         words = search_text(state.query).split()
-        choices = [(key, label) for key, label in choices if all(word in search_text(label) for word in words)]
-        if not choices:
-            self.message(self.text("Keine passenden Einträge.", "No matching entries."))
+        if field == "target" and not words:
+            if not choices:
+                self.message(self.text("Für diese Basis und Stufe gibt es keinen passenden Mod.",
+                                       "No modifier matches this base and item level."), tone="muted")
             return
         current = getattr(state, field)
+        if words:
+            labels = keywords if keywords is not None else {
+                key: search_text(f"{label} {key}") for key, label in choices
+            }
+            choices = [(key, label) for key, label in choices if all(word in labels[key] for word in words)]
+        elif field == "item_type":
+            choices.sort(key=lambda choice: choice[0] != current)
+        if not choices:
+            message = (self.text("Kein passender Mod für diese Basis und Stufe.",
+                                 "No matching modifier for this base and item level.") if field == "target"
+                       else self.text("Keine passenden Einträge.", "No matching entries."))
+            self.message(message, tone="muted")
+            return
         pages = (len(choices) + PER_PAGE - 1) // PER_PAGE
         state.page = min(state.page, pages - 1)
         start = state.page * PER_PAGE
         for key, label in choices[start:start + PER_PAGE]:
-            self.button(label, lambda value=key: self.update(picker="", **{field: value}), selected=key == current)
+            self.button(label, lambda value=key: self.update(picker="", query="", page=0, details=False, **{field: value}),
+                        icon=icon, tone=tone, selected=key == current)
         if pages > 1:
             row = FlowRow(self.parent, bg=self.parent.cget("background"), gap=self.px(4))
             if state.page > 0:
@@ -339,7 +372,7 @@ class _CraftingView:
     def draw_result(self, target):
         state = self.state
         theme = self.window.theme
-        background = mix_color(self.parent.cget("background"), theme.accent, 0.1)
+        background = mix_color(theme.control, theme.accent, 0.12)
         result = tk.Frame(self.parent, bg=background, highlightbackground=theme.accent, highlightthickness=1)
         result.guide_card_color = background
         result.pack(fill="x", pady=(self.px(3), self.px(6)))
@@ -348,12 +381,12 @@ class _CraftingView:
         self.window.pack_message(result, self.text("Nächster Schritt", "Next step"), tone="gold", points=13)
         self.window.pack_message(result, next_step(state.rarity, target.side, self.language),
                                  term_refs={currency: ident}, manual_colors={currency: PALETTE["currency"]})
-        self.window.pack_message(result, self.text("Der Zielwert ist ein möglicher Ausgang. Welche Modifikation entsteht, ist zufällig.",
-                                                   "The target modifier is a possible outcome. The actual modifier is random."),
-                                 tone="muted", points=10)
+        self.window.pack_message(result, self.text("Der Ziel-Mod ist möglich. Das Ergebnis ist zufällig.",
+                                                   "The target modifier is possible. The outcome is random."),
+                                 tone="muted", points=9)
         indicator = "▾" if state.details else "▸"
         self.button(f"{indicator} {self.text('Ziel-Mod und Roll prüfen', 'Inspect target roll')}",
-                    lambda: self.update(details=not state.details))
+                    lambda: self.update(details=not state.details), icon="modifier", tone=BLUE)
         if state.details:
             for line in target.stats(self.language):
                 self.message(line)
@@ -361,15 +394,18 @@ class _CraftingView:
             level = self.text("Gegenstandsstufe", "Item level")
             self.message(f"{slot} · T{target.tier} · {level} {target.level}", tone="muted", points=10)
             self.button(self.text("In der Affix-Datenbank öffnen", "Open in the affix database"),
-                        lambda: self.open_affix(target))
+                        lambda: self.open_affix(target), icon="external", tone=GREEN)
             if result := target_regex(state.item_type, target, self.language):
                 self.button(self.text("Regex für den Ziel-Mod kopieren", "Copy regex for target modifier"),
-                            lambda: copy_regex(self.window, result, self.language))
+                            lambda: copy_regex(self.window, result, self.language), icon="lookup", tone=GREEN)
 
     def open_affix(self, target):
         names = target.names_de if self.language == "de" and target.names_de else target.names_en
         self.window.affix_browser.set_filters(view="affixes", database=self.state.base, category="", base="",
                                               max_level=self.state.level, min_level=0, pool="equipment",
                                               side=target.side, tag="", sort="", query=next(iter(names), ""))
+        if self.window.guide_section == "endgame":
+            self.window._open_endgame_page("affix-search")
+            return
         title = self.text("Affixe & Modifikatoren", "Affixes & Modifiers")
         self.window._set_lookup("tools", entry=make("tools", title, "affixes"))

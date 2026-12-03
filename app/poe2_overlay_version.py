@@ -6,10 +6,13 @@ import json
 import sys
 
 
-APP_NAME = "PoE2 Ingame Guide"
-BUILD = 227
+APP_NAME = "Buildschmiede Runbook"
+LEGACY_APP_NAME = "PoE2 Ingame Guide"
+LEGACY_WINDOW_TITLES = {"Buildschmiede Companion (PoE2)",
+                        f"{LEGACY_APP_NAME} – Kampagne", f"{LEGACY_APP_NAME} – Endgame & Atlas"}
+BUILD = 236
 INSTALLED_BUILD = getattr(sys, "frozen", False)
-VERSION = "0.24.0"
+VERSION = "0.3.1"
 BUILD_LABEL = f"v.{VERSION}"
 SERVER_NAME = "PoE2RaceControl/1.0"
 
@@ -26,7 +29,7 @@ def running_guide_build(port):
                 return 0
             if response.status == 200:
                 info = json.loads(response.read(4096))
-                if isinstance(info, dict) and info.get("name") == APP_NAME and type(info.get("build")) is int:
+                if isinstance(info, dict) and info.get("name") in (APP_NAME, LEGACY_APP_NAME) and type(info.get("build")) is int:
                     return info["build"]
     except (OSError, HTTPException, ValueError):
         pass

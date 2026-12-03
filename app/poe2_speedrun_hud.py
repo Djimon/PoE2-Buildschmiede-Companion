@@ -212,6 +212,9 @@ class SpeedrunHUD:
                 # On Windows the picture is click-through; the masked input window
                 # handles only interactive controls while the HUD is locked.
                 self.app.native.set_click_mode(self.window, True, alpha=self.app.overlay_alpha())
+                if self.app.locked_mouse_passthrough:
+                    self.click_targets.hide()
+                    return
             self.click_targets.show()
         except (OSError, tk.TclError):
             logging.exception("Klickflächen des Speedrun-Timers konnten nicht aktiviert werden.")

@@ -7,18 +7,15 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 import webbrowser
 
 from poe2_build_editorial import WEBSITE_TOPICS, phase_label
-from poe2_build_import_interface import blank_setup, export_plan, import_plans, new_plan
+from poe2_build_import_interface import CLASS_DE, blank_setup, export_plan, import_plans, new_plan
 from poe2_build_import_interface_tree import BuildImportTree
 from poe2_lexicon import catalogue
 from poe2_build_import_interface_inventory import BuildImportInventoryMixin
 from poe2_build_import_interface_gems import BuildImportGemsMixin
 from poe2_build_import_interface_guide import BuildImportGuideMixin
 from poe2_hud_icons import hud_icon
+from poe2_overlay_version import APP_NAME
 from poe2_website_content import BUILD_PLANNER_URL
-
-
-CLASS_DE = {"Ranger": "Waldläuferin", "Witch": "Hexe", "Sorceress": "Zauberin", "Mercenary": "Söldner",
-            "Warrior": "Krieger", "Monk": "Mönch", "Huntress": "Jägerin", "Druid": "Druide"}
 
 
 def _import_interface_bounds(work_area):
@@ -48,7 +45,7 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         self.build = new_plan()
         self.checkpoint = deepcopy(self.build)
         self.window = tk.Toplevel(app.root)
-        self.window.title(self.text("Build Import Interface · PoE2 Companion", "Build Import Interface · PoE2 Companion"))
+        self.window.title(f"Build Import Interface · {APP_NAME}")
         work = None
         if getattr(app, "native", None):
             layout = app.current.layout
@@ -69,9 +66,11 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         tk.Label(header, text=self.text("Build Import Interface", "Build Import Interface"), bg=self.theme.panel,
                  fg=self.theme.accent, font=(app.brand_family, 17, "bold")).pack(side="left")
         self.saved = ttk.Combobox(header, state="readonly", width=18)
-        self.saved.pack(side="left", padx=10)
+        self.saved.pack(side="left", padx=(8, 4))
         self.saved.bind("<<ComboboxSelected>>", self.open_saved)
         self.saved_label = self.text("Plan öffnen …", "Open plan …")
+        self.delete_button = ttk.Button(header, text=self.text("Löschen", "Delete"), command=self.delete_saved)
+        self.delete_button.pack(side="left", padx=(0, 8))
         ttk.Button(header, text=self.text("Speichern", "Save"), style="Primary.BuildImport.TButton",
                    image=self.icon("save", self.theme.selection_text), compound="left", command=self.save).pack(side="right")
         exchange = ttk.Menubutton(header, text="Import / Export", style="BuildImport.TMenubutton")
@@ -121,7 +120,7 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         footer.pack(side="bottom", fill="x", pady=(6, 0))
         self.status = ttk.Label(footer, style="Muted.BuildImport.TLabel", anchor="w", wraplength=400)
         self.status.pack(side="left", fill="x", expand=True)
-        self.use_button = ttk.Button(footer, text=self.text("Im HUD verwenden →", "Use in HUD →"), command=self.use_in_hud)
+        self.use_button = ttk.Button(footer, text=self.text("Im Runbook verwenden →", "Use in Runbook →"), command=self.use_in_hud)
         self.use_button.pack(side="right", padx=(8, 0))
         self.guide_link = tk.Button(content, anchor="w", justify="left", cursor="hand2", relief="flat", bd=0,
                                     padx=7, pady=3, bg=self.theme.control, fg=self.theme.accent,
@@ -209,8 +208,8 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         if phases:
             index = next((i for i, row in enumerate(phases) if row["id"] == phase_id), None)
             if index is None:
-                self.give_status("Diese HUD-Phase ist in deinem Entwurf nicht mehr vorhanden.",
-                                 "This HUD phase is no longer present in your draft.")
+                self.give_status("Diese Runbook-Phase ist in deinem Entwurf nicht mehr vorhanden.",
+                                 "This Runbook phase is no longer present in your draft.")
                 return
             if index != self.phase:
                 self.phase = index
@@ -298,10 +297,22 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
     def show_saved(self):
         bundled = getattr(self.app, "bundled_plans", {})
         self.saved_ids = [*self.store.plans, *bundled]
-        self.saved.configure(values=[self.saved_label, *(row["name"] for row in self.store.plans.values()),
+        local = self.text("Lokal", "Local")
+        self.saved.configure(values=[self.saved_label, *(f'{local} · {row["name"]}' for row in self.store.plans.values()),
                                      *("Guide · " + row["name"] for row in bundled.values())])
         key = self.key or self.hud_source_key
         self.saved.current(1 + self.saved_ids.index(key) if key in self.saved_ids else 0)
+        self.delete_button.state(["!disabled"] if self.key in self.store.plans else ["disabled"])
+
+    def delete_saved(self):
+        self.app.confirm_delete_imported_build(self.key, self.window)
+
+    def build_deleted(self, key):
+        if self.key == key:
+            self.load(new_plan())
+            self.give_status("Lokaler Build gelöscht.", "Local build deleted.")
+        else:
+            self.show_saved()
 
     def discard(self):
         self.build["name"] = self.name.get().strip()
@@ -397,7 +408,7 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
                 return
             for build in plans:
                 key = next((ident for ident, plan in self.store.plans.items() if plan == build), None)
-                key = key or self.store.save(build)
+                key = key or self.store.save(build, origin="imported")
                 self.app.update_imported_build(key)
                 written.append(key)
         except (OSError, ValueError) as error:
@@ -465,8 +476,8 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
     def use_in_hud(self):
         if self.save():
             self.app.show_build_guide(self.key)
-            self.give_status("Build im HUD aktiv. Die Phase folgt deiner Charakterstufe.",
-                             "Build active in the HUD. The phase follows your character level.")
+            self.give_status("Build im Runbook aktiv. Die Phase folgt deiner Charakterstufe.",
+                             "Build active in Runbook. The phase follows your character level.")
 
     def refresh(self):
         for key, value in blank_setup().items():

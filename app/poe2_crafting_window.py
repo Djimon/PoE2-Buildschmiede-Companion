@@ -14,6 +14,7 @@ import tkinter as tk
 from poe2_build_art import build_icon
 from poe2_crafting_engine import currency_options, load_weights, rules
 from poe2_crafting_item import ItemTextError, parse_item
+from poe2_experience import focus_detail_mode
 from poe2_crafting_view import (BuildGoal, ROMAN, applicable_omens, currency_description, currency_icon,
                                 goal_from_gear, omen_icon, overview, percent, stage_families, tier_values)
 from poe2_item_capture import append_log, capture_item, return_focus
@@ -129,8 +130,13 @@ class CraftingWindow:
 
     @property
     def detailed(self):
-        """Help texts follow the guide's Ausführlich/Kompakt switch, like the rest of the companion."""
-        return getattr(self.app, "mode", "basis") != "veteran"
+        """Help texts follow the guide's Ausführlich/Kompakt switch, like the rest of the companion. In the Fokus
+        view they follow its own detail setting, which defaults from the experience level."""
+        mode = getattr(self.app, "mode", "basis")
+        if mode == "focus":
+            prefs = getattr(self.app, "prefs", {}) or {}
+            mode = focus_detail_mode(getattr(self.app, "experience_level", None), prefs.get("focus_detail_mode"))
+        return mode != "veteran"
 
     def allows(self, feature):
         allows = getattr(self.app, "allows", None)

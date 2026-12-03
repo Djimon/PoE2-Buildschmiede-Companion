@@ -60,6 +60,7 @@ HYBRID_TERMS = {
     "Präfixe": "Prefixes", "Präfix": "Prefix", "Suffixe": "Suffixes", "Suffix": "Suffix",
 }
 _MARKUP = re.compile(r"\[([^\[\]\n]+)\|([^\[\]\n]+)\]")
+_SENTENCE_BOUNDARY = re.compile(r"(?<!\b\w\.)(?<=[.!?])\s+(?=[A-ZÄÖÜ])")
 
 
 @lru_cache(maxsize=1)
@@ -112,6 +113,40 @@ def augments():
         if "socketEffects" in row:
             result[ident] = row["socketEffects"]
     return result
+
+
+@lru_cache(maxsize=1)
+def _compact_data():
+    return json.loads(Path(__file__).with_name("poe2_lexicon_compact.json").read_text(encoding="utf-8"))
+
+
+def _compact_excerpt(text):
+    """Keep a complete opening sentence when no compact copy was authored."""
+    return _SENTENCE_BOUNDARY.split(text.partition("\n\n")[0].strip(), maxsplit=1)[0]
+
+
+def league_summary(guide, language, *, compact=False):
+    """The league guide's lead paragraph in the selected display mode."""
+    if compact:
+        note = _compact_data()["league"].get(guide["slug"], {}).get("summary")
+        if short := localized_copy(note, language):
+            return short
+        return _compact_excerpt(guide["summary"][language])
+    return guide["summary"][language]
+
+
+def league_sections(guide, language, *, compact=False):
+    """Yield localized section keys and copy without mutating the shared guide."""
+    if compact:
+        notes = _compact_data()["league"].get(guide["slug"], {}).get("sections")
+        if notes is not None:
+            for key, copy in notes.items():
+                if section := localized_copy(copy, language):
+                    yield key, section
+            return
+    for section in guide["sections"]:
+        copy = section["text"][language]
+        yield section["key"], _compact_excerpt(copy) if compact else copy
 
 
 CURRENCY_RULES = {
@@ -236,8 +271,38 @@ def node_copy(row, facet, ident, language):
     return description, (line(tip_de, tip_en, language),)
 
 
-def entry_copy(entry, language):
+def compact_league_copy(guide, language):
+    """Return the compact article only when it has authored copy for this language."""
+    notes = _compact_data()["league"].get(guide["slug"], {})
+    if not (localized_copy(notes.get("summary"), language)
+            or any(localized_copy(value, language) for value in notes.get("sections", {}).values())):
+        return ()
+    return league_summary(guide, language, compact=True), tuple(league_sections(guide, language, compact=True))
+
+
+def compact_practice(entry, language):
+    target = entry.target
+    row = target.get("row", {})
+    ident = row.get("currencyId") or row.get("id") or target.get("ident") or ""
+    note = _compact_data()["practice"].get(str(ident).replace("_", "-"))
+    return localized_copy(note, language)
+
+
+def entry_copy(entry, language, *, compact=False):
     """A summary and any practical paragraphs for a visible Lexicon result."""
+    summary, paragraphs = _detailed_copy(entry, language)
+    if not compact:
+        return summary, paragraphs
+    target = entry.target
+    row = target.get("row", {})
+    if target["group"] == "terms" and (guide := league_guides().get(row.get("id"))):
+        return league_summary(guide, language, compact=True), ()
+    if short := compact_practice(entry, language):
+        return summary, (short,)
+    return summary, (_compact_excerpt(paragraphs[0]),) if paragraphs else ()
+
+
+def _detailed_copy(entry, language):
     target = entry.target
     group, row = target["group"], target.get("row", {})
     if group == "terms":

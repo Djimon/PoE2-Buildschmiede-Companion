@@ -10,10 +10,11 @@ from poe2_build_loadout import slot_label
 from poe2_language import display_label
 from poe2_lexicon import GERMAN_ITEM_TYPES
 from poe2_overlay_controls import FlowRow
+from poe2_overlay_theme_art import BUILD_GUIDE_EDGE, BUILD_GUIDE_INK, BUILD_GUIDE_SELECTED, BUILD_TOPIC_ACCENTS
 from poe2_website_content import localized_text
 
 
-SKILL_COLOR = "#7ad8c7"
+SKILL_COLOR = BUILD_TOPIC_ACCENTS["gem"]
 SUPPORT_COLOR = "#c5d9c9"
 
 
@@ -70,9 +71,9 @@ def _gem_detail(window, parent, gem, lines, tags):
     for line in lines:
         _message(window, body, line)
     if tags:
-        band = tk.Frame(body, bg=window.theme.field_color, highlightbackground=window.theme.edge,
+        band = tk.Frame(body, bg=bg, highlightbackground=BUILD_GUIDE_EDGE,
                         highlightthickness=px(1))
-        band.guide_card_color = window.theme.field_color
+        band.guide_card_color = bg
         band.pack(fill="x", pady=(px(2), 0))
         window.pack_message(band, "  ·  ".join(tags), body_color=window.theme.accent,
                             font=window.ui_font(9), points=9, padding=1)
@@ -121,12 +122,12 @@ def _gem_header(window, parent, group):
 
 
 def render_gems(window, parent, groups):
-    theme = window.theme
     px = window.layout.px
+    surface = getattr(parent, "guide_card_color", window.theme.control)
     for group in groups:
-        tile = tk.Frame(parent, bg=theme.control, padx=px(6), pady=px(4),
-                        highlightbackground=theme.edge, highlightthickness=px(1))
-        tile.guide_card_color = theme.control
+        tile = tk.Frame(parent, bg=surface, padx=px(6), pady=px(4),
+                        highlightbackground=BUILD_GUIDE_EDGE, highlightthickness=px(1))
+        tile.guide_card_color = surface
         tile.pack(fill="x", pady=(0, px(4)))
         _gem_header(window, tile, group)
         if group.sockets:
@@ -135,7 +136,7 @@ def render_gems(window, parent, groups):
                 "Unterstützungen", "Supports", "Supports")
             support_label = display_label(labels, window.app.language)
             _message(window, tile, support_label, tone="muted", points=9)
-            supports = FlowRow(tile, bg=theme.control, gap=px(4))
+            supports = FlowRow(tile, bg=surface, gap=px(4))
             supports.pack(fill="x", pady=(px(4), 0))
 
             def fit_badges(event):
@@ -148,7 +149,7 @@ def render_gems(window, parent, groups):
             for gem in group.sockets:
                 skill = gem.kind == "skill"
                 prefix = display_label(("Fertigkeit", "Skill", "Skill"), window.app.language) + " · " if skill else ""
-                badge = tk.Label(supports, text=prefix + gem.name, bg=theme.field_color, fg=SKILL_COLOR if skill else SUPPORT_COLOR,
+                badge = tk.Label(supports, text=prefix + gem.name, bg=surface, fg=SKILL_COLOR if skill else SUPPORT_COLOR,
                                  font=window.ui_font(9), padx=px(4), anchor="w", justify="left", wraplength=px(245))
                 image = gem_icon(badge, gem.icon, size=px(18))
                 badge.configure(image=image, compound="left")
@@ -189,12 +190,13 @@ def render_items(window, parent, slots, selected, on_select):
         nonlocal selected
         selected = key
         for button, color, _row in buttons.values():
-            button.configure(bg=theme.control, fg=color)
+            button.configure(bg=parent.guide_card_color, fg=color, highlightbackground=BUILD_GUIDE_EDGE)
         for child in details.winfo_children():
             child.destroy()
         if key in slot_index:
             button, _, row = buttons[key]
-            button.configure(bg=theme.selection_color, fg=theme.selection_text)
+            button.configure(bg=window._card_surface(BUILD_GUIDE_SELECTED), fg=BUILD_GUIDE_INK,
+                             highlightbackground=BUILD_TOPIC_ACCENTS["inventory"])
             _render_item_details(window, details, slot_index[key], language)
             details.grid(row=row + 1, column=0, columnspan=2, sticky="ew", pady=(0, px(6)))
         else:
@@ -215,7 +217,9 @@ def render_items(window, parent, slots, selected, on_select):
         gear = _gear_record(slot)
         color = rarity_color(item_rarity(gear, slot.item.record if slot.item else None)) if slot.item else theme.text
         button = window.small_button(grid, text, lambda key=slot.slot: select(key))
-        button.configure(fg=color, anchor="w", justify="left", padx=px(6), width=1, wraplength=px(110))
+        button.configure(fg=color, anchor="w", justify="left", padx=px(6), width=1, wraplength=px(110),
+                         activeforeground=BUILD_GUIDE_INK, activebackground=window._card_surface(BUILD_GUIDE_SELECTED),
+                         bd=0, relief="flat", overrelief="flat")
         ref = item_art_ref((slot.item.record or {}).get("name") or slot.item.name, slot.base) if slot.item else ""
         image = build_icon(button, ref or (slot.item.icon if slot.item else ""), size=px(30))
         if image:

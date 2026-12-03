@@ -1099,8 +1099,8 @@
       "links": [
         {
           "label": {
-            "de": "Companion bedienen",
-            "en": "Use the companion"
+            "de": "Runbook bedienen",
+            "en": "Use Runbook"
           },
           "url": "https://buildschmiede.de/grundlagen/einstellungen-bedienung/#guide-companion-controls"
         },
@@ -3251,8 +3251,8 @@
       "links": [
         {
           "label": {
-            "de": "Companion bedienen",
-            "en": "Use the companion"
+            "de": "Runbook bedienen",
+            "en": "Use Runbook"
           },
           "url": "https://buildschmiede.de/grundlagen/einstellungen-bedienung/#guide-companion-controls"
         },
@@ -3420,7 +3420,7 @@
         {
           "de": "Kälteschaden und Kälteresistenz betreffen das Schadenselement. Einfrieren und Unterkühlen prüfst du zusätzlich über die konkrete Fertigkeit und ihr Verhalten.",
           "en": "Cold damage and cold resistance concern the damage element. Check the skill’s interactions with Freeze and Chill separately.",
-          "hybrid": "Kälteschaden und Kälteresistenz betreffen das Schadenselement. Einfrieren und Unterkühlen prüfst du zusätzlich über die konkrete Fertigkeit und ihr Verhalten."
+          "hybrid": "Cold Damage und Cold Resistance betreffen das Schadenselement. Freeze und Chill prüfst du zusätzlich über die konkrete Fertigkeit und ihr Verhalten."
         }
       ],
       "links": [
@@ -6639,8 +6639,8 @@
       "links": [
         {
           "label": {
-            "de": "Companion bedienen",
-            "en": "Use the companion"
+            "de": "Runbook bedienen",
+            "en": "Use Runbook"
           },
           "url": "https://buildschmiede.de/grundlagen/einstellungen-bedienung/#guide-companion-controls"
         },

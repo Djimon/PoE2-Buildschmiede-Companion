@@ -25,15 +25,27 @@ def _term_names(term):
     return [*labels, *term.get("aliases", ()), *term.get("routeAliases", ())]
 
 
-def _with_term_names(names, roles):
-    """Add the catalogue spellings of every term that shares a name with this boss or area."""
-    keys = {bare(name) for name in names}
-    found = set(names)
+def _term_spellings():
+    areas, bosses = {}, {}
     for term in TERM_CATALOG.values():
-        if term.get("role") in roles:
-            spellings = _term_names(term)
-            if keys & {bare(name) for name in spellings}:
-                found.update(spellings)
+        role = term.get("role")
+        if role in ("blue", "info"):
+            group = areas
+        elif role == "gold":
+            group = bosses
+        else:
+            continue
+        spellings = _term_names(term)
+        for key in {bare(name) for name in spellings}:
+            group.setdefault(key, set()).update(spellings)
+    return areas, bosses
+
+
+def _with_term_names(names, spellings):
+    """Add the catalogue spellings of every term that shares a name with this boss or area."""
+    found = set(names)
+    for name in names:
+        found.update(spellings.get(bare(name), ()))
     return found
 
 
@@ -45,17 +57,18 @@ def link_index(bosses, areas):
     """
     index = {}
     catalog = CATALOG.get("areas", {})
+    area_spellings, boss_spellings = _term_spellings()
     for key in areas:
         entry = catalog.get(key, {})
         names = {key, *(entry.get(language) for language in LANGUAGES if isinstance(entry.get(language), str))}
-        for name in _with_term_names(names, {"blue", "info"}):
+        for name in _with_term_names(names, area_spellings):
             if len(bare(name)) > 3:
                 index.setdefault(bare(name), ("area", key))
     short_names = {}
     for boss in bosses:
         # Boss search aliases also hold zone names, so only the displayed names count here.
         names = {boss_text(boss, language)["name"] for language in LANGUAGES}
-        for name in _with_term_names(names, {"gold"}):
+        for name in _with_term_names(names, boss_spellings):
             if len(bare(name)) > 3:
                 index[bare(name)] = ("boss", boss["id"])
             # "Der Aufgedunsene Müller" also links without its article

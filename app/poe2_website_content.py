@@ -21,10 +21,11 @@ import os
 from pathlib import Path
 import re
 from threading import Lock, Thread
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 from poe2_build_editorial import BUILD_TOPICS, PHASE_TOPICS
 from poe2_overlay_version import BUILD_LABEL
+from poe2_files import replace_file
 
 API_BASE = "https://buildschmiede.de/wp-json/buildschmiede/v1/companion"
 BUILD_PLANNER_URL = "https://buildschmiede.de/buildplaner/"
@@ -136,6 +137,41 @@ EDITOR_PATHS = {"main": "main", "I": "weaponSet1", "II": "weaponSet2", "asc": "a
 # The 18.6 public catalog predates className. Only these published guide IDs have a known class.
 LEGACY_BUILD_CLASSES = {"whirling-assault": "Monk", "twister-spirit-walker": "Huntress",
                         "varashta-archon": "Sorceress", "tactician-supporting-fire": "Mercenary"}
+PUBLISHED_GUIDE_SLUGS = {
+    ("varashta-archon", "guide-varashta-3401"): "archon-djinn-%c2%b7-varashta",
+    ("tactician-supporting-fire", "guide-165"): "supporting-fire-%c2%b7-taktiker",
+    ("twister-spirit-walker", "guide-167"): "twister-%c2%b7-spirit-walker",
+    ("whirling-assault", "guide-168"): "whirling-assault-%c2%b7-martial-artist",
+}
+
+
+def build_guide_url(build):
+    """Resolve a canonical public guide from an editor export or a known guide ID."""
+    provenance = build.get("provenance")
+    original = provenance.get("guide") if isinstance(provenance, dict) else None
+    for candidate in (build.get("websiteGuide"), original):
+        if not isinstance(candidate, str):
+            continue
+        try:
+            url = urlsplit(candidate)
+        except ValueError:
+            continue
+        if (url.scheme == "https" and url.netloc.lower() == "buildschmiede.de"
+                and re.fullmatch(r"/builds/\w[\w·-]*/?", unquote(url.path))):
+            return urlunsplit(("https", "buildschmiede.de", url.path.rstrip("/") + "/", "", ""))
+
+    for identities, slug in PUBLISHED_GUIDE_SLUGS.items():
+        if build.get("id") in identities:
+            return f"https://buildschmiede.de/builds/{slug}/"
+    return ""
+
+
+def build_planner_url(build, language):
+    """Open the embedded planner on its build's page in the active guide language."""
+    if not (guide := build_guide_url(build)):
+        return ""
+    query = f"?sprache={language}" if language in LANGUAGES else ""
+    return f"{guide}{query}#build-setup"
 
 
 def _editorial(record, path, topics):
@@ -161,6 +197,7 @@ def validate_editor_export(data):
         raise ContentError("build: Build fehlt.")
     _text(build.get("name"), "build.name", LIMITS["title"])
     _text(build.get("id"), "build.id", 160, required=False)
+    empty_gear_setups = []
 
     def setup(value, field):
         if not isinstance(value, dict):
@@ -177,6 +214,10 @@ def validate_editor_export(data):
                     continue
                 _text(socket.get("id") if isinstance(socket, dict) else socket, f"{name}.sockets.id", 240)
         gear = value.get("gear", {})
+        if gear == []:
+            # Older WordPress exports encoded an empty equipment map as an array.
+            empty_gear_setups.append(value)
+            gear = {}
         if not isinstance(gear, dict) or len(gear) > 64:
             raise ContentError(f"{field}.gear: Höchstens 64 Slots erwartet.")
         for key, item in gear.items():
@@ -218,6 +259,8 @@ def validate_editor_export(data):
         _editorial(phase, field, PHASE_TOPICS)
         setup(phase.get("setup"), field)
     _unique(ids, "build.phases")
+    for value in empty_gear_setups:
+        value["gear"] = {}
     return build
 
 
@@ -351,6 +394,28 @@ def companion_builds(data):
     return builds, dict((data or {}).get("sources", {}))
 
 
+def _merge_stage_loadout(stage, published):
+    update = {field: published[field] for field in ("gems", "items", "treeUrl") if published.get(field)}
+    passives = published.get("passives", {})
+    if any(passives.get(path) for path in PASSIVE_PATHS):
+        update["passives"] = passives
+    if not update:
+        return
+
+    previous = stage.get("loadout", {})
+    combined = {**previous, **update}
+    if "items" in update and (planner_gear := stage.get("plannerGear")):
+        # Local rolls apply only to item rows that still match the local plan.
+        old_items = {item["slot"]: item for item in previous.get("items", ())}
+        stage["plannerGear"] = {item["slot"]: planner_gear[item["slot"]] for item in update["items"]
+                                if item["slot"] in planner_gear and item == old_items.get(item["slot"])}
+    if "passives" in update and passives != previous.get("passives"):
+        stage.pop("passiveSetup", None)
+        if "treeUrl" not in update:
+            combined.pop("treeUrl", None)
+    stage["loadout"] = combined
+
+
 def merge_builds(companion, catalog):
     """Add website builds and apply published loadouts to matching bundled stages."""
     if not catalog:
@@ -365,7 +430,7 @@ def merge_builds(companion, catalog):
         loadouts = {stage["id"]: stage["loadout"] for stage in build["stages"] if stage.get("loadout")}
         for stage in local["stages"]:
             if stage["id"] in loadouts:
-                stage["loadout"] = loadouts[stage["id"]]
+                _merge_stage_loadout(stage, loadouts[stage["id"]])
     table = companion.setdefault("sources", {})
     for key, source in sources.items():
         table.setdefault(key, source)
@@ -400,7 +465,7 @@ def fetch(name, base=None):
     with closing(connection_type(url.hostname, url.port, timeout=TIMEOUT)) as connection:
         request_path = url.path + ("?" + url.query if url.query else "")
         connection.request("GET", request_path, headers={"Accept": "application/json",
-                                                     "User-Agent": f"PoE2-Companion/{BUILD_LABEL}"})
+                                                     "User-Agent": f"Buildschmiede-Runbook/{BUILD_LABEL}"})
         response = connection.getresponse()
         body = response.read(MAX_BYTES + 1)
     if response.status != 200:
@@ -452,7 +517,7 @@ class WebsiteContent:
             path = self.folder / f"{name}.json"
             temporary = path.with_suffix(".tmp")
             temporary.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
-            temporary.replace(path)
+            replace_file(temporary, path)
             with self.lock:
                 self.packages[name] = data
                 self.status[name] = ("current", data["source"]["revision"])

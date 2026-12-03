@@ -1,10 +1,10 @@
-# PoE2 Buildschmiede Companion
+# Buildschmiede Runbook für PoE 2
 
-Der **Buildschmiede Companion** ist ein Overlay für Path of Exile 2. Es erkennt dein aktuelles Gebiet und bringt Kampagnen- und Boss-Guides, Build-Phasen, Lexikon und Atlas direkt ins Spiel. Crafting-Helfer, Affix-Suche und weitere Werkzeuge sind ebenfalls griffbereit.
+Das **Buildschmiede Runbook** ist ein Overlay für Path of Exile 2. Es erkennt dein aktuelles Gebiet und bringt Kampagnen- und Boss-Guides, Build-Phasen, Lexikon und Atlas direkt ins Spiel. Crafting-Helfer, Affix-Suche und weitere Werkzeuge sind ebenfalls griffbereit.
 
 Du entscheidest, was du sehen willst. Reiter, Schnellzugriffe und viele Guide-Elemente lassen sich einzeln ein- und ausblenden. Dazu kommen Themes, einstellbare Größe und Transparenz sowie kompakte und ausführliche Ansichten. Die Guides gibt es auf Deutsch, auf Englisch und im Hybridmodus mit deutschen Erklärungen und englischen Spielbegriffen.
 
-Die aktuelle Beta **v.0.24.0** enthält den Datenstand von **Patch 0.5.5f**. Der Companion ist für PoE 2 **1.0** gedacht. Die neuen Inhalte pflegen wir schrittweise ein, sobald uns die Spieldaten vorliegen.
+Die aktuelle Beta **v.0.3.1** enthält den Datenstand von **Patch 0.5.5f**. Das Runbook ist für PoE 2 **1.0** gedacht. Die neuen Inhalte pflegen wir schrittweise ein, sobald uns die Spieldaten vorliegen.
 
 [Online-Guides auf buildschmiede.de](https://buildschmiede.de/)
 
@@ -14,9 +14,9 @@ Die fertigen Pakete und ihre SHA-256-Prüfsummen findest du unter [**Releases**]
 
 | Paket | So startest du |
 | --- | --- |
-| **Windows 10/11 · Setup** | Die EXE installiert den Companion für dein Benutzerkonto und bringt Python und Tcl/Tk mit. Das Beta-Setup ist unsigniert. Falls Windows beim Start warnt oder das Setup blockiert, kannst du das portable ZIP verwenden. |
-| **Windows 10/11 · Portabel** | ZIP vollständig entpacken, einmal `Voraussetzungen installieren.cmd` ausführen und danach `PoE2 Guide starten.cmd` öffnen. Das erste Skript prüft Python und Tcl/Tk und richtet sie bei Bedarf ein. |
-| **Linux · X11 oder XWayland** | Archiv entpacken, Python 3.10+ mit Tkinter bereitstellen und `sh PoE2-Guide-starten.sh` ausführen. `sh Desktop-Eintrag-anlegen.sh` legt optional einen Menüeintrag an. |
+| **Windows 10/11 · Setup** | Die EXE installiert das Runbook für dein Benutzerkonto und bringt Python und Tcl/Tk mit. Das Beta-Setup ist unsigniert. Falls Windows beim Start warnt oder das Setup blockiert, kannst du das portable ZIP verwenden. |
+| **Windows 10/11 · Portabel** | ZIP vollständig entpacken, einmal `Voraussetzungen installieren.cmd` ausführen und danach `Buildschmiede Runbook starten.cmd` öffnen. Das erste Skript prüft Python und Tcl/Tk und richtet sie bei Bedarf ein. |
+| **Linux · X11 oder XWayland** | Archiv entpacken, Python 3.10+ mit Tkinter bereitstellen und `sh Buildschmiede-Runbook-starten.sh` ausführen. `sh Desktop-Eintrag-anlegen.sh` legt optional einen Menüeintrag an. |
 
 Der Windows-Client lief auf unserem Testsystem bisher stabil. Eine frühere R18-Version lief unter CachyOS. Für die aktuelle Linux-Beta stehen breitere Tests zu Stabilität und Funktionsumfang noch aus.
 
@@ -28,7 +28,7 @@ Der Windows-Client lief auf unserem Testsystem bisher stabil. Eine frühere R18-
 | --- | --- |
 | `F8` | Overlay ein- oder ausblenden |
 | `F9` | Zwischen Spielmodus und Bearbeiten wechseln |
-| `F10` | Companion beenden |
+| `F10` | Runbook beenden |
 | `F6` | Übungstimer starten, pausieren oder fortsetzen |
 | `F7` | Übungstimer zurücksetzen |
 
@@ -38,8 +38,8 @@ Fehlt dir eine Einstellung oder läuft unter Linux etwas anders als erwartet? Be
 
 `app/` enthält das Programm und die gemeinsamen Daten. Die Starter in `Windows/` und `Linux/` finden diesen Ordner automatisch.
 
-- **Windows** – `Windows\PoE2 Guide starten.cmd`
-- **Linux** – `sh Linux/PoE2-Guide-starten.sh`
+- **Windows** – `Windows\Buildschmiede Runbook starten.cmd`
+- **Linux** – `sh Linux/Buildschmiede-Runbook-starten.sh`
 
 Einstellungen und Fortschritt liegen lokal in `app/userdata/`. Dieser Ordner wird nicht versioniert.
 

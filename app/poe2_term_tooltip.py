@@ -1,4 +1,4 @@
-"""Guide glossary and passive-node tooltips, including in play mode.
+"""HUD control, glossary and passive-node tooltips.
 
 In play mode the guide lets mouse input through to the game, so the guide gets no hover
 events. Instead a light timer reads the pointer position while it is over a visible guide
@@ -130,15 +130,20 @@ def tooltip_index(lexicon, language):
 def tooltip_art_ref(record, *, node_id=None):
     """Resolve exact local art for a catalogue record or editorial title."""
     if node_id:
-        icon = catalogue()["plannerTree"]["nodes"].get(node_id, {}).get("icon", -1)
+        node = catalogue()["plannerTree"]["nodes"].get(node_id, {})
+        icon = node.get("icon", -1)
+        if icon < 0 and node.get("frames"):
+            icon = node["frames"][0]
         return f"tree/{icon}" if icon >= 0 else ""
     if record.get("currencyId") and "title" in record:
         related = currencies().get(record["currencyId"],{})
         if related.get("imageLocal"):
             return related["imageLocal"]
     name = record.get("name") or record.get("title", {}).get("en", "")
+    variant = f"{name} ({record['base']})" if record.get("kind") == "unique" and record.get("base") else ""
     return (record.get("imageLocal") or record.get("icon")
             or currency_names().get(name.casefold(), {}).get("imageLocal")
+            or item_art_ref(variant)
             or item_art_ref(name))
 
 
@@ -308,7 +313,7 @@ class TermTooltips:
 
     def _hit(self, x, y):
         guide = self.app.current
-        if not self.enabled or guide is None:
+        if guide is None:
             return None
         if not (self.app.visible and guide.window.winfo_viewable()):
             return None
@@ -320,6 +325,15 @@ class TermTooltips:
                 dx, dy = dialog.winfo_rootx(), dialog.winfo_rooty()
                 if dx <= x < dx + dialog.winfo_width() and dy <= y < dy + dialog.winfo_height():
                     return None
+        hud_actions = getattr(guide, "hud_hover_actions", None)
+        if hud_actions:
+            for button, label in hud_actions():
+                if button.winfo_viewable():
+                    bx, by = x - button.winfo_rootx(), y - button.winfo_rooty()
+                    if 0 <= bx < button.winfo_width() and 0 <= by < button.winfo_height():
+                        return button, label, (label, ""), None
+        if not self.enabled:
+            return None
         self.canvases = [canvas for canvas in self.canvases if canvas.winfo_exists()]
         for canvas in self.canvases:
             boxes = getattr(canvas, "term_boxes", ())
@@ -405,6 +419,10 @@ class TermTooltips:
                 and top <= y < top + window.winfo_height() + 2 * margin)
 
     def _poll(self):
+        if self.app.locked_mouse_passthrough:
+            self.pending = None
+            self.hide()
+            return
         x, y = self.pointer()
         link_shown = self.shown is not None and isinstance(self.shown[1], tuple)
         if link_shown and self.over_window(x, y):
@@ -447,7 +465,6 @@ class TermTooltips:
         window.title_label = tk.Label(frame, anchor="w", justify="left", compound="left")
         window.title_label.pack(anchor="w")
         window.body_label = tk.Label(frame, anchor="w", justify="left")
-        window.body_label.pack(anchor="w", pady=(app.current.layout.px(3), 0))
         window.action_label = tk.Label(frame, anchor="w")
         window.frame = frame
         window.link_target = None
@@ -494,6 +511,10 @@ class TermTooltips:
         window.body_label.configure(text=summary, bg=theme.control, fg=theme.accent if navigation else theme.text,
                                     font=(family, 10, "underline") if navigation else (family, 10),
                                     wraplength=layout.px(MAX_WIDTH))
+        if summary:
+            window.body_label.pack(anchor="w", pady=(layout.px(3), 0), after=window.title_label)
+        else:
+            window.body_label.pack_forget()
         if article:
             action = "Open glossary entry" if app.language == "en" else "Im Lexikon öffnen"
             if link[0][0] == "item":

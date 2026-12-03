@@ -8,14 +8,19 @@ import re
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
-from poe2_build_editorial import WEBSITE_TOPICS, plain_guide_text, read_website_export, website_export
+from poe2_build_editorial import WEBSITE_FIELDS, plain_guide_text, read_website_export, website_export
+from poe2_files import replace_file
 from poe2_website_content import (ContentError, EDITOR_FORMAT, EDITOR_PATHS, LEGACY_BUILD_CLASSES, LIMITS, PACKAGES,
-                                  companion_builds, validate_builds, validate_editor_export)
+                                  build_guide_url, companion_builds, validate_builds, validate_editor_export)
 
 
 FILE_LIMIT = 8_000_000
 LOCAL_ID = re.compile(r"(?:build-import|planner)-[0-9a-f]{32}")
 LEVEL = re.compile(r"(?:^\s*(\d{1,3})(?:\s*[-–—]|\s*$)|\b(?:level|stufe|lvl\.?)\s*(\d{1,3})\b)", re.I)
+LEVEL_UPPER_BOUND = re.compile(r"\b(?:bis|up\s+to|until|through|before)\s*$", re.I)
+
+CLASS_DE = {"Ranger": "Waldläuferin", "Witch": "Hexe", "Sorceress": "Zauberin", "Mercenary": "Söldner",
+            "Warrior": "Krieger", "Monk": "Mönch", "Huntress": "Jägerin", "Druid": "Druide"}
 
 
 def blank_setup():
@@ -28,7 +33,8 @@ def new_plan(name=""):
 
 
 def phase_setup(build):
-    keys = (*blank_setup(), "treeOptions", "treeNotes", "treeOrder", "questBudget", "notablePriority", "overlayPassives")
+    keys = (*blank_setup(), "treeOptions", "treeNotes", "treeOrder", "questBudget", "notablePriority", "clusterEnds",
+            "rotations", "statPriorities", "setAdvice", "overlayPassives")
     return {key: deepcopy(build[key]) for key in keys if key in build}
 
 
@@ -63,7 +69,9 @@ def plan_from_guide(build, sources):
     plan = new_plan(build["name"])
     plan["className"] = build.get("className") or LEGACY_BUILD_CLASSES.get(build.get("id"), "")
     plan.update(author=build["author"], glossary=build["glossary"], sources=build["sources"])
-    plan.update({key: build[key] for key in ("editorial", *WEBSITE_TOPICS.values()) if key in build})
+    plan.update({key: build[key] for key in ("editorial", *WEBSITE_FIELDS) if key in build})
+    if guide_url := build_guide_url(build):
+        plan["websiteGuide"] = guide_url
     for stage in build["stages"]:
         data, setup = stage.get("loadout", {}), blank_setup()
         setup["className"] = plan["className"]
@@ -135,10 +143,12 @@ def import_plans(path):
     return [read_website_export(validate_editor_export(data), LIMITS["lines"], LIMITS["line"])]
 
 
-def export_plan(build, path, website_language=None):
+def export_plan(build, path, website_language=None, *, local_origin=None):
     """Write the editable website contract atomically, including all source and language fields."""
     path = Path(path)
     data = editor_file(website_export(build, website_language) if website_language else build)
+    if local_origin is not None:
+        data["localOrigin"] = local_origin
     validate_editor_export(data)
     content = json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8")
     if len(content) > FILE_LIMIT:
@@ -147,7 +157,7 @@ def export_plan(build, path, website_language=None):
         temporary = Path(stream.name)
     try:
         temporary.write_bytes(content)
-        temporary.replace(path)
+        replace_file(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -155,24 +165,41 @@ def export_plan(build, path, website_language=None):
 class BuildImportStore:
     def __init__(self, directory):
         self.directory = directory / "build-import-interface"
+        self.legacy_directory = directory / "build-planner"
         self.plans = {}
+        self.origins = {}
         # Keep old IDs valid so saved HUD build selections still resolve after an update.
-        for folder in (directory / "build-planner", self.directory):
+        for folder in (self.legacy_directory, self.directory):
             for file in sorted(folder.glob("*.json")):
                 if LOCAL_ID.fullmatch(file.stem):
                     try:
-                        self.plans[file.stem] = validate_editor_export(_read(file))
+                        saved = _read(file)
+                        self.plans[file.stem] = validate_editor_export(saved)
+                        origin = saved.get("localOrigin")
+                        self.origins[file.stem] = origin if origin in ("own", "imported") else "local"
                     except (OSError, ContentError):
                         logging.exception("Build %s konnte nicht geladen werden.", file.name)
 
-    def save(self, build, key=None):
+    def save(self, build, key=None, *, origin=None):
         key = key or f"build-import-{uuid4().hex}"
         if not LOCAL_ID.fullmatch(key):
             raise ValueError("Ungültige lokale Plan-ID.")
         self.directory.mkdir(parents=True, exist_ok=True)
-        export_plan(build, self.directory / f"{key}.json")
+        origin = origin or self.origins.get(key, "own")
+        export_plan(build, self.directory / f"{key}.json", local_origin=origin)
         self.plans[key] = deepcopy(build)
+        self.origins[key] = origin
         return key
+
+    def delete(self, key):
+        if key not in self.plans:
+            return False
+        # Remove the older shadow copy first so it cannot reappear on restart.
+        for folder in (self.legacy_directory, self.directory):
+            (folder / f"{key}.json").unlink(missing_ok=True)
+        del self.plans[key]
+        self.origins.pop(key, None)
+        return True
 
 
 def _string(value):
@@ -181,6 +208,11 @@ def _string(value):
 
 def _ref(value):
     return value if isinstance(value, dict) else {}
+
+
+def guide_sources(build):
+    """Read the source table from either an editor export or an existing Runbook plan."""
+    return {**_ref(_ref(build.get("provenance")).get("sources")), **_ref(build.get("overlaySources"))}
 
 
 def _loadout(setup, original):
@@ -233,8 +265,9 @@ def _guide_text(stage, phase):
     lines = [line.strip() for line in plain(phase.get("note")).splitlines() if line.strip()]
     if len(lines) > 1:
         stage.setdefault("quick", lines[0])
-    if lines:
-        stage.setdefault("next", "\n".join(lines[1:] or lines))
+    if lines and not (stage.get("next") or stage.get("nextSteps") or
+                      any(stage.get("editorial", {}).get("next", {}).values())):
+        stage["next"] = stage["reference_next"] = "\n".join(lines[1:] or lines)
     hints = _ref(phase.get("guideHints"))
     for group, field in (("gems", "skills"), ("gear", "craft"), ("tree", "passives")):
         if isinstance(hints.get(group), list):
@@ -267,13 +300,19 @@ def guide_build(key, build):
                 stage[field] = [value for value in original[field] if isinstance(value, str)]
         phase_range = _string(phase.get("range"))
         match = LEVEL.search(phase_range)
+        if match and LEVEL_UPPER_BOUND.search(phase_range[:match.start()]):
+            match = None
         minimum = phase.get("min_level")
+        has_level = type(minimum) is int or match is not None
         if type(minimum) is not int:
             minimum = int(next(value for value in match.groups() if value)) if match else (
                 1 if index == 0 and not phase_range else 101)
         stage.update(id=phase["id"], label=" · ".join(filter(None, (phase["name"], phase_range))),
                      min_level=minimum if 1 <= minimum <= 100 else 101,
+                     manual_phase=not (has_level and 1 <= minimum <= 100),
                      loadout=_loadout(phase["setup"], _ref(original.get("loadout"))))
+        if phase.get("guideSection") in ("act1", "act2", "act3", "act4", "act5", "act6"):
+            stage["guide_section"] = phase["guideSection"]
         if "names" in phase:
             stage.update(name=phase["name"], names=deepcopy(phase["names"]), range=phase_range)
         if "editorial" in phase:
@@ -288,12 +327,17 @@ def guide_build(key, build):
             stage.setdefault("quick", intro)
         if notes := stage.pop("notes", []):
             stage.setdefault("playstyle", []).extend(notes)
-        cited = phase.get("sources", stage.get("sources", build.get("sources", [])))
+        cited = phase.get("sources", phase.get("sourceIds", stage.get("sources", build.get("sources", []))))
         stage["sources"] = [f"{key}:{ref}" for ref in cited if isinstance(ref, str)] if isinstance(cited, list) else []
         stages.append(stage)
-    return {"id": key, "name": build["name"], "author": _string(build.get("author")) or "", "origin": "build-import",
+    author = _string(build.get("author")) or _string(_ref(build.get("provenance")).get("author"))
+    guide_url = build_guide_url(build)
+    return {"id": key, "name": build["name"], "author": author,
+            "className": _string(build.get("className")) or LEGACY_BUILD_CLASSES.get(key, ""),
+            "origin": "build-import",
             "sources": [f"{key}:{ref}" for ref in build.get("sources", []) if isinstance(ref, str)]
             if isinstance(build.get("sources"), list) else [],
             "glossary": {key: value for key, value in _ref(build.get("glossary")).items() if isinstance(value, str)},
-            **{field: deepcopy(build[field]) for field in ("editorial", *WEBSITE_TOPICS.values()) if field in build},
+            **{field: deepcopy(build[field]) for field in ("editorial", *WEBSITE_FIELDS) if field in build},
+            **({"websiteGuide": guide_url} if guide_url else {}),
             "stages": stages}

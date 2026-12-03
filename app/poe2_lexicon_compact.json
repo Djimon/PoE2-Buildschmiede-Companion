@@ -1,0 +1,287 @@
+{
+  "practice": {
+    "currency.divine-orb": {
+      "de": "Die Modifikatorstufen bleiben gleich. Prüfe ihre Wertespannen und den Preis eines besseren Gegenstands, bevor du neu würfelst.",
+      "hybrid": "Die Mod-Tiers bleiben gleich. Prüfe ihre Wertespannen und den Preis eines besseren Items, bevor du neu rollst.",
+      "en": "Modifier tiers stay the same. Check their roll ranges and the price of a better item before rerolling."
+    },
+    "currency.exalted-orb": {
+      "de": "Nur bei einem freien Modifikatorplatz verwenden. Prüfe vorher die möglichen Präfixe und Suffixe dieser Basis.",
+      "hybrid": "Nur bei einem freien Mod-Slot verwenden. Prüfe vorher die möglichen Prefixes und Suffixes deiner Base.",
+      "en": "Use it on a rare with an open modifier slot. Check the base's possible prefixes and suffixes first."
+    },
+    "currency.chaos-orb": {
+      "de": "Ein zufälliger Modifikator wird ersetzt. Verwende die Sphäre nur, wenn du den Verlust jedes vorhandenen Werts verkraftest.",
+      "hybrid": "Ein zufälliger Mod wird ersetzt. Nutze den Chaos Orb nur, wenn du jeden vorhandenen Mod verlieren kannst.",
+      "en": "One random modifier is replaced. Use it only if you can afford to lose any current modifier."
+    },
+    "currency.orb-of-annulment": {
+      "de": "Ein Modifikator geht verloren. Prüfe vor dem Verbrauch, ob ein Omen den möglichen Verlust eingrenzt.",
+      "hybrid": "Ein Mod geht verloren. Prüfe vor dem Verbrauch, ob ein Omen den möglichen Verlust eingrenzt.",
+      "en": "One modifier is removed. Check whether an Omen can restrict which modifier you lose."
+    },
+    "currency.regal-orb": {
+      "de": "Werte einen magischen Gegenstand erst auf, wenn seine vorhandenen Modifikatoren zum geplanten Ergebnis passen.",
+      "hybrid": "Werte ein Magic Item erst auf, wenn seine vorhandenen Mods zu deinem Craft passen.",
+      "en": "Upgrade a magic item after checking that its existing modifiers fit your planned craft."
+    },
+    "currency.orb-of-transmutation": {
+      "de": "Beginne mit der richtigen normalen Basis und Gegenstandsstufe. Die Sphäre macht sie magisch.",
+      "hybrid": "Beginne mit der richtigen Normal Base und dem passenden Item Level. Der Orb macht sie Magic.",
+      "en": "Start with the right normal base and item level. This orb turns it into a magic item."
+    },
+    "currency.orb-of-augmentation": {
+      "de": "Ergänze einen Modifikator auf einem magischen Gegenstand mit freiem Platz. Prüfe danach, ob sich die Aufwertung lohnt.",
+      "hybrid": "Ergänze einen Mod auf einem Magic Item mit freiem Slot. Prüfe danach, ob sich das Upgrade lohnt.",
+      "en": "Add a modifier to a magic item with a free slot. Check the result before upgrading it."
+    },
+    "currency.fracturing-orb": {
+      "de": "Die seltene Basis muss mindestens vier Modifikatoren haben. Prüfe vorher, welche davon du behalten willst.",
+      "hybrid": "Die Rare Base braucht mindestens vier Mods. Prüfe vorher, welche davon du behalten willst.",
+      "en": "The rare base needs at least four modifiers. Check which ones are worth locking before use."
+    },
+    "currency.hinekoras-lock": {
+      "de": "Prüfe die Vorschau der geplanten Währung vor dem Einsatz. Das Schloss ist im Handel extrem wertvoll.",
+      "hybrid": "Prüfe die Currency-Vorschau vor dem Einsatz. Hinekora’s Lock ist im Trade extrem wertvoll.",
+      "en": "Check the planned currency's preview before using it. Hinekora’s Lock is extremely valuable in trade."
+    },
+    "currency.mirror-of-kalandra": {
+      "de": "Prüfe vor dem Spiegeln den gesamten Gegenstand. Die Kopie lässt sich nicht weiter verändern. Der Spiegel ist extrem wertvoll.",
+      "hybrid": "Prüfe das gesamte Item vor dem Mirror. Die Kopie ist Mirrored und lässt sich nicht weiter verändern. Der Mirror ist extrem wertvoll.",
+      "en": "Inspect the entire item before mirroring it. The copy cannot be modified. The Mirror is exceptionally valuable."
+    },
+    "currency.vaal-orb": {
+      "de": "Korrumpiere erst, wenn der Gegenstand fertig ist und du einen schlechten Ausgang verkraftest.",
+      "hybrid": "Corrupt erst, wenn das Item fertig ist und du einen schlechten Ausgang verkraftest.",
+      "en": "Corrupt a finished item only when your setup can absorb a bad outcome."
+    },
+    "currency.omen-of-whittling": {
+      "de": "Prüfe die Modifikatorstufen in der erweiterten Ansicht. Achte besonders auf Gleichstände bei der niedrigsten Stufe.",
+      "hybrid": "Prüfe die Modifier Levels in der erweiterten Ansicht. Achte besonders auf Gleichstände beim niedrigsten Level.",
+      "en": "Check modifier levels in the advanced details, especially ties for the lowest level."
+    },
+    "currency.omen-of-light": {
+      "de": "Aktiviere das Omen vor dem Einsatz einer Sphäre der Annullierung. Sie entfernt dann gezielt einen entweihten Modifikator.",
+      "hybrid": "Aktiviere das Omen vor dem Orb of Annulment. Er entfernt dann gezielt einen Desecrated Modifier.",
+      "en": "Activate the Omen before using an Orb of Annulment. The orb then removes a Desecrated Modifier."
+    },
+    "currency.omen-of-abyssal-echoes": {
+      "de": "Nutze das Omen am Brunnen der Seelen, um die angebotenen entweihten Modifikatoren einmal neu zu würfeln.",
+      "hybrid": "Nutze das Omen am Well of Souls, um die angebotenen Desecrated Modifiers einmal neu zu würfeln.",
+      "en": "Use the Omen at the Well of Souls to reroll the offered Desecrated Modifiers once."
+    },
+    "website.item-level": {
+      "de": "Prüfe die Gegenstandsstufe der Basis gegen die Anforderung der gewünschten Modifikatorstufe.",
+      "hybrid": "Prüfe das Item Level der Base gegen die Anforderung des gewünschten Mod-Tiers.",
+      "en": "Check the base's item level against the requirement for the modifier tier you want."
+    },
+    "website.energy-shield": {
+      "de": "Schaffe eine Trefferpause für die Wiederaufladung. Plane zusätzliche Erholung ein, wenn Angriffe sie ständig unterbrechen.",
+      "hybrid": "Schaffe eine Trefferpause für die Recharge. Plane zusätzliche Recovery ein, wenn Hits sie ständig unterbrechen.",
+      "en": "Leave an opening for recharge. Add another source of recovery if hits keep interrupting it."
+    },
+    "website.evasion": {
+      "de": "Ausweichen senkt die Zahl der Treffer. Plane genug Verteidigung für Angriffe ein, die trotzdem treffen.",
+      "hybrid": "Evasion senkt die Zahl der Hits. Plane genug Defensive für Angriffe ein, die trotzdem treffen.",
+      "en": "Evasion reduces the hits you take. Keep enough defence to survive the attacks that land."
+    },
+    "website.block": {
+      "de": "Weiche den rot angekündigten Bossangriffen aus. Geblockte Treffer können dich weiterhin betäuben.",
+      "hybrid": "Weiche den rot angekündigten Boss Attacks aus. Auch geblockte Hits können dich noch stunnen.",
+      "en": "Dodge boss attacks with a red warning. A blocked hit can still stun you."
+    },
+    "website.cooldown-recovery-rate": {
+      "de": "Vergleiche die tatsächliche Abklingzeit im Fertigkeitsfenster. Plane deine Reihenfolge nach dieser Zeit.",
+      "hybrid": "Vergleiche den tatsächlichen Cooldown im Skill-Fenster. Plane deine Rotation nach dieser Zeit.",
+      "en": "Check the actual cooldown in the skill panel and plan your rotation around it."
+    },
+    "website.life-leech": {
+      "de": "Prüfe, aus welchem Schaden dein Lebensraub entsteht und ob er gegen den Gegner genug Leben zurückbringt.",
+      "hybrid": "Prüfe, aus welchem Schaden dein Life Leech entsteht und ob er im Kampf genug Leben zurückbringt.",
+      "en": "Check which damage feeds your Life Leech and whether it restores enough Life in the fight."
+    },
+    "website.mana-leech": {
+      "de": "Vergleiche Manaraub und Verbrauch im Einzelzielkampf. Kleine Treffer können zu wenig Mana zurückbringen.",
+      "hybrid": "Vergleiche Mana Leech und Verbrauch im Bosskampf. Kleine Hits können zu wenig Mana zurückbringen.",
+      "en": "Compare Mana Leech with skill costs in a single-target fight. Small hits may return too little Mana."
+    }
+  },
+  "league": {
+    "abyss": {
+      "summary": {
+        "de": "Schließe die Spalten und räume die Grube. Nutze Knochen für entweihte Modifikatoren.",
+        "hybrid": "Schließe die Fissures und räume den Abyss Pit. Bones ermöglichen Desecrated Modifiers.",
+        "en": "Close the fissures and clear the pit. Bones let you craft Desecrated Modifiers."
+      },
+      "sections": {
+        "play": {
+          "de": "Die letzte Grube kann die Abgründigen Tiefen öffnen.",
+          "hybrid": "Der letzte Pit kann die Abyssal Depths öffnen.",
+          "en": "The final pit can open the Abyssal Depths."
+        },
+        "purpose": {
+          "de": "Wähle einen passenden Knochen und enthülle den Modifikator am Brunnen der Seelen.",
+          "hybrid": "Wähle den passenden Bone und enthülle den Mod am Well of Souls.",
+          "en": "Choose a suitable bone and reveal the modifier at the Well of Souls."
+        },
+        "rewards": {
+          "de": "Rippen sind für Rüstung, Schlüsselbeine für Schmuck, Kieferknochen für Waffen und Köcher. Achte auf das Omen des Lichts.",
+          "hybrid": "Ribs sind für Armour, Collarbones für Jewellery, Jawbones für Weapons und Quivers. Achte auf Omen of Light.",
+          "en": "Ribs are for armour, Collarbones for jewellery, Jawbones for weapons and quivers. Watch for Omen of Light."
+        }
+      }
+    },
+    "delirium": {
+      "summary": {
+        "de": "Folge dem Nebel zum Boss. Flüssige Emotionen ermöglichen eine passive Fertigkeit auf dem Amulett.",
+        "hybrid": "Folge dem Fog zum Boss. Liquid Emotions ermöglichen einen Notable auf dem Amulet.",
+        "en": "Follow the fog to the boss. Liquid Emotions let you instil a notable on an amulet."
+      },
+      "sections": {
+        "play": {
+          "de": "Öffne die Nebelroute mit einem Großen Spiegel. Bei maximaler Deliriumstärke kann ein Simulakrum erscheinen.",
+          "hybrid": "Öffne die Fog-Route mit einem Grand Mirror. Bei 100 % Deliriousness kann ein Simulacrum erscheinen.",
+          "en": "Open the fog route with a Grand Mirror. At 100% Deliriousness, a Simulacrum can appear."
+        },
+        "rewards": {
+          "de": "Für Wirkungsvollen Flüssigen Groll brauchst du einen Großen Spiegel, den passenden Atlas-Knoten und einzigartige Konstrukte.",
+          "hybrid": "Für Potent Liquid Contempt brauchst du einen Grand Mirror, den passenden Atlas-Knoten und Unique Constructs.",
+          "en": "Target Potent Liquid Contempt with a Grand Mirror, the relevant Atlas passive and unique Constructs."
+        }
+      }
+    },
+    "ritual": {
+      "summary": {
+        "de": "Verdiene Tribut an den Altären. Kaufe Gaben, merke sie vor oder spare auf die Audienz beim König.",
+        "hybrid": "Sammle Tribute an den Altars. Kaufe Favours, deferr teure Angebote oder spare auf An Audience with the King.",
+        "en": "Earn Tribute at altars. Buy or defer favours, or save towards An Audience with the King."
+      },
+      "sections": {
+        "play": {
+          "de": "Die Altäre einer Karte teilen sich den Tribut. Schließe sie ab, bevor du einkaufst oder neu würfelst.",
+          "hybrid": "Die Altars einer Map teilen sich den Tribute. Schließe sie ab, bevor du kaufst oder rerollst.",
+          "en": "Altars on one map share Tribute. Finish them before buying or rerolling."
+        },
+        "rewards": {
+          "de": "Achte auf das Omen des Schnitzens und merke teure Gaben vor, wenn dein Tribut noch nicht reicht.",
+          "hybrid": "Achte auf Omen of Whittling und defer teure Favours, wenn dein Tribute noch nicht reicht.",
+          "en": "Watch for Omen of Whittling and defer costly favours you cannot yet afford."
+        }
+      }
+    },
+    "essence": {
+      "summary": {
+        "de": "Der Kristall zeigt vor dem Kampf, welche Essenzen das seltene Monster fallen lässt.",
+        "hybrid": "Der Kristall zeigt vor dem Fight, welche Essences das Rare droppt.",
+        "en": "The crystal lists the Essences the trapped rare will drop."
+      },
+      "sections": {
+        "play": {
+          "de": "Prüfe die Essenzen, bevor du den Kristall brichst. Eine Vaal-Sphäre kann die Beute ändern und den Kampf direkt starten.",
+          "hybrid": "Prüfe die Essences vor dem Öffnen. Ein Vaal Orb kann den Drop ändern und den Fight direkt starten.",
+          "en": "Check the listed Essences before release. A Vaal Orb can change them and start the fight immediately."
+        },
+        "rewards": {
+          "de": "Prüfe Zielklasse und Seltenheit. Perfekte Essenzen ersetzen auf seltenen Gegenständen einen zufälligen Modifikator.",
+          "hybrid": "Prüfe Itemklasse und Rarity. Perfect Essences ersetzen auf Rare Items einen zufälligen Mod.",
+          "en": "Check class and rarity. Perfect Essences replace a random modifier on a rare item."
+        }
+      }
+    },
+    "azmeri-spirit": {
+      "summary": {
+        "de": "Folge dem Irrlicht und besiege das seltene oder einzigartige Monster, das es in Besitz nimmt.",
+        "hybrid": "Folge dem Wisp und töte den Rare oder Unique, den er in Besitz nimmt.",
+        "en": "Follow the wisp and defeat the rare or unique monster it possesses."
+      },
+      "sections": {
+        "play": {
+          "de": "Lass das Irrlicht durch lebende Gruppen ziehen. Mehr berührte Gegner können den Wirt verstärken.",
+          "hybrid": "Lass den Wisp durch lebende Packs ziehen. Mehr berührte Gegner können den Host verstärken.",
+          "en": "Let the wisp pass through living packs. Influencing more enemies can strengthen its host."
+        },
+        "rewards": {
+          "de": "Der passende Wolfsgeist kann zum Wolf-Götzen führen. Achte auch auf die Phiole Ritus der Passage.",
+          "hybrid": "Der passende Wolf Spirit kann zum Wolf Idol führen. Achte auch auf Rite of Passage.",
+          "en": "The appropriate wolf spirit can lead to Wolf Idol. Also watch for Rite of Passage."
+        }
+      }
+    },
+    "breach": {
+      "summary": {
+        "de": "Räume den Riss und verwende seine Materialien am Genesisbaum für Schmuck oder Katalysatoren.",
+        "hybrid": "Räume den Breach und nutze seine Materialien am Genesis Tree für Jewellery oder Catalysts.",
+        "en": "Clear the Breach and use its materials at the Genesis Tree for jewellery or catalysts."
+      },
+      "sections": {
+        "play": {
+          "de": "Fülle die Leiste bis 100 % und kehre zum Startpunkt zurück, wenn sich der Riss stabilisiert.",
+          "hybrid": "Fülle die Breach-Leiste bis 100 % und kehre nach der Stabilisierung zum Startpunkt zurück.",
+          "en": "Fill the bar to 100% and return to the entry point once the Breach stabilises."
+        },
+        "rewards": {
+          "de": "Wähle am Genesisbaum die gewünschte Schmuckbasis. Aus einem vollen Splitterstapel kann ein Rissstein werden.",
+          "hybrid": "Wähle am Genesis Tree die passende Jewellery Base. Ein voller Splinter-Stapel kann zu einem Breachstone werden.",
+          "en": "Pick your jewellery base at the Genesis Tree. A full stack of splinters can lead to a Breachstone."
+        }
+      }
+    },
+    "expedition": {
+      "summary": {
+        "de": "Plane die Sprengfolge nach deinem Ziel. Runenmonster können Logbücher fallen lassen.",
+        "hybrid": "Plane die Explosives nach deinem Ziel. Runic Monsters können Logbooks droppen.",
+        "en": "Plan your explosives for the rewards you want. Runic Monsters can drop logbooks."
+      },
+      "sections": {
+        "play": {
+          "de": "Lies die Markierungen vor dem Zünden. Lege die Sprengradien über die ausgewählten Truhen, Monster oder Relikte.",
+          "hybrid": "Lies die Marker vor dem Zünden. Lege die Sprengradien über die Chests, Runic Monsters oder Remnants.",
+          "en": "Read the markers before detonating. Place the blast radii over your chosen chests, monsters or remnants."
+        },
+        "rewards": {
+          "de": "Logbücher öffnen Ozeangebiete für weitere Expeditionen. Bewahre Verisium für die Runenschmiede auf.",
+          "hybrid": "Logbooks öffnen Ocean-Gebiete für weitere Expeditions. Bewahre Verisium fürs Runeforging auf.",
+          "en": "Logbooks open ocean regions for further expeditions. Save Verisium for runeforging."
+        }
+      }
+    },
+    "aldur": {
+      "summary": {
+        "de": "Wähle am Verisium-Relikt ein Runenrezept und überlebe die Wellen für den Gegenstand.",
+        "hybrid": "Wähle am Verisium Remnant ein Runic Recipe und überlebe die Waves für das Item.",
+        "en": "Choose a runic recipe at the Verisium Remnant and survive its waves to claim the item."
+      },
+      "sections": {
+        "play": {
+          "de": "Lies Belohnung und Gegnerwerte in der Vorschau. Zusätzliche Runenformen lösen weitere Wellen aus.",
+          "hybrid": "Prüfe Reward und gegnerische Mods in der Vorschau. Mehr Runeshapes bedeuten mehr Waves.",
+          "en": "Check the reward and enemy modifiers first. Extra runeshapes add more waves."
+        },
+        "rewards": {
+          "de": "Legierungen kommen aus den Rezepten. Verisium für Runenschutz verwendest du am Amboss.",
+          "hybrid": "Alloys kommen aus Recipes. Verisium für Runic Ward verwendest du am Anvil.",
+          "en": "Target alloys through recipes. Use Verisium at the anvil for Runic Ward."
+        }
+      }
+    },
+    "atziri": {
+      "summary": {
+        "de": "Lade Vaal-Leuchtfeuer und verbinde die Tempelräume. Plane zuerst, welche Werkbank du erreichen willst.",
+        "hybrid": "Lade Vaal Beacons, verbinde Rooms und plane zuerst, welche Bench du erreichen willst.",
+        "en": "Charge Vaal Beacons and connect the temple rooms. Plan which crafting bench you want first."
+      },
+      "sections": {
+        "play": {
+          "de": "Setze Raum- und Wegkarten an der Tempelkonsole. Baue zusammenhängende Wege zu deinen Zielräumen.",
+          "hybrid": "Setze Rooms und Paths an der Temple Console und verbinde sie zu deinen Zielräumen.",
+          "en": "Place room and path cards at the Temple Console to connect your target rooms."
+        },
+        "rewards": {
+          "de": "Höhere Räume öffnen bessere Werkbänke. Beispiele sind der Rüstungsschmied-Verstärker aus der Schmiede und die Vaalsphäre der Kultivierung aus der Opferkammer.",
+          "hybrid": "Höhere Room Tiers öffnen bessere Benches. Beispiele sind der Vaal Armourer’s Infuser aus der Smithy und der Vaal Cultivation Orb aus der Sacrificial Chamber.",
+          "en": "Higher room tiers unlock better benches. Target a Vaal Armourer’s Infuser from the Smithy or a Vaal Cultivation Orb from the Sacrificial Chamber."
+        }
+      }
+    }
+  }
+}
