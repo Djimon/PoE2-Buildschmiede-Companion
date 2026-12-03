@@ -6531,7 +6531,7 @@ class StandaloneOverlay:
                     labels = ("Mausdurchlässigkeit aus", "Mausdurchlässigkeit an") if self.language != "en" else (
                         "Mouse passthrough off", "Mouse passthrough on")
                     self.current.flash(labels[enabled])
-                elif action == 13:
+                elif action == 99:
                     self.open_crafting_check()
         except queue.Empty:
             pass

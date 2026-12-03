@@ -18,7 +18,8 @@ HUD_HOTKEYS = {1: ("HUD anzeigen / verbergen", "F8"), 2: ("HUD bearbeiten", "F9"
                9: ("HUD-Inhalte ein- / ausblenden", ""), 10: ("Nachschlagen öffnen", ""),
                11: ("Kompakt / Ausführlich umschalten", ""),
                12: ("Maus bei gesperrtem HUD durchlassen", ""),
-               13: ("Crafting-Check", "Strg+Alt+E")}
+               # Eigene Erweiterung auf Platz 99, damit neue Plätze aus dem Original nicht mit ihm kollidieren.
+               99: ("Crafting-Check", "Strg+Alt+E")}
 
 TIMER_HOTKEY_ACTIONS = {5, 6, 7}
 SYMBOL_KEY = 0x10000
