@@ -125,7 +125,6 @@ HUD_TABS = {
 SEARCH_BAR_SECTIONS = {**HUD_TABS, "notes": ("Notizen", "Notes", None)}
 SETTINGS_TABS = {
     "general": ("Allgemein", "General"),
-    "variant": variante.PAGE,
     "hud": ("Spielansicht", "In-game view"),
     "design": ("Design", "Appearance"),
     "campaign": ("Spiel", "Gameplay"),
@@ -709,7 +708,9 @@ class GuideWindow:
 
     def section_available(self, section):
         if section == "quest":
-            return self.welcome_sample is not None or variante.enabled(self.app.prefs, "campaign_help")
+            # Hidden under Options -> In-game view, the campaign is off: start, back and collapse go elsewhere.
+            return self.welcome_sample is not None or not variante.campaign_hidden(self.app.prefs,
+                                                                                   self.experience_level)
         if section == "build":
             return self.allows("campaign_tools") or (self.welcome_sample is None
                                                     and self.companion.current_build() is not None)
@@ -2801,7 +2802,7 @@ class GuideWindow:
         if self.welcome_sample or zone == getattr(self, "bonus_hint_zone", None):
             return
         self.bonus_hint_zone = zone
-        if variante.enabled(self.app.prefs, "campaign_help"):
+        if not variante.campaign_hidden(self.app.prefs, self.experience_level):
             return
         text = variante.bonus_hint(area_clues(state, zone), self.display_language == "en")
         if text:
@@ -6775,8 +6776,6 @@ class StandaloneOverlay:
         return {key: value for key, value in bindings.items() if self._allows_hotkey(key)}
 
     def _allows_hotkey(self, action):
-        if not variante.hotkey_enabled(self.prefs, action):
-            return False
         if action in TIMER_HOTKEY_ACTIONS:
             return self.allows("timers")
         if action in ADVANCED_HOTKEY_ACTIONS:
@@ -7486,18 +7485,6 @@ class StandaloneOverlay:
         self._sync_campaign_view_settings()
         self.sync_state()
         self._refresh_crafting_check()
-
-    def set_variant_feature(self, feature, on):
-        self.save_preferences(**{variante.PREF_KEY: variante.with_feature(self.prefs, feature, on)})
-        guide = self.current
-        if feature == "campaign_help":
-            guide.bonus_hint_zone = None          # show the bonus hint for the current area right away
-            guide.refresh_experience()
-            guide.refresh_guide()
-        if feature == "crafting_check" and not on and self.crafting_check and self.crafting_check.window:
-            self.crafting_check.window.close()
-        if self.native:
-            self.native.configure_hotkeys(self._active_bindings(timer_bindings(self.keys)))
 
     def _refresh_crafting_check(self):
         window = self.crafting_check.window if self.crafting_check else None
@@ -9151,7 +9138,7 @@ class StandaloneOverlay:
         section_labels = []
         page_markers = {}
         page_icons = {"general": "home", "hud": "modifier", "design": "ritual", "hotkeys": "keyboard",
-                      "campaign": "quest", "website": "external", "variant": "switch"}
+                      "campaign": "quest", "website": "external"}
 
         def draw_sidebar_christmas():
             nonlocal sidebar_scene_visible
@@ -9246,7 +9233,6 @@ class StandaloneOverlay:
         page_subtitles = {
             "general": ("Sprache, Funktionsumfang und was beim Start passiert.",
                         "Language, feature profile, and what happens at startup."),
-            "variant": variante.PAGE_SUBTITLE,
             "hud": ("Lege fest, welche Reiter und Bedienelemente in der Spielansicht sichtbar sind.",
                     "Choose which tabs and controls appear in the in-game view."),
             "design": ("Passe Darstellung, Größe und Farben des HUDs an.",
@@ -9302,7 +9288,7 @@ class StandaloneOverlay:
         dialog.select_page = select_page
 
         row = 0
-        for name, keys_in_section in (("Runbook", ("general", "variant")),
+        for name, keys_in_section in (("Runbook", ("general",)),
                                       (("Controls" if self.language == "en" else "Bedienung"), ("hud", "design", "hotkeys")),
                                       ("PoE2", ("campaign", "website"))):
             label = tk.Label(page_nav, text="\u2009".join(name.upper()), anchor="w", bd=0)
@@ -9886,18 +9872,6 @@ class StandaloneOverlay:
             update_clip_rows()
             dialog.after_idle(lambda: arrange_actions(footer.winfo_width()))
         language_box.bind("<<ComboboxSelected>>", select_language)
-        frame = settings_pages["variant"]
-        variant_box = detail_group(lambda _: "Show in Runbook" if self.language == "en" else "Im Runbook anzeigen")
-        for feature, (de, en, hint_de, hint_en) in variante.FEATURES.items():
-            feature_on = tk.BooleanVar(dialog, variante.enabled(self.prefs, feature))
-            switch(variant_box, variable=feature_on,
-                   textvariable=caption(lambda _, de=de, en=en: en if self.language == "en" else de),
-                   command=lambda feature=feature, var=feature_on: self.set_variant_feature(feature, var.get())
-                   ).pack(fill="x", pady=row_gap)
-            feature_hint = tk.Label(variant_box, anchor="w", justify="left", textvariable=caption(
-                lambda _, de=hint_de, en=hint_en: en if self.language == "en" else de))
-            feature_hint.pack(fill="x", pady=(0, px(6)))
-            feature_hint.bind("<Configure>", lambda event: event.widget.configure(wraplength=event.width))
         frame = settings_pages["campaign"]
         mode_box = detail_group(lambda _: "Default campaign view" if self.language == "en"
                                 else "Standardansicht der Kampagne", not first_steps)
@@ -10633,6 +10607,8 @@ class StandaloneOverlay:
                 hidden.update(names)
             self.save_preferences(**{key: sorted(hidden)})
         guide = self.current
+        if key == "hidden_hud_tabs":
+            guide.bonus_hint_zone = None   # hiding the campaign shows the permanent-bonus hint for this area
         tabs = [name for name, _ in guide._nav_buttons()]
         if guide.guide_section in guide.tabs and guide.guide_section not in tabs:
             guide.select_guide_section(tabs[0] if tabs else "quest")

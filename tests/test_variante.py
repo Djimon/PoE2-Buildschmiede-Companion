@@ -7,28 +7,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import poe2_variante as variante  # noqa: E402
 
 
-class SwitchTest(unittest.TestCase):
-    def test_everything_is_on_by_default(self):
-        for feature in variante.FEATURES:
-            self.assertTrue(variante.enabled({}, feature))
-            self.assertTrue(variante.enabled({"variant_features": None}, feature))
+class CampaignHiddenTest(unittest.TestCase):
+    def test_follows_the_in_game_view_setting(self):
+        self.assertFalse(variante.campaign_hidden({}, "maps"))
+        self.assertFalse(variante.campaign_hidden({"hidden_hud_tabs": ["endgame"]}, "maps"))
+        self.assertTrue(variante.campaign_hidden({"hidden_hud_tabs": ["quest"]}, "campaign"))
 
-    def test_switching_off_and_on(self):
-        prefs = {variante.PREF_KEY: variante.with_feature({}, "campaign_help", False)}
-        self.assertFalse(variante.enabled(prefs, "campaign_help"))
-        self.assertTrue(variante.enabled(prefs, "crafting_check"))
-        prefs = {variante.PREF_KEY: variante.with_feature(prefs, "campaign_help", True)}
-        self.assertEqual(prefs[variante.PREF_KEY], {})
-
-    def test_unknown_switch_is_refused(self):
-        with self.assertRaises(KeyError):
-            variante.with_feature({}, "nope", False)
-
-    def test_crafting_hotkey_follows_its_switch(self):
-        off = {variante.PREF_KEY: {"crafting_check": False}}
-        self.assertFalse(variante.hotkey_enabled(off, 99))
-        self.assertTrue(variante.hotkey_enabled(off, 1))
-        self.assertTrue(variante.hotkey_enabled({}, 99))
+    def test_beginners_always_keep_the_campaign(self):
+        # The in-game view settings do not offer hiding tabs for "I'm new to PoE 2".
+        self.assertFalse(variante.campaign_hidden({"hidden_hud_tabs": ["quest"]}, "first_steps"))
 
 
 class BonusHintTest(unittest.TestCase):
