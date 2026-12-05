@@ -9151,7 +9151,7 @@ class StandaloneOverlay:
         section_labels = []
         page_markers = {}
         page_icons = {"general": "home", "hud": "modifier", "design": "ritual", "hotkeys": "keyboard",
-                      "campaign": "quest", "website": "external"}
+                      "campaign": "quest", "website": "external", "variant": "switch"}
 
         def draw_sidebar_christmas():
             nonlocal sidebar_scene_visible
