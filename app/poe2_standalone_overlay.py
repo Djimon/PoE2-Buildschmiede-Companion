@@ -33,6 +33,7 @@ from poe2_endgame_atlas_ui import ATLAS_TABS, EndgamePanel
 from poe2_experience import (DEFAULT_GUIDE_MODE, EXPERIENCE_LEVELS, campaign_view_mode, experience_allows,
                              focus_detail_mode, saved_experience)
 from poe2_feedback import feedback_url
+import poe2_variante as variante
 from poe2_focus_route import focus_view, focus_zone_key
 from poe2_game_panels import BOSS_FIGHT, CONTROLLER_PANEL, CONTROLLER_PANEL_NAME, GamePanelDetection, PANEL_NAMES, PANEL_STATUS
 from poe2_game_settings_ui import render_game_settings, render_settings_panel
@@ -124,6 +125,7 @@ HUD_TABS = {
 SEARCH_BAR_SECTIONS = {**HUD_TABS, "notes": ("Notizen", "Notes", None)}
 SETTINGS_TABS = {
     "general": ("Allgemein", "General"),
+    "variant": variante.PAGE,
     "hud": ("Spielansicht", "In-game view"),
     "design": ("Design", "Appearance"),
     "campaign": ("Spiel", "Gameplay"),
@@ -707,7 +709,7 @@ class GuideWindow:
 
     def section_available(self, section):
         if section == "quest":
-            return True
+            return self.welcome_sample is not None or variante.enabled(self.app.prefs, "campaign_help")
         if section == "build":
             return self.allows("campaign_tools") or (self.welcome_sample is None
                                                     and self.companion.current_build() is not None)
@@ -1258,7 +1260,7 @@ class GuideWindow:
             self.endgame_mode = False
             self.endgame_history.clear()
         if not self.section_available(self.guide_section):
-            self.guide_section = "quest"
+            self.guide_section = self._home_section()
         if not self.section_available("lookup") or not self.lookup_category_available(self.lookup_category):
             if self.lookup_dialog:
                 self.lookup_dialog.destroy()
@@ -1685,7 +1687,8 @@ class GuideWindow:
         if self.feedback_job:
             self.window.after_cancel(self.feedback_job)
         self.lock_reminder_visible = False
-        self.feedback.configure(text=message, width=0, wraplength=0)
+        self.feedback.configure(text=message, width=0, wraplength=0, fg=self.theme.accent, bg=self.theme.control,
+                                font=self.ui_font(9))
         self.feedback.grid(row=self._hud_row(5), column=0, sticky="w", pady=(0, 3))
         if self.layout.top_bar:
             self._fit_objective_bar()
@@ -1716,7 +1719,8 @@ class GuideWindow:
             if self.lock_reminder_visible and self.feedback.winfo_manager() and self.feedback.cget("text") == message:
                 return
             self.lock_reminder_visible = True
-            self.feedback.configure(text=message, width=1, anchor="w", justify="left")
+            self.feedback.configure(text=message, width=1, anchor="w", justify="left", fg=self.theme.accent,
+                                    bg=self.theme.control, font=self.ui_font(9))
             self.feedback.grid(row=self._hud_row(5), column=0, sticky="ew", pady=(0, 3))
         elif self.lock_reminder_visible:
             self.lock_reminder_visible = False
@@ -2763,25 +2767,72 @@ class GuideWindow:
             self._style_tabs()
             self.refresh_guide()
 
+    def _home_section(self):
+        """The campaign, or the first other tab while the act and quest help is switched off."""
+        return next((section for section in ("quest", "build", "lookup", "endgame") if self.section_available(section)),
+                    "lookup")
+
     def _main_home(self):
         if self.endgame_mode:
             self._open_endgame_home()
         else:
-            self.select_guide_section("quest")
+            self.select_guide_section(self._home_section())
 
     def _return_to_campaign(self):
         self.endgame_mode = False
         self.endgame_history.clear()
         if self.objective_details and self.guide_section != "quest":
             self.objective_details = False
-        self.select_guide_section("quest")
+        self.select_guide_section(self._home_section())
 
     def _collapse_vertical_reader(self):
         if self.showing_vertical_reader_close:
             self.search_origin = self.lookup_launch = None
             self.endgame_mode = False
             self.objective_details = False
-            self.select_guide_section("quest", preserve_lookup=True)
+            self.select_guide_section(self._home_section(), preserve_lookup=True)
+
+    def _variant_bonus_hint(self, state, zone):
+        """With the act and quest help off, only areas with a permanent bonus get a short, glowing hint."""
+        if not self.welcome_sample and not self.section_available(self.guide_section):
+            self.guide_section = self._home_section()   # e.g. at startup, when the campaign tab is switched off
+            self._layout_controls()
+            self._style_tabs()
+        if self.welcome_sample or zone == getattr(self, "bonus_hint_zone", None):
+            return
+        self.bonus_hint_zone = zone
+        if variante.enabled(self.app.prefs, "campaign_help"):
+            return
+        text = variante.bonus_hint(area_clues(state, zone), self.display_language == "en")
+        if text:
+            self.show_bonus_hint(text)
+
+    def show_bonus_hint(self, text):
+        if self.feedback_job:
+            self.window.after_cancel(self.feedback_job)
+        self.lock_reminder_visible = False
+        self.feedback.configure(text=text, width=1, anchor="w", justify="left", fg=self.theme.text,
+                                bg=self.section_color(SUCCESS), font=self.ui_font(10, "bold"))
+        self.feedback.grid(row=self._hud_row(5), column=0, sticky="ew", pady=(0, 3))
+        self.feedback.configure(wraplength=max(self.layout.px(220), self.shell.winfo_width() - self.layout.px(16)))
+        if self.layout.top_bar:
+            self._fit_objective_bar()
+
+        def blink(step=0):
+            if step >= variante.BONUS_BLINKS:
+                self.feedback.configure(bg=self.section_color(SUCCESS), fg=self.theme.text)
+                self.feedback_job = self.window.after(variante.BONUS_HINT_MS, self._clear_bonus_hint)
+                return
+            on = step % 2 == 0
+            self.feedback.configure(bg=self.section_color(SUCCESS) if on else self.theme.control,
+                                    fg=self.theme.text if on else self.section_color(SUCCESS))
+            self.feedback_job = self.window.after(280, lambda: blink(step + 1))
+
+        blink()
+
+    def _clear_bonus_hint(self):
+        self.feedback.configure(fg=self.theme.accent, bg=self.theme.control, font=self.ui_font(9))
+        self._clear_feedback()
 
     def _open_endgame_home(self):
         self.endgame_history.clear()
@@ -3390,6 +3441,7 @@ class GuideWindow:
                 self._draw_header()
         progress = state.get("progress", {})
         zone = str(progress.get("currentAct", "") or "")
+        self._variant_bonus_hint(state, zone)
         title = CATALOG.get("areas", {}).get(zone.casefold().removeprefix("the "), {}).get(self.display_language, zone)
         if self.welcome_sample:
             title = f"{APP_NAME} · Preview" if self.display_language == "en" else f"{APP_NAME} · Vorschau"
@@ -6723,6 +6775,8 @@ class StandaloneOverlay:
         return {key: value for key, value in bindings.items() if self._allows_hotkey(key)}
 
     def _allows_hotkey(self, action):
+        if not variante.hotkey_enabled(self.prefs, action):
+            return False
         if action in TIMER_HOTKEY_ACTIONS:
             return self.allows("timers")
         if action in ADVANCED_HOTKEY_ACTIONS:
@@ -7432,6 +7486,18 @@ class StandaloneOverlay:
         self._sync_campaign_view_settings()
         self.sync_state()
         self._refresh_crafting_check()
+
+    def set_variant_feature(self, feature, on):
+        self.save_preferences(**{variante.PREF_KEY: variante.with_feature(self.prefs, feature, on)})
+        guide = self.current
+        if feature == "campaign_help":
+            guide.bonus_hint_zone = None          # show the bonus hint for the current area right away
+            guide.refresh_experience()
+            guide.refresh_guide()
+        if feature == "crafting_check" and not on and self.crafting_check and self.crafting_check.window:
+            self.crafting_check.window.close()
+        if self.native:
+            self.native.configure_hotkeys(self._active_bindings(timer_bindings(self.keys)))
 
     def _refresh_crafting_check(self):
         window = self.crafting_check.window if self.crafting_check else None
@@ -9178,6 +9244,7 @@ class StandaloneOverlay:
         page_subtitles = {
             "general": ("Sprache, Funktionsumfang und was beim Start passiert.",
                         "Language, feature profile, and what happens at startup."),
+            "variant": variante.PAGE_SUBTITLE,
             "hud": ("Lege fest, welche Reiter und Bedienelemente in der Spielansicht sichtbar sind.",
                     "Choose which tabs and controls appear in the in-game view."),
             "design": ("Passe Darstellung, Größe und Farben des HUDs an.",
@@ -9233,7 +9300,7 @@ class StandaloneOverlay:
         dialog.select_page = select_page
 
         row = 0
-        for name, keys_in_section in (("Runbook", ("general",)),
+        for name, keys_in_section in (("Runbook", ("general", "variant")),
                                       (("Controls" if self.language == "en" else "Bedienung"), ("hud", "design", "hotkeys")),
                                       ("PoE2", ("campaign", "website"))):
             label = tk.Label(page_nav, text="\u2009".join(name.upper()), anchor="w", bd=0)
@@ -9817,6 +9884,18 @@ class StandaloneOverlay:
             update_clip_rows()
             dialog.after_idle(lambda: arrange_actions(footer.winfo_width()))
         language_box.bind("<<ComboboxSelected>>", select_language)
+        frame = settings_pages["variant"]
+        variant_box = detail_group(lambda _: "Show in Runbook" if self.language == "en" else "Im Runbook anzeigen")
+        for feature, (de, en, hint_de, hint_en) in variante.FEATURES.items():
+            feature_on = tk.BooleanVar(dialog, variante.enabled(self.prefs, feature))
+            switch(variant_box, variable=feature_on,
+                   textvariable=caption(lambda _, de=de, en=en: en if self.language == "en" else de),
+                   command=lambda feature=feature, var=feature_on: self.set_variant_feature(feature, var.get())
+                   ).pack(fill="x", pady=row_gap)
+            feature_hint = tk.Label(variant_box, anchor="w", justify="left", textvariable=caption(
+                lambda _, de=hint_de, en=hint_en: en if self.language == "en" else de))
+            feature_hint.pack(fill="x", pady=(0, px(6)))
+            feature_hint.bind("<Configure>", lambda event: event.widget.configure(wraplength=event.width))
         frame = settings_pages["campaign"]
         mode_box = detail_group(lambda _: "Default campaign view" if self.language == "en"
                                 else "Standardansicht der Kampagne", not first_steps)
