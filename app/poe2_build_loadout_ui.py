@@ -240,6 +240,33 @@ def _render_item_details(window, parent, slot, language):
     card = item_card(gear, language, show_targets=True)
     render_item_card(parent, card, window.theme, px=window.layout.px, font=window.ui_font,
                      gear=gear, language=language, app=window.app).pack(fill="x")
+    _render_slot_regex(window, parent, gear, language)
+
+
+def _render_slot_regex(window, parent, gear, language):
+    """Search text for the in-game stash and vendor search (Ctrl+F) from the planned item of this slot."""
+    from poe2_build_regex import slot_regex
+    from poe2_regex import LIMIT, query_length
+    from poe2_regex_ui import copy_regex
+    result = slot_regex(gear, "de" if language == "de" else "en")
+    if not result.query:
+        return
+    english = language == "en"
+    px = window.layout.px
+    bg = parent.cget("bg")
+    box = tk.Frame(parent, bg=bg)
+    box.pack(fill="x", pady=(px(6), 0))
+    window.small_button(box, "Copy search for vendor & stash" if english else "Suchtext für Händler & Lager kopieren",
+                        lambda: copy_regex(window, result.query, language)).pack(anchor="w")
+    notes = [f"{query_length(result.query)}/{LIMIT}"]
+    if result.without_minimum:
+        notes.append("without minimum values" if english else "ohne Mindestwerte")
+    if result.dropped:
+        notes.append(("left out: " if english else "weggelassen: ") + ", ".join(result.dropped))
+    tk.Label(box, text=result.query, bg=bg, fg=window.theme.text, font=window.ui_font(8), anchor="w", justify="left",
+             wraplength=px(250)).pack(fill="x", pady=(px(3), 0))
+    tk.Label(box, text=" · ".join(notes), bg=bg, fg=BUILD_TOPIC_ACCENTS["inventory"], font=window.ui_font(8),
+             anchor="w", justify="left", wraplength=px(250)).pack(fill="x")
 
 
 def render_tree_link(window, parent, url):
