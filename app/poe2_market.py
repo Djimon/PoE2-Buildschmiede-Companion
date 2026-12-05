@@ -1,16 +1,18 @@
 """Compact market data from Buildschmiede's public market endpoint."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from hashlib import sha256
 from http.client import HTTPException
 import json
 from pathlib import Path
+import re
 from tempfile import NamedTemporaryFile
 from threading import Lock, Thread
 from time import time
 from urllib.parse import urlencode
 
+from poe2_build_art import market_item_art_ref
 from poe2_lexicon import FEATURED_TRADE_ITEMS
 from poe2_lexicon import catalogue, lexicon_item_available
 from poe2_overlay_lookup import make, search_text
@@ -20,10 +22,12 @@ from poe2_files import replace_file
 
 MARKET_URL = "https://buildschmiede.de/endgame-atlas/"
 API_BASE = "https://buildschmiede.de/wp-json/buildschmiede/v1"
+MARKET_ICON_PATH = re.compile(r"(?:shared-art/[a-z0-9_/-]+\.(?:png|webp)|"
+                              r"modules/editor/art/gems/[a-z0-9_-]+\.webp)")
 MARKET_TYPES = {
     "Currency": ("Währungen", "Currency", "Currency"),
     "Ritual": ("Omen", "Omens", "Omens"),
-    "Fragments": ("Endgame", "Endgame", "Endgame"),
+    "Fragments": ("Endgame-Fragmente", "Endgame Fragments", "Endgame Fragments"),
     "LineageSupportGems": ("Abstammungsgemmen", "Lineage Gems", "Lineage Gems"),
     "Runes": ("Runen", "Runes", "Runes"),
     "SoulCores": ("Seelenkerne", "Soul Cores", "Soul Cores"),
@@ -102,7 +106,10 @@ MARKET_FAMILIES = {"SoulCores": "Soul Cores", "UncutGems": "Uncut Gems", "Verisi
 MARKET_UNITS = {
     "Divine Orb": "Göttliche Sphäre",
     "Exalted Orb": "Erhabene Sphäre",
+    "Chaos Orb": "Chaossphäre",
+    "Orb of Annulment": "Sphäre der Annullierung",
 }
+EXTRA_MARKET_UNITS = ("Chaos Orb", "Orb of Annulment")
 REFRESH_SECONDS = 3600
 EMPTY_RETRY_SECONDS = 60
 MANUAL_RETRY_SECONDS = 15
@@ -124,23 +131,56 @@ FALLBACK_LEAGUES = (
 )
 
 
-def market_league_options(available, language, *, selected=""):
-    active, *remaining = available or FALLBACK_LEAGUES
-    english = language == "en"
-    current_name = "Current league" if english else "Aktuelle Liga"
-    softcore = f"{active.name if available else current_name} · Softcore"
-    current_hardcore = next((league for league in remaining if league.id.casefold() == f"hc {active.id.casefold()}"), None)
-    leagues = {league.id: league for league in remaining}
-    result = [MarketLeague("", softcore)]
-    if current_hardcore:
-        result.append(MarketLeague(current_hardcore.id, f"{active.name if available else current_name} · Hardcore"))
-    for ident, mode in (("Standard", "Softcore"), ("Hardcore", "Hardcore")):
-        result.append(MarketLeague(ident, f"Standard · {mode}"))
-    listed = {league.id for league in result}
-    result.extend(league for ident, league in leagues.items() if ident not in listed)
-    if selected and not any(league.id == selected for league in result):
-        result.append(MarketLeague(selected, selected))
-    return tuple(result)
+def market_active_league(available):
+    for league in available or ():
+        ident = league.id.casefold()
+        if ident not in ("runes of aldur", "standard", "hardcore") and not ident.startswith(("hc ", "hardcore ")):
+            return league
+    return None
+
+
+def market_league_options(available):
+    leagues = available or FALLBACK_LEAGUES
+    active = market_active_league(leagues)
+    options = []
+    if active:
+        options.append(MarketLeague("", f"{active.name} · Softcore"))
+        hardcore_ids = {f"{prefix} {active.id.casefold()}" for prefix in ("hc", "hardcore")}
+        hardcore = next((league for league in leagues if league.id.casefold() in hardcore_ids), None)
+        if hardcore:
+            options.append(MarketLeague(hardcore.id, f"{active.name} · Hardcore"))
+    return (*options, MarketLeague("Standard", "Standard · Softcore"), MarketLeague("Hardcore", "Standard · Hardcore"))
+
+
+def market_league_matrix(leagues):
+    """Pair the original selection IDs under each league label."""
+    current_name = next((league.name.removesuffix(" · Softcore") for league in leagues if not league.id), None)
+    groups = {}
+    for league in leagues:
+        ident = league.id.casefold()
+        label = league.name.removesuffix(" · Softcore").removesuffix(" · Hardcore")
+        prefix, _, suffix = ident.partition(" ")
+        hardcore = ident == "hardcore" or prefix in ("hc", "hardcore")
+        if ident in ("standard", "hardcore"):
+            key, label = ("standard",), "Standard"
+        elif not ident or (label == current_name and league.name.endswith(" · Hardcore")):
+            key = ("current",)
+        else:
+            key = ("league", suffix if hardcore else ident)
+            if hardcore and label.casefold().startswith(("hc ", "hardcore ")):
+                label = label.split(" ", 1)[1]
+        column = 2 if hardcore else 1
+        group = groups.setdefault(key, [label, None, None])
+        if group[column] is not None:
+            group = groups.setdefault(("alias", league.id), [label, None, None])
+        group[column] = league
+        if not hardcore:
+            group[0] = label
+    standard = groups.pop(("standard",), None)
+    rows = list(groups.values())
+    if standard is not None:
+        rows.append(standard)
+    return tuple(tuple(row) for row in rows)
 
 
 def market_url(language, category, league):
@@ -157,6 +197,8 @@ class MarketRow:
     value: float | None
     volume: float = 0
     variant: str = ""
+    historical: bool = False
+    icon: str = ""
 
     def label(self, language):
         name = self.name_de if language == "de" else self.name
@@ -171,10 +213,21 @@ class MarketSnapshot:
     unit: str
     rates: tuple[tuple[str, float], ...]
     rows: tuple[MarketRow, ...]
+    league_id: str = ""
+
+    def rate(self, unit):
+        return 1 if unit == self.unit else dict(self.rates).get(unit)
 
     def quote(self, row, unit):
-        rate = 1 if unit == self.unit else dict(self.rates).get(unit)
+        rate = self.rate(unit)
         return row.value / rate if rate and row.value is not None else None
+
+    def reference_rates(self, unit):
+        basis = self.rate(unit)
+        if basis is None:
+            return ()
+        return tuple((target, basis / rate) for target in MARKET_UNITS
+                     if target != unit and (rate := self.rate(target)) is not None)
 
 
 @dataclass(frozen=True)
@@ -200,20 +253,22 @@ def _name(value):
     return isinstance(value, str) and bool(value.strip()) and len(value) <= 160
 
 
-def validate_snapshot(data, *, expected_league=""):
+def validate_snapshot(data, *, expected_league="", category=""):
     if not isinstance(data, dict) or data.get("available") is not True:
         raise ContentError("Market data is unavailable")
     league, timestamp, unit = data.get("league"), data.get("time"), data.get("unit")
     if not _name(league) or not _timestamp(timestamp) or not isinstance(unit, str) or unit not in MARKET_UNITS:
         raise ContentError("Invalid market snapshot")
-    if expected_league and data.get("leagueId", league) != expected_league:
+    league_id = data.get("leagueId", league)
+    if not _name(league_id) or (expected_league and league_id != expected_league):
         raise ContentError("Wrong league in market snapshot")
     rates, rows = data.get("rates"), data.get("rows")
     rate_time = data.get("rateTime")
     if not isinstance(rates, dict) or not isinstance(rows, list) or len(rows) > 3000:
         raise ContentError("Invalid market rates or rows")
+    rates_fresh = _timestamp(rate_time) and abs(timestamp - rate_time) <= REFRESH_SECONDS
     rates = tuple((name, rates[name]) for name in MARKET_UNITS
-                  if _timestamp(rate_time) and _number(rates.get(name), 1e-12))
+                  if rates_fresh and _number(rates.get(name), 1e-12))
     result = []
     seen = set()
     for row in rows:
@@ -229,12 +284,40 @@ def validate_snapshot(data, *, expected_league=""):
         if not _number(volume):
             volume = row.get("listings")
         variant = row.get("variant")
+        icon = row.get("icon")
+        if not isinstance(icon, str) or not MARKET_ICON_PATH.fullmatch(icon):
+            icon = ""
         result.append(MarketRow(ident, name.strip(), german.strip() if _name(german) else name.strip(), amount,
-                                volume if _number(volume) else 0, variant.strip() if _name(variant) else ""))
+                                volume if _number(volume) else 0, variant.strip() if _name(variant) else "",
+                                bool(row.get("lastSeen")), icon))
     if rows and not result:
         raise ContentError("No valid market prices")
-    return MarketSnapshot(league.strip(), timestamp, rate_time if _timestamp(rate_time) else timestamp,
-                          unit, rates, tuple(result))
+    snapshot = MarketSnapshot(league.strip(), timestamp, rate_time if rates_fresh else timestamp,
+                              unit, rates, tuple(result), league_id)
+    return _add_currency_rates(snapshot, snapshot) if category == "Currency" else snapshot
+
+
+def _add_currency_rates(snapshot, currency):
+    if snapshot.league_id != currency.league_id or abs(snapshot.timestamp - currency.timestamp) > REFRESH_SECONDS:
+        return snapshot
+    required = {snapshot.unit, *EXTRA_MARKET_UNITS}
+    prices = dict(currency.rates)
+    prices[currency.unit] = 1
+    for row in currency.rows:
+        if row.name in required and not row.variant and not row.historical and _number(row.value, 1e-12):
+            prices.setdefault(row.name, row.value)
+    basis = prices.get(snapshot.unit)
+    if basis is None:
+        return snapshot
+    added = []
+    for unit in EXTRA_MARKET_UNITS:
+        if snapshot.rate(unit) is None and unit in prices:
+            rate = prices[unit] / basis
+            if _number(rate, 1e-12):
+                added.append((unit, rate))
+    if not added:
+        return snapshot
+    return replace(snapshot, rate_timestamp=currency.timestamp, rates=(*snapshot.rates, *added))
 
 
 def validate_leagues(data):
@@ -276,9 +359,16 @@ def _market_catalogue():
     return {search_text(item["name"]): item for item in (*currencies, *gems)}
 
 
-def market_art(row):
-    item = _market_catalogue().get(search_text(row.name), {})
+def market_unit_art(name, *, source=""):
+    key = search_text(name)
+    if artwork := market_item_art_ref(key, source):
+        return artwork
+    item = _market_catalogue().get(key, {})
     return item.get("imageLocal") or item.get("icon", "")
+
+
+def market_art(row):
+    return market_unit_art(row.name, source=row.icon)
 
 
 def _offline_rows(category, highlights):
@@ -361,17 +451,23 @@ class MarketStore:
     def search_entries(self, language, league):
         # A global search uses the league's already loaded quotes and the offline catalogue.
         with self.lock:
+            options = market_league_options(self.league_catalogue)
+            if league not in {option.id for option in options}:
+                league = ""
             if not league and self.league_catalogue:
-                league = self.league_catalogue[0].id
+                active = market_active_league(self.league_catalogue)
+                league = active.id if active else "Standard"
             snapshots = {}
             for category in MARKET_TYPES:
                 state = self.states.get((category, league)) or self.states.get((category, ""))
-                if state and state.snapshot and (not league or state.snapshot.league == league):
-                    snapshots[category] = state.snapshot
+                snapshot = state.snapshot if state else None
+                if snapshot and (snapshot.league_id == league if league else
+                                 market_active_league((MarketLeague(snapshot.league_id, snapshot.league),))):
+                    snapshots[category] = snapshot
         for category in MARKET_TYPES:
             yield from market_search_entries(category, snapshots.get(category), language)
 
-    def get(self, category, *, online, league="", current=False, refresh=False):
+    def get(self, category, *, online, league="", current=False, refresh=False, unit=""):
         if category not in MARKET_TYPES:
             raise ValueError("Unknown market category")
         if league and not _name(league):
@@ -379,8 +475,18 @@ class MarketStore:
         key = (category, league)
         with self.lock:
             state = self.states.get(key)
-            if current and league and (category, "") in self.pending:
-                return MarketState(state.snapshot if state else None, "loading")
+            if current and league:
+                default_key = (category, "")
+                default = self.states.get(default_key)
+                if state is None and default and default.snapshot and default.snapshot.league_id == league:
+                    state = default
+                    if default_key not in self.pending:
+                        self.states[key] = state
+                        self.checked[key] = self.checked.get(default_key, 0)
+                        if default_key in self.manual_checked:
+                            self.manual_checked[key] = self.manual_checked[default_key]
+                if default_key in self.pending:
+                    return MarketState(state.snapshot if state else None, "loading")
             now = time()
             last_manual = self.manual_checked.get(key)
             manual = refresh and (last_manual is None or not 0 <= now - last_manual < MANUAL_RETRY_SECONDS)
@@ -392,8 +498,20 @@ class MarketStore:
                 Thread(target=self._load, args=(category, league, online, current, manual),
                        name=f"market-{category}", daemon=True).start()
             if key in self.pending:
-                return MarketState(state.snapshot if state else None, "loading")
-            return state
+                state = MarketState(state.snapshot if state else None, "loading")
+        snapshot = state.snapshot if state else None
+        if category != "Currency" and snapshot:
+            needs_rate = unit in EXTRA_MARKET_UNITS and snapshot.rate(unit) is None
+            if needs_rate:
+                currency = self.get("Currency", online=online, league=snapshot.league_id, refresh=refresh)
+            else:
+                with self.lock:
+                    currency = self.states.get(("Currency", snapshot.league_id)) or self.states.get(("Currency", ""))
+            if currency and currency.snapshot:
+                state = replace(state, snapshot=_add_currency_rates(snapshot, currency.snapshot))
+            if needs_rate and currency.status == "loading" and state.snapshot.rate(unit) is None:
+                state = replace(state, status="loading")
+        return state
 
     def get_leagues(self, *, online, refresh=False):
         with self.lock:
@@ -472,7 +590,7 @@ class MarketStore:
         path = self.directory / f"{category}-{suffix}.json" if league else legacy_path
 
         def validate(payload):
-            return validate_snapshot(payload, expected_league=league)
+            return validate_snapshot(payload, expected_league=league, category=category)
 
         checked, payload, snapshot, fallback = self._read(path, validate)
         if league:
@@ -484,7 +602,7 @@ class MarketStore:
             previous = self.states.get(key)
             checked = max(checked, self.checked.get(key, 0))
             if previous and previous.snapshot and (snapshot is None
-                    or previous.snapshot.league == snapshot.league and previous.snapshot.timestamp > snapshot.timestamp):
+                    or previous.snapshot.league_id == snapshot.league_id and previous.snapshot.timestamp > snapshot.timestamp):
                 payload, snapshot, fallback = None, previous.snapshot, previous.status == "cached"
             self.states[key] = MarketState(snapshot, "loading")
         try:
@@ -497,7 +615,7 @@ class MarketStore:
                         params["league"] = league
                     fresh = fetch("market?" + urlencode(params), base=API_BASE)
                     validated = validate(fresh)
-                    if snapshot and validated.league == snapshot.league:
+                    if snapshot and validated.league_id == snapshot.league_id:
                         if validated.timestamp < snapshot.timestamp or (snapshot.rows and not validated.rows):
                             raise ContentError("Market snapshot has no newer prices")
                     payload, snapshot, fallback = fresh, validated, False

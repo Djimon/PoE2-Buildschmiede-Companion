@@ -10,7 +10,7 @@ from poe2_build_loadout import slot_label
 from poe2_language import display_label
 from poe2_lexicon import GERMAN_ITEM_TYPES
 from poe2_overlay_controls import FlowRow
-from poe2_overlay_theme_art import BUILD_GUIDE_EDGE, BUILD_GUIDE_INK, BUILD_GUIDE_SELECTED, BUILD_TOPIC_ACCENTS
+from poe2_overlay_theme_art import BUILD_TOPIC_ACCENTS
 from poe2_website_content import localized_text
 
 
@@ -71,7 +71,7 @@ def _gem_detail(window, parent, gem, lines, tags):
     for line in lines:
         _message(window, body, line)
     if tags:
-        band = tk.Frame(body, bg=bg, highlightbackground=BUILD_GUIDE_EDGE,
+        band = tk.Frame(body, bg=bg, highlightbackground=window.theme.edge,
                         highlightthickness=px(1))
         band.guide_card_color = bg
         band.pack(fill="x", pady=(px(2), 0))
@@ -126,7 +126,7 @@ def render_gems(window, parent, groups):
     surface = getattr(parent, "guide_card_color", window.theme.control)
     for group in groups:
         tile = tk.Frame(parent, bg=surface, padx=px(6), pady=px(4),
-                        highlightbackground=BUILD_GUIDE_EDGE, highlightthickness=px(1))
+                        highlightbackground=window.theme.edge, highlightthickness=px(1))
         tile.guide_card_color = surface
         tile.pack(fill="x", pady=(0, px(4)))
         _gem_header(window, tile, group)
@@ -190,13 +190,13 @@ def render_items(window, parent, slots, selected, on_select):
         nonlocal selected
         selected = key
         for button, color, _row in buttons.values():
-            button.configure(bg=parent.guide_card_color, fg=color, highlightbackground=BUILD_GUIDE_EDGE)
+            button.configure(bg=parent.guide_card_color, fg=color, highlightbackground=theme.edge)
         for child in details.winfo_children():
             child.destroy()
         if key in slot_index:
             button, _, row = buttons[key]
-            button.configure(bg=window._card_surface(BUILD_GUIDE_SELECTED), fg=BUILD_GUIDE_INK,
-                             highlightbackground=BUILD_TOPIC_ACCENTS["inventory"])
+            button.configure(bg=window._card_surface(theme.field_color), fg=theme.text,
+                             highlightbackground=theme.accent)
             _render_item_details(window, details, slot_index[key], language)
             details.grid(row=row + 1, column=0, columnspan=2, sticky="ew", pady=(0, px(6)))
         else:
@@ -218,7 +218,7 @@ def render_items(window, parent, slots, selected, on_select):
         color = rarity_color(item_rarity(gear, slot.item.record if slot.item else None)) if slot.item else theme.text
         button = window.small_button(grid, text, lambda key=slot.slot: select(key))
         button.configure(fg=color, anchor="w", justify="left", padx=px(6), width=1, wraplength=px(110),
-                         activeforeground=BUILD_GUIDE_INK, activebackground=window._card_surface(BUILD_GUIDE_SELECTED),
+                         activeforeground=theme.text, activebackground=window._card_surface(theme.field_color),
                          bd=0, relief="flat", overrelief="flat")
         ref = item_art_ref((slot.item.record or {}).get("name") or slot.item.name, slot.base) if slot.item else ""
         image = build_icon(button, ref or (slot.item.icon if slot.item else ""), size=px(30))

@@ -1,0 +1,815 @@
+{
+  "schema": "buildschmiede.lexicon.v1",
+  "source": {
+    "site": "buildschmiede.de",
+    "revision": "atlas-lexikon-2026-12-04",
+    "patch": "0.5.5h"
+  },
+  "entries": [
+    {
+      "id": "npc.jado",
+      "slug": "jado",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": false,
+      "title": {
+        "de": "Jado",
+        "hybrid": "Jado",
+        "en": "Jado"
+      },
+      "summary": {
+        "de": "Atlas-Meister für Anomalie-Karten. Sprich nach einem Questziel im Versteck mit ihm, um den Auftrag fortzusetzen.",
+        "hybrid": "Atlas-Meister für Anomaly Maps. Sprich nach einem Questziel im Hideout mit ihm, um den Auftrag fortzusetzen.",
+        "en": "Atlas Master for Anomaly Maps. Speak to him in your hideout after completing an objective to continue his quest."
+      },
+      "aliases": [
+        "Jados",
+        "Jado's"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Jados Spionagekunst",
+          "url": "https://poe2db.tw/de/Jados_Spycraft"
+        }
+      ]
+    },
+    {
+      "id": "npc.hilda",
+      "slug": "hilda",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": false,
+      "title": {
+        "de": "Hilda",
+        "hybrid": "Hilda",
+        "en": "Hilda"
+      },
+      "summary": {
+        "de": "Jägerin und Atlas-Meisterin. Sie schickt dich zu Großen Bestien. Sprich nach jeder Jagd im Versteck oder an ihrem Lagerplatz mit ihr.",
+        "hybrid": "Jägerin und Atlas-Meisterin. Sie schickt dich zu Great Beasts. Sprich nach jeder Jagd im Hideout oder an Hilda’s Campsite mit ihr.",
+        "en": "Hunter and Atlas Master who assigns Great Beast hunts. Speak to her in your hideout or at her campsite after each hunt."
+      },
+      "aliases": [
+        "Hildas",
+        "Hilda's"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Hildas Jagd",
+          "url": "https://poe2db.tw/de/Hildas_Hunting"
+        }
+      ]
+    },
+    {
+      "id": "area.hildas-campsite",
+      "slug": "hildas-campsite",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Hildas Lager",
+        "hybrid": "Hilda's Campsite",
+        "en": "Hilda's Campsite"
+      },
+      "summary": {
+        "de": "Atlas-Ort, an dem Hildas Jagd beginnt. Hier kannst du nach einer Großen Bestie wieder mit Hilda sprechen.",
+        "hybrid": "Atlas-Ort, an dem Hilda’s Hunting beginnt. Hier kannst du nach einer Great Beast wieder mit Hilda sprechen.",
+        "en": "Atlas location where Hilda’s Hunting begins. You can return here to speak to Hilda after defeating a Great Beast."
+      },
+      "aliases": [
+        "Hildas Lagerplatz",
+        "Hilda’s Campsite",
+        "Hilda's Camp"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Hildas Jagd",
+          "url": "https://poe2db.tw/de/Hildas_Hunting"
+        },
+        {
+          "label": "PoE2DB · Gebietsname",
+          "url": "https://poe2db.tw/de/Hildas_Campsite"
+        }
+      ]
+    },
+    {
+      "id": "atlas.great-beast",
+      "slug": "great-beast",
+      "role": "gold",
+      "topic": "gold",
+      "mechanic": true,
+      "title": {
+        "de": "Große Bestie",
+        "hybrid": "Great Beast",
+        "en": "Great Beast"
+      },
+      "summary": {
+        "de": "Ein von Hilda für ihre Jagd bestimmtes Bossziel. Folge der Questmarkierung und melde dich nach dem Sieg wieder bei Hilda.",
+        "hybrid": "Ein von Hilda bestimmter Map-Boss. Folge der Questmarkierung und melde dich nach dem Sieg wieder bei Hilda.",
+        "en": "Map boss assigned by Hilda as a hunt target. Follow the quest marker and report back to Hilda after the kill."
+      },
+      "aliases": [
+        "Große Bestien",
+        "Großen Bestien",
+        "Großen Bestie",
+        "Great Beasts"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Hildas Jagd",
+          "url": "https://poe2db.tw/de/Hildas_Hunting"
+        }
+      ]
+    },
+    {
+      "id": "npc.elder-madox",
+      "slug": "elder-madox",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": false,
+      "title": {
+        "de": "Ältester Madox",
+        "hybrid": "Elder Madox",
+        "en": "Elder Madox"
+      },
+      "summary": {
+        "de": "Azmeri-Ältester vom Berg Kriar und Ansprechpartner für die Delirium-Quest. Du befreist ihn am Anfang und triffst ihn an der Verwelkten Weide wieder.",
+        "hybrid": "Azmeri-Ältester vom Mount Kriar und Ansprechpartner für die Delirium-Quest. Du befreist ihn am Anfang und triffst ihn an der Withered Willow wieder.",
+        "en": "Azmeri elder from Mount Kriar and your guide to the Delirium quest. Free him at the start, then meet him at The Withered Willow."
+      },
+      "aliases": [
+        "Madox",
+        "Ältesten Madox"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Seltsame Reflexion",
+          "url": "https://poe2db.tw/de/Strange_Reflection"
+        },
+        {
+          "label": "PoE2DB · Madox",
+          "url": "https://poe2db.tw/de/Elder_Madox"
+        }
+      ]
+    },
+    {
+      "id": "area.withered-willow",
+      "slug": "withered-willow",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Die Verwelkte Weide",
+        "hybrid": "The Withered Willow",
+        "en": "The Withered Willow"
+      },
+      "summary": {
+        "de": "Atlas-Treffpunkt für die Delirium-Quest mit dem seltsamen Baum. Hier sprichst du erneut mit Madox und nutzt später den Spiegel für den Zugang zum Parakosmos.",
+        "hybrid": "Atlas-Treffpunkt für die Delirium-Quest mit dem Strange Tree. Hier sprichst du erneut mit Madox und nutzt später den Spiegel für den Zugang zu Paracosm.",
+        "en": "Atlas hub for the Delirium quest and home of the Strange Tree. Return here to speak to Madox and later use its mirror to reach Paracosm."
+      },
+      "aliases": [
+        "Verwelkte Weide",
+        "Verwelkten Weide",
+        "Die Welke Weide",
+        "Welke Weide",
+        "Welken Weide",
+        "Withered Willow"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Seltsame Reflexion",
+          "url": "https://poe2db.tw/de/Strange_Reflection"
+        }
+      ]
+    },
+    {
+      "id": "atlas.strange-tree",
+      "slug": "strange-tree",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Seltsamer Baum",
+        "hybrid": "Strange Tree",
+        "en": "Strange Tree"
+      },
+      "summary": {
+        "de": "Knorriger Baum an der Verwelkten Weide. Untersuche ihn mit Madox, um den beschädigten Spiegel aufzudecken.",
+        "hybrid": "Knorriger Baum an der Withered Willow. Untersuche ihn mit Madox, um den beschädigten Spiegel aufzudecken.",
+        "en": "Gnarled tree at The Withered Willow. Investigate it with Madox to uncover the damaged mirror."
+      },
+      "aliases": [
+        "seltsamen Baum",
+        "The Strange Tree"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Seltsame Reflexion",
+          "url": "https://poe2db.tw/de/Strange_Reflection"
+        },
+        {
+          "label": "PoE2DB · Madox",
+          "url": "https://poe2db.tw/de/Elder_Madox"
+        }
+      ]
+    },
+    {
+      "id": "atlas.delirium-mirror",
+      "slug": "delirium-mirror",
+      "role": "info",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Deliriumspiegel",
+        "hybrid": "Delirium Mirror",
+        "en": "Delirium Mirror"
+      },
+      "summary": {
+        "de": "Der Spiegel startet eine Delirium-Begegnung. In Madox’ erster Aufgabe aktivierst du ihn und hältst dem Angriff stand.",
+        "hybrid": "Der Delirium Mirror startet eine Delirium-Begegnung. In Madox’ erster Aufgabe aktivierst du ihn und hältst dem Angriff stand.",
+        "en": "Starts a Delirium encounter. In Madox’s first objective, activate the mirror and survive the attack."
+      },
+      "aliases": [
+        "Delirium-Spiegel",
+        "Delirium Mirrors",
+        "Mirror of Delirium",
+        "Spiegel des Deliriums"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Seltsame Reflexion",
+          "url": "https://poe2db.tw/de/Strange_Reflection"
+        }
+      ]
+    },
+    {
+      "id": "atlas.decanter-of-madness",
+      "slug": "decanter-of-madness",
+      "role": "info",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Karaffe des Wahnsinns",
+        "hybrid": "Decanter of Madness",
+        "en": "Decanter of Madness"
+      },
+      "summary": {
+        "de": "Vorrichtung für die Amulett-Weihung in Madox’ Quest. Lege ein geeignetes Amulett und die Flüssigen Emotionen für die gewünschte passive Fertigkeit ein.",
+        "hybrid": "Vorrichtung für das Instilling von Amuletten in Madox’ Quest. Lege ein geeignetes Amulett und die Distilled Emotions für die gewünschte passive Fertigkeit ein.",
+        "en": "Quest device used to instil an amulet. Insert an eligible amulet and the Distilled Emotions for the passive skill you want."
+      },
+      "aliases": [],
+      "links": [
+        {
+          "label": "PoE2DB · Seltsame Reflexion",
+          "url": "https://poe2db.tw/de/Strange_Reflection"
+        }
+      ]
+    },
+    {
+      "id": "area.grand-mirror",
+      "slug": "grand-mirror",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Großer Spiegel",
+        "hybrid": "Grand Mirror",
+        "en": "Grand Mirror"
+      },
+      "summary": {
+        "de": "Atlas-Ort in der späteren Delirium-Quest. Aktiviere dort den Deliriumspiegel und besiege das doppelte Bossziel.",
+        "hybrid": "Atlas-Ort in der späteren Delirium-Quest. Aktiviere dort den Delirium Mirror und besiege das doppelte Bossziel.",
+        "en": "Atlas location in the later Delirium quest. Activate its Delirium Mirror and defeat the duplicated boss encounter."
+      },
+      "aliases": [
+        "Großen Spiegel",
+        "The Grand Mirror"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Seltsame Reflexion",
+          "url": "https://poe2db.tw/de/Strange_Reflection"
+        }
+      ]
+    },
+    {
+      "id": "quest.ravens-reflection",
+      "slug": "ravens-reflection",
+      "role": "quest",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Reflexion des Rabens",
+        "hybrid": "Raven's Reflection",
+        "en": "Raven's Reflection"
+      },
+      "summary": {
+        "de": "Questgegenstand aus dem Simulakrum. Setze ihn im Spiegel an der Verwelkten Weide ein, um den Parakosmos zu betreten.",
+        "hybrid": "Questgegenstand aus dem Simulacrum. Setze ihn im Spiegel an der Withered Willow ein, um Paracosm zu betreten.",
+        "en": "Quest item from the Simulacrum. Place it in the mirror at The Withered Willow to enter Paracosm."
+      },
+      "aliases": [
+        "Raven’s Reflection"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Seltsame Reflexion",
+          "url": "https://poe2db.tw/de/Strange_Reflection"
+        }
+      ]
+    },
+    {
+      "id": "area.paracosmos",
+      "slug": "paracosmos",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Parakosmos",
+        "hybrid": "Paracosm",
+        "en": "Paracosm"
+      },
+      "summary": {
+        "de": "Letzter Schauplatz von Madox’ Delirium-Quest. Du erreichst ihn über den Spiegel an der Verwelkten Weide mit der Reflexion des Rabens.",
+        "hybrid": "Letzter Schauplatz von Madox’ Delirium-Quest. Du erreichst ihn über den Spiegel an der Withered Willow mit Raven’s Reflection.",
+        "en": "The final area of Madox’s Delirium quest. Enter through the mirror at The Withered Willow with Raven’s Reflection."
+      },
+      "aliases": [
+        "Paracosmos",
+        "The Paracosm"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Seltsame Reflexion",
+          "url": "https://poe2db.tw/de/Strange_Reflection"
+        }
+      ]
+    },
+    {
+      "id": "npc.doryani",
+      "slug": "doryani",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": false,
+      "title": {
+        "de": "Doryani",
+        "hybrid": "Doryani",
+        "en": "Doryani"
+      },
+      "summary": {
+        "de": "Vaal-Thaumaturg und Ansprechpartner am Atlas. Für seine Meister-Quest beseitigst du Quellen der Verderbtheit und meldest dich anschließend bei ihm.",
+        "hybrid": "Vaal-Thaumaturg und Ansprechpartner am Atlas. Für seine Master Quest beseitigst du Quellen der Corruption und meldest dich anschließend bei ihm.",
+        "en": "Vaal thaumaturge and Atlas NPC. For his Master quest, clear sources of Corruption and report back to him."
+      },
+      "aliases": [
+        "Doryanis",
+        "Doryani's"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Doryanis Wissenschaft",
+          "url": "https://poe2db.tw/de/Doryanis_Science"
+        }
+      ]
+    },
+    {
+      "id": "atlas.corrupted-nexus",
+      "slug": "corrupted-nexus",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Verderbter Nexus",
+        "hybrid": "Corrupted Nexus",
+        "en": "Corrupted Nexus"
+      },
+      "summary": {
+        "de": "Atlas-Gebiet mit einer Quelle der Verderbtheit. Beseitige die Quelle und sprich für Doryanis Auftrag anschließend mit ihm.",
+        "hybrid": "Atlas-Gebiet mit einer Quelle der Corruption. Beseitige die Quelle und sprich für Doryanis Auftrag anschließend mit ihm.",
+        "en": "Atlas area with a source of Corruption. Clear the source and speak to Doryani to progress his quest."
+      },
+      "aliases": [
+        "Verderbten Nexus",
+        "Verderbtem Nexus",
+        "Verderbte Nexus",
+        "Nexusgebiet",
+        "Nexusgebiete",
+        "Nexusgebieten",
+        "Nexus-Map",
+        "Nexus-Maps",
+        "Nexus Map",
+        "Nexus Maps",
+        "Nexus area",
+        "Nexus areas",
+        "Corruption Nexus",
+        "Corrupted Nexuses"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Doryanis Wissenschaft",
+          "url": "https://poe2db.tw/de/Doryanis_Science"
+        }
+      ]
+    },
+    {
+      "id": "boss.immured-fury",
+      "slug": "immured-fury",
+      "role": "gold",
+      "topic": "gold",
+      "mechanic": true,
+      "title": {
+        "de": "Fleischgewordener Zorn",
+        "hybrid": "Immured Fury",
+        "en": "Immured Fury"
+      },
+      "summary": {
+        "de": "Boss am Ende von Doryanis Wissenschaft. Stelle dich ihm an der von Doryani gesuchten Energiequelle.",
+        "hybrid": "Boss am Ende von Doryani’s Science. Stelle dich ihm an der von Doryani gesuchten Energiequelle.",
+        "en": "Boss at the end of Doryani’s Science. Find it at the power source Doryani sends you to investigate."
+      },
+      "aliases": [
+        "Fleischgewordenen Zorn",
+        "The Immured Fury"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Doryanis Wissenschaft",
+          "url": "https://poe2db.tw/de/Doryanis_Science"
+        }
+      ]
+    },
+    {
+      "id": "area.origin-tower",
+      "slug": "origin-tower",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Turm des Ursprungs",
+        "hybrid": "The Origin Tower",
+        "en": "The Origin Tower"
+      },
+      "summary": {
+        "de": "Schauplatz der letzten Abschnitte im Vermächtnis der Wegbereiter. Am Fuß steht der Reaktor, weiter oben setzt du den Kern des Ursprungs ein.",
+        "hybrid": "Schauplatz der letzten Abschnitte in Legacy of the Precursors. Am Fuß steht der Precursor Reactor, weiter oben setzt du den Origin Core ein.",
+        "en": "Late quest location in Legacy of the Precursors. The reactor is at the base, and the Origin Core is placed higher up."
+      },
+      "aliases": [
+        "Origin Tower",
+        "Turms des Ursprungs"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Vermächtnis der Wegbereiter",
+          "url": "https://poe2db.tw/de/Legacy_of_the_Precursors"
+        }
+      ]
+    },
+    {
+      "id": "area.patriarch-halls",
+      "slug": "patriarch-halls",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Hallen des Patriarchen",
+        "hybrid": "Patriarch Halls",
+        "en": "Patriarch Halls"
+      },
+      "summary": {
+        "de": "In diesen Hallen besiegst du Phyx und holst den Funken des Ursprungs. Aktiviere nach dem Sieg die Uralte Kuriosität.",
+        "hybrid": "In diesen Halls besiegst du Phyx und holst den Origin Spark. Aktiviere nach dem Sieg die Ancient Curiosity.",
+        "en": "Defeat Phyx in these halls and activate the Ancient Curiosity to obtain the Origin Spark."
+      },
+      "aliases": [
+        "The Patriarch Halls"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Vermächtnis der Wegbereiter",
+          "url": "https://poe2db.tw/de/Legacy_of_the_Precursors"
+        }
+      ]
+    },
+    {
+      "id": "area.matriarch-halls",
+      "slug": "matriarch-halls",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Hallen der Matriarchin",
+        "hybrid": "Matriarch Halls",
+        "en": "Matriarch Halls"
+      },
+      "summary": {
+        "de": "In diesen Hallen besiegst du Phya und holst die Wiege des Ursprungs. Aktiviere nach dem Sieg die Uralte Kuriosität.",
+        "hybrid": "In diesen Halls besiegst du Phya und holst die Origin Cradle. Aktiviere nach dem Sieg die Ancient Curiosity.",
+        "en": "Defeat Phya in these halls and activate the Ancient Curiosity to obtain the Origin Cradle."
+      },
+      "aliases": [
+        "The Matriarch Halls"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Vermächtnis der Wegbereiter",
+          "url": "https://poe2db.tw/de/Legacy_of_the_Precursors"
+        }
+      ]
+    },
+    {
+      "id": "atlas.ancient-curiosity",
+      "slug": "ancient-curiosity",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Uralte Kuriosität",
+        "hybrid": "Ancient Curiosity",
+        "en": "Ancient Curiosity"
+      },
+      "summary": {
+        "de": "Questobjekt in den Hallen des Patriarchen und der Matriarchin. Aktiviere es nach dem jeweiligen Bosskampf, um an das zugehörige Ursprungsteil zu gelangen.",
+        "hybrid": "Questobjekt in den Patriarch Halls und Matriarch Halls. Aktiviere es nach dem Bosskampf, um den Origin Spark beziehungsweise die Origin Cradle zu erhalten.",
+        "en": "Quest object in both sets of halls. Activate it after the local boss fight to obtain the corresponding Origin quest item."
+      },
+      "aliases": [
+        "Uralten Kuriosität",
+        "Ancient Curiosities"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Vermächtnis der Wegbereiter",
+          "url": "https://poe2db.tw/de/Legacy_of_the_Precursors"
+        }
+      ]
+    },
+    {
+      "id": "quest.origin-spark",
+      "slug": "origin-spark",
+      "role": "quest",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Funke des Ursprungs",
+        "hybrid": "Origin Spark",
+        "en": "Origin Spark"
+      },
+      "summary": {
+        "de": "Questteil aus den Hallen des Patriarchen. Verwende ihn zusammen mit der Wiege des Ursprungs im Wegbereiter-Reaktor.",
+        "hybrid": "Questteil aus den Patriarch Halls. Verwende ihn zusammen mit der Origin Cradle im Precursor Reactor.",
+        "en": "Quest component from the Patriarch Halls. Combine it with the Origin Cradle in the Precursor Reactor."
+      },
+      "aliases": [
+        "Funken des Ursprungs"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Vermächtnis der Wegbereiter",
+          "url": "https://poe2db.tw/de/Legacy_of_the_Precursors"
+        }
+      ]
+    },
+    {
+      "id": "quest.origin-cradle",
+      "slug": "origin-cradle",
+      "role": "quest",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Wiege des Ursprungs",
+        "hybrid": "Origin Cradle",
+        "en": "Origin Cradle"
+      },
+      "summary": {
+        "de": "Questteil aus den Hallen der Matriarchin. Verwende ihn zusammen mit dem Funken des Ursprungs im Wegbereiter-Reaktor.",
+        "hybrid": "Questteil aus den Matriarch Halls. Verwende ihn zusammen mit dem Origin Spark im Precursor Reactor.",
+        "en": "Quest component from the Matriarch Halls. Combine it with the Origin Spark in the Precursor Reactor."
+      },
+      "aliases": [],
+      "links": [
+        {
+          "label": "PoE2DB · Vermächtnis der Wegbereiter",
+          "url": "https://poe2db.tw/de/Legacy_of_the_Precursors"
+        }
+      ]
+    },
+    {
+      "id": "quest.origin-core",
+      "slug": "origin-core",
+      "role": "quest",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Kern des Ursprungs",
+        "hybrid": "Origin Core",
+        "en": "Origin Core"
+      },
+      "summary": {
+        "de": "Setze den im Reaktor erzeugten Quest-Kern oben im Turm des Ursprungs ein. Er führt dich zur Begegnung mit dem Richter der Göttlichkeit.",
+        "hybrid": "Setze den im Reactor erzeugten Quest-Core oben im Origin Tower ein. Er führt dich zur Begegnung mit dem Arbiter of Divinity.",
+        "en": "Craft this quest core in the reactor, then place it at the top of the Origin Tower to reach the Arbiter of Divinity."
+      },
+      "aliases": [
+        "Kerns des Ursprungs",
+        "Quest-Core"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Vermächtnis der Wegbereiter",
+          "url": "https://poe2db.tw/de/Legacy_of_the_Precursors"
+        }
+      ]
+    },
+    {
+      "id": "atlas.precursor-reactor",
+      "slug": "precursor-reactor",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Wegbereiter-Reaktor",
+        "hybrid": "Precursor Reactor",
+        "en": "Precursor Reactor"
+      },
+      "summary": {
+        "de": "Vorrichtung am Fuß des Turms des Ursprungs. Aus Funke und Wiege entsteht darin der Kern des Ursprungs.",
+        "hybrid": "Vorrichtung am Fuß des Origin Tower. Aus Origin Spark und Origin Cradle entsteht darin der Origin Core.",
+        "en": "Device at the base of the Origin Tower. It combines the Origin Spark and Origin Cradle into the Origin Core."
+      },
+      "aliases": [
+        "Wegbereiterreaktor",
+        "Wegbereiter-Reaktors"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Vermächtnis der Wegbereiter",
+          "url": "https://poe2db.tw/de/Legacy_of_the_Precursors"
+        }
+      ]
+    },
+    {
+      "id": "npc.ailith",
+      "slug": "ailith",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": false,
+      "title": {
+        "de": "Ailith",
+        "hybrid": "Ailith",
+        "en": "Ailith"
+      },
+      "summary": {
+        "de": "Erste der Hüter und Ansprechpartnerin für die Riss-Quest. Im Kloster erklärt sie, wie du den Fruchtkeim am Genesisbaum wachsen lässt.",
+        "hybrid": "Erste der Hüter und Ansprechpartnerin für die Breach-Quest. Im Monastery of the Keepers erklärt sie, wie du den Wombgift am Genesis Tree wachsen lässt.",
+        "en": "First of the Keepers and the Breach quest NPC. At the monastery, she shows you how to grow a Wombgift in the Genesis Tree."
+      },
+      "aliases": [
+        "Ailiths",
+        "Ailith's",
+        "Ailith, Erste der Hüter",
+        "Ailith, First of the Keepers"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Hüter der Flamme",
+          "url": "https://poe2db.tw/de/Keepers_of_the_Flame"
+        }
+      ]
+    },
+    {
+      "id": "area.monastery-of-the-keepers",
+      "slug": "monastery-of-the-keepers",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Kloster der Hüter",
+        "hybrid": "Monastery of the Keepers",
+        "en": "Monastery of the Keepers"
+      },
+      "summary": {
+        "de": "Treffpunkt der Riss-Quest. Hier sprichst du mit Ailith und bringst den Fruchtkeim zum Genesisbaum.",
+        "hybrid": "Treffpunkt der Breach-Quest. Hier sprichst du mit Ailith und bringst den Wombgift zum Genesis Tree.",
+        "en": "Breach quest hub. Speak to Ailith here and take the Wombgift to the Genesis Tree."
+      },
+      "aliases": [
+        "The Monastery of the Keepers",
+        "Klosters der Hüter"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Hüter der Flamme",
+          "url": "https://poe2db.tw/de/Keepers_of_the_Flame"
+        }
+      ]
+    },
+    {
+      "id": "atlas.genesis-tree",
+      "slug": "genesis-tree",
+      "role": "info",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Genesisbaum",
+        "hybrid": "Genesis Tree",
+        "en": "Genesis Tree"
+      },
+      "summary": {
+        "de": "Baum im Kloster der Hüter. Für Ailiths Aufgabe lässt du dort den Fruchtkeim heranwachsen.",
+        "hybrid": "Baum im Monastery of the Keepers. Für Ailiths Aufgabe lässt du dort den Wombgift heranwachsen.",
+        "en": "Tree at the Monastery of the Keepers. Grow the Wombgift in it for Ailith’s quest."
+      },
+      "aliases": [
+        "Genesisbaums",
+        "The Genesis Tree"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Hüter der Flamme",
+          "url": "https://poe2db.tw/de/Keepers_of_the_Flame"
+        }
+      ]
+    },
+    {
+      "id": "quest.wombgift",
+      "slug": "wombgift",
+      "role": "quest",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Fruchtkeim",
+        "hybrid": "Wombgift",
+        "en": "Wombgift"
+      },
+      "summary": {
+        "de": "In Ailiths Quest erhältst du den Fruchtkeim im Kloster. Bringe ihn zum Genesisbaum und lass ihn dort heranwachsen.",
+        "hybrid": "In Ailiths Quest erhältst du den Wombgift im Monastery of the Keepers. Bringe ihn zum Genesis Tree und lass ihn dort heranwachsen.",
+        "en": "In Ailith’s quest, take the Wombgift to the Genesis Tree at the monastery and grow it there."
+      },
+      "aliases": [
+        "Fruchtkeims",
+        "Wombgifts"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Hüter der Flamme",
+          "url": "https://poe2db.tw/de/Keepers_of_the_Flame"
+        }
+      ]
+    },
+    {
+      "id": "npc.aoife",
+      "slug": "aoife",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": false,
+      "title": {
+        "de": "Aoife",
+        "hybrid": "Aoife",
+        "en": "Aoife"
+      },
+      "summary": {
+        "de": "Ansprechpartnerin für die Ritual-Quest Vermächtnis der Maji. Nach den ersten Ritualen einer Karte triffst du sie in Caer Tarth.",
+        "hybrid": "Ansprechpartnerin für die Ritual-Quest Legacy of the Maji. Nach den ersten Ritualen einer Map triffst du sie in Caer Tarth.",
+        "en": "Ritual quest NPC in Legacy of the Maji. After completing the first map’s rituals, meet her at Caer Tarth."
+      },
+      "aliases": [
+        "Aoifes",
+        "Aoife's"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB · Vermächtnis der Maji",
+          "url": "https://poe2db.tw/de/Legacy_of_the_Maji"
+        }
+      ]
+    },
+    {
+      "id": "area.caer-tarth",
+      "slug": "caer-tarth",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Caer Tarth",
+        "hybrid": "Caer Tarth",
+        "en": "Caer Tarth"
+      },
+      "summary": {
+        "de": "Treffpunkt für die Ritual-Quest auf dem Atlas. Kehre zwischen den Aufträgen zu Aoife und dem Abbild hierher zurück.",
+        "hybrid": "Treffpunkt für die Ritual-Quest auf dem Atlas. Kehre zwischen den Aufträgen zu Aoife und dem Effigy hierher zurück.",
+        "en": "Atlas hub for the Ritual quest. Return to Aoife and the effigy here between objectives."
+      },
+      "aliases": [],
+      "links": [
+        {
+          "label": "PoE2DB · Vermächtnis der Maji",
+          "url": "https://poe2db.tw/de/Legacy_of_the_Maji"
+        }
+      ]
+    }
+  ]
+}

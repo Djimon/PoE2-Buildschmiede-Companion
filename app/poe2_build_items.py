@@ -106,6 +106,27 @@ def canonical_base(name):
     return _base_aliases().get(name.strip().casefold(), name)
 
 
+def copied_item_base(name, rarity):
+    """Resolve base names from the decorated titles used by the game clipboard."""
+    base = canonical_base(name)
+    if base in _gear_data()["bases"] or base in _items():
+        return base
+    if rarity == "normal":
+        plain = re.sub(r"^(?:Superior|Hochwertig(?:e|en|er|es|em)?)\s+", "", name, flags=re.I)
+        return canonical_base(plain)
+    if rarity != "magic":
+        return base
+    words = name.casefold().split()
+    aliases = _base_aliases()
+    longest = max((label.count(" ") + 1 for label in aliases), default=0)
+    for size in range(min(len(words) - 1, longest), 0, -1):
+        labels = (" ".join(words[start:start + size]) for start in range(len(words) - size + 1))
+        matches = {aliases[label] for label in labels if label in aliases}
+        if matches:
+            return matches.pop() if len(matches) == 1 else base
+    return base
+
+
 def _str(value):
     return value if isinstance(value, str) else ""
 

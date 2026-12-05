@@ -18,6 +18,8 @@ PATH_LABELS = {
     "ascendancy": ("Aszendenz", "Ascendancy", "Ascendancy"),
 }
 TREE_SURFACE = "#1c211e"
+COMPACT_TREE_HEIGHT = 184
+DESKTOP_TREE_MAX_HEIGHT = 520
 EXTRA_KINDS = {
     "attribute": ("Attribute", "Attribute", "Attributes"),
     "root": ("Startpunkte", "Startpunkte", "Starting points"),
@@ -180,6 +182,7 @@ class _PassiveTree:
         self.redraw_job = None
         self.drag_delta = (0, 0)
         self.path_buttons = {}
+        self.viewport = window.body if window.desktop_mode else None
         bg = parent.guide_card_color
 
         if len(paths) > 1:
@@ -189,12 +192,18 @@ class _PassiveTree:
                 label = display_label(PATH_LABELS[key], self.language)
                 self.path_buttons[key] = window.small_button(scopes, label, lambda key=key: self._choose(key))
 
-        self.canvas = tk.Canvas(parent, bg=TREE_SURFACE, width=1, height=self.px(184), bd=0,
+        self.canvas = tk.Canvas(parent, bg=TREE_SURFACE, width=1, height=self.px(COMPACT_TREE_HEIGHT), bd=0,
                                 highlightthickness=1, highlightbackground=window.theme.edge,
                                 highlightcolor=window.theme.accent, cursor="fleur", takefocus=True)
         self.canvas.pack(fill="x", padx=self.px(3))
         self.canvas.bind("<Configure>", self.draw)
-        self.canvas.bind("<Destroy>", lambda event: self._cancel_redraw())
+        self.canvas.bind("<Destroy>", self._destroy)
+        if self.viewport is not None:
+            # Keep the viewport callback separate from the route's scroll layout.
+            self.resize_tag = f"passive-tree:{self.canvas}"
+            self.canvas.tk.call("bind", self.resize_tag, "<Configure>", self.canvas.register(self._fit_height))
+            self.viewport.bindtags((*self.viewport.bindtags(), self.resize_tag))
+            self.canvas.bind("<Map>", self._fit_height)
         self.canvas.overlay_pointer = self._pointer
         for event, phase in (("<ButtonPress-1>", "press"), ("<B1-Motion>", "motion"), ("<ButtonRelease-1>", "release")):
             self.canvas.bind(event, lambda e, phase=phase: self._pointer(phase, e))
@@ -221,6 +230,20 @@ class _PassiveTree:
         window.small_button(controls, "+", lambda: self._scale(1.5))
         window.small_button(controls, "Overview" if english else "Übersicht", self._overview)
         self._update_selection()
+
+    def _fit_height(self, _event=None):
+        # Leave space for the heading, selected node, and controls below the tree.
+        height = max(self.px(COMPACT_TREE_HEIGHT),
+                     min(self.px(DESKTOP_TREE_MAX_HEIGHT), self.viewport.winfo_height() * 3 // 5))
+        if self.canvas.winfo_pixels(self.canvas.cget("height")) != height:
+            self.canvas.configure(height=height)
+
+    def _destroy(self, _event):
+        self._cancel_redraw()
+        if self.viewport is not None:
+            if self.viewport.winfo_exists():
+                self.viewport.bindtags(tuple(tag for tag in self.viewport.bindtags() if tag != self.resize_tag))
+            self.canvas.unbind_class(self.resize_tag, "<Configure>")
 
     def _choose(self, key):
         self.path_key = key

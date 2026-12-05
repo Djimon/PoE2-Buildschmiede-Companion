@@ -662,6 +662,10 @@
     "cooldown": [
       "djinn-skills"
     ],
+    "decanter-of-madness": [
+      "delirium-constructs",
+      "atlas-delirium-quest"
+    ],
     "delirium": [
       "delirium-constructs",
       "atlas-delirium-quest"

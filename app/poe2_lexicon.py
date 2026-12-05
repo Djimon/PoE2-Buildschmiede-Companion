@@ -205,6 +205,11 @@ def lexicon_practice():
 def bundled_lexicon():
     doc = shared.current(shared.LEXICON)
     entries = lexicon_index(validate_lexicon(deepcopy(doc)))
+    atlas_path = DATA_DIR / "shared-data" / "lexicon-atlas.v1.json"
+    with atlas_path.open(encoding="utf-8") as file:
+        atlas = validate_lexicon(json.load(file))
+    for entry in atlas["entries"]:
+        entries.setdefault(entry["id"], entry)
     for entry in entries.values():
         entry.setdefault("slug",entry["id"].removeprefix("website.").replace(".","-").replace("_","-"))
         entry.setdefault("topic", entry.get("role","normal"))
@@ -220,6 +225,8 @@ def bundled_lexicon():
             "role": "info", "topic": "info", "mechanic": True,
             "url": f'{LEXICON_URL}?thema=terms#begriff-{location["slug"]}',
         }
+        if tooltip := location.get("tooltipSummary"):
+            entries[ident]["tooltipSummary"] = tooltip
     return entries
 
 

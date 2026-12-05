@@ -625,9 +625,14 @@ class CompanionPanel:
                      else "Der Browser konnte nicht geöffnet werden.")
 
     @staticmethod
-    def _wrap_build_button(button, inset):
+    def _wrap_build_button(button, inset, *, fonts=()):
         def fit(event):
             width = max(1, event.width - inset)
+            if fonts:
+                caption = button.cget("text")
+                font = next((font for font in fonts if font.measure(caption) <= width), fonts[-1])
+                if str(button.cget("font")) != str(font):
+                    button.configure(font=font)
             if button.winfo_pixels(button.cget("wraplength")) != width:
                 button.configure(wraplength=width)
 
@@ -635,11 +640,20 @@ class CompanionPanel:
 
     def _build_button(self, parent, label, icon, command, *, class_name=""):
         window = self.overlay
+        theme = window.theme
         button = window.small_button(parent, label, command)
+        fill = window._card_surface(theme.control)
+        button.card_backdrop_color = theme.control
+        button.configure(bg=fill, activebackground=window._card_surface(theme.active),
+                         highlightbackground=window._card_border(theme.edge) or fill)
+        if window.card_background != "opaque":
+            button.configure(relief="flat", overrelief="flat")
+        if icon is None:
+            return button
         size = window.layout.content_px(18 if class_name else 15)
         photo = build_class_photo(button, class_name, size)
         if photo is None:
-            window._set_hud_icon(button, icon, size, window.theme.accent)
+            window._set_hud_icon(button, icon, size, theme.accent)
         else:
             button.configure(image=photo)
             button.hud_icon = photo
@@ -652,27 +666,43 @@ class CompanionPanel:
         key = build["id"]
         local = key in app.build_import_store.plans
         source = ("Local" if en else "Lokal") if local else ""
+        px = window.layout.px
+        tk.Frame(parent, bg=window.divider_color, height=px(1)).pack(fill="x", pady=(px(7), 0))
         title_row = window._favorite_heading(parent, ("builds", key), build["name"], with_content=True)
         overview = self.build_topic == "overview"
         caption = " · ".join(filter(None, (build["name"], source)))
         heading = window.build_guide_button(title_row, f"{caption}  {'▴' if overview else '▾'}",
                                             lambda: self._open_build_page(None if overview else "overview"),
                                             selected=overview)
-        heading.configure(font=window.title_font(12, "bold"), compound="left", anchor="w", justify="left", width=1)
-        icon_size = window.layout.content_px(20)
+        heading.configure(font=window.build_guide_font(14, "bold", heading=True), compound="left",
+                          anchor="center" if window.desktop_mode else "w",
+                          justify="center" if window.desktop_mode else "left", width=1, padx=px(6), pady=px(5))
+        icon_size = window._icon_pixels(28)
         photo = build_class_photo(heading, build_entry_class(build), icon_size)
         if photo:
             heading.configure(image=photo)
             heading.hud_icon = photo
-        px = window.layout.px
         label = "Close build" if en else "Build schließen"
-        close = self.build_close_button = window.small_button(title_row, label, app.close_build_guide)
-        size = window._icon_pixels(15)
+        close = self.build_close_button = window.build_guide_button(title_row, label, app.close_build_guide)
+        size = window._icon_pixels(18)
         window._set_hud_icon(close, "close", size, window.theme.text)
-        close.configure(compound="none", width=size + 2 * px(5), padx=0, pady=0)
-        close.pack(side="right", fill="y", padx=(px(2), 0), pady=(0, px(3)))
-        heading.pack(side="left", fill="x", expand=True, pady=(0, px(3)))
+        close.configure(compound="none", width=size + 2 * px(6), padx=0, pady=0)
+        if window.desktop_mode:
+            title_row.configure(bg=heading.cget("bg"))
+            for favorite in title_row.pack_slaves():
+                favorite.pack_forget()
+                favorite.grid(row=0, column=4, sticky="e")
+            title_row.columnconfigure((0, 4), uniform="build_favorite")
+            title_row.columnconfigure((1, 3), uniform="build_close")
+            title_row.columnconfigure(2, weight=1)
+            heading.grid(row=0, column=2, sticky="ew")
+            close.grid(row=0, column=3, sticky="nsew", padx=(px(2), 0))
+        else:
+            close.pack(side="right", fill="y", padx=(px(2), 0))
+            heading.pack(side="left", fill="x", expand=True)
         self._wrap_build_button(heading, window.layout.px(18) + (icon_size if photo else 0))
+        rule = tk.Frame(parent, bg=window.divider_color, height=px(1))
+        rule.pack(fill="x", pady=(0, px(8)))
 
     def _build_choices(self, parent, builds, *, manage_local=False):
         window, app = self.overlay, self.overlay.app
@@ -686,15 +716,14 @@ class CompanionPanel:
             label = " · ".join(filter(None, (prefix, build["name"], build.get("author"))))
             row = window._favorite_heading(parent, ("builds", key), build["name"], with_content=True)
             if local and manage_local:
-                delete = window.small_button(row, "Delete" if en else "Löschen",
-                                             lambda key=key: app.confirm_delete_imported_build(key, window.window))
+                delete = self._build_button(row, "Delete" if en else "Löschen", None,
+                                            lambda key=key: app.confirm_delete_imported_build(key, window.window))
                 delete.pack(side="right", padx=(window.layout.px(4), 0))
             button = self._build_button(row, label, "build", lambda key=key: app.show_build_guide(key),
                                         class_name=build_entry_class(build))
             button.configure(justify="left")
             button.pack(side="left", fill="x", expand=True, pady=(0, window.layout.px(3)))
-            button.bind("<Configure>", lambda event: event.widget.configure(
-                wraplength=max(1, event.width - window.layout.px(36))))
+            self._wrap_build_button(button, window.layout.px(36))
 
     def render_build_browser(self, parent, class_name=None):
         app = self.overlay.app
@@ -777,33 +806,40 @@ class CompanionPanel:
         auto_caption = f"{modes[selection_mode][language == 'en']} · {phase_label(automatic, language)}"
         active = stages.index(selected)
         row = tk.Frame(parent, name="build_phase_picker", bg=window.hud_bg, width=1)
-        row.pack(fill="x", pady=(0, px(3)))
+        row.pack(fill="x", pady=(0, px(9)))
         row.columnconfigure(1, weight=1)
         caption = phase_label(selected, language) if self.stage_id else auto_caption
         selector = window.build_guide_button(row, f"{caption}  {'▴' if self.build_phases_expanded else '▾'}",
-                                             self._toggle_build_phases, selected=True)
-        selector.configure(width=1, justify="center", padx=px(4), pady=px(1))
-        selector.grid(row=0, column=1, sticky="nsew")
+                                             self._toggle_build_phases, selected=True, outlined=True)
+        fonts = tuple(window.build_guide_font(points, "bold") for points in (11, 10, 9))
+        selector.configure(font=fonts[0], width=1, justify="center",
+                           padx=px(4), pady=px(3))
+        selector.guide_surface.grid(row=0, column=1, sticky="nsew")
         self._phase_focus_target = selector
         for event in ("<Return>", "<KP_Enter>", "<space>"):
             selector.bind(event, self._phase_key)
         if not self.build_phases_expanded:
             selector.bind("<Down>", self._phase_key)
-        self._wrap_build_button(selector, px(12))
+        self._wrap_build_button(selector, px(12), fonts=fonts)
         if window.desktop_mode:
             for event in WHEEL_EVENTS:
                 selector.bind(event, window.scroll_guide)
+                selector.guide_surface.bind(event, window.scroll_guide)
 
         if len(stages) > 1:
-            row.columnconfigure((0, 2), minsize=window.layout.content_px(25), uniform="phase_arrows")
-            for glyph, column, index, gap in (("‹", 0, active - 1, (0, px(2))), ("›", 2, active + 1, (px(2), 0))):
+            row.columnconfigure((0, 2), minsize=window._icon_pixels(34), uniform="phase_arrows")
+            arrows = (("‹", "back", 0, active - 1, (0, px(6))), ("›", "forward", 2, active + 1, (px(6), 0)))
+            for glyph, icon, column, index, gap in arrows:
                 available = 0 <= index < len(stages)
-                button = window.build_guide_button(row, glyph, lambda index=index: self._pick_stage(stages[index]["id"]))
-                button.configure(width=1, font=window.ui_font(10, "bold"), padx=0, pady=0,
-                                 state="normal" if available else "disabled", cursor="hand2" if available else "arrow")
-                button.grid(row=0, column=column, sticky="nsew", padx=gap)
+                button = window.build_phase_arrow(row, glyph, icon, available,
+                                                  lambda index=index: self._pick_stage(stages[index]["id"]))
+                button.guide_surface.grid(row=0, column=column, sticky="nsew", padx=gap)
                 for event in ("<Return>", "<KP_Enter>", "<space>"):
                     button.bind(event, self._phase_key)
+                if window.desktop_mode:
+                    for event in WHEEL_EVENTS:
+                        button.bind(event, window.scroll_guide)
+                        button.guide_surface.bind(event, window.scroll_guide)
 
         if self.build_phases_expanded:
             choices = tk.Frame(parent, name="build_phase_choices", bg=window.hud_bg, width=1)
@@ -865,22 +901,22 @@ class CompanionPanel:
         window = self.overlay
         checks = window.app.checklist["checked"] if window.app.checklist_enabled else {}
         tasks = [task for group in groups.values() for task in group]
-        body, _ = window.guide_now_card(parent, "Now" if english else "Jetzt", tone="build")
+        remaining = [(text, task) for text, task in tasks if not checks.get(task)]
+        progress = ""
+        if tasks and window.app.checklist_enabled:
+            count = f"{len(tasks) - len(remaining)} / {len(tasks)}"
+            progress = f"{count} phase tasks done" if english else f"{count} Aufgaben dieser Phase erledigt"
+        body, _ = window.guide_now_card(parent, "Now" if english else "Jetzt", tone="build", progress=progress)
         if not tasks:
             label = "This phase has no written tasks." if english else "Für diese Phase sind keine Aufgaben hinterlegt."
             self._row(body, label, tone="muted")
             return
-        remaining = [(text, task) for text, task in tasks if not checks.get(task)]
-        if window.app.checklist_enabled:
-            count = f"{len(tasks) - len(remaining)} / {len(tasks)}"
-            label = f"{count} phase tasks done" if english else f"{count} Aufgaben dieser Phase erledigt"
-            self._row(body, label, tone="muted", points=9)
         if not remaining:
             label = "All phase tasks checked off." if english else "Alle Aufgaben dieser Phase sind abgehakt."
             self._row(body, label, tone="success")
             return
         current, check_id = remaining[0]
-        self._row(body, current, points=13, font=window.ui_font(13, "bold"))
+        self._row(body, current, points=13, font=window.build_guide_font(13, "bold"))
         if len(remaining) > 1:
             self._row(body, remaining[1][0], tone="muted", points=10, lead="Next" if english else "Danach")
         if window.app.checklist_enabled:
@@ -985,6 +1021,8 @@ class CompanionPanel:
         if not matches:
             return
 
+        px = window.layout.px
+        tk.Frame(parent, bg=window.divider_color, height=px(1)).pack(fill="x", pady=(0, px(8)))
         topics = window.guide_topic_grid(parent, responsive=True, inset=0)
         for index, (key, title, icon, artwork, action) in enumerate(matches):
             short_label = display_label(BUILD_TILE_SHORT_LABELS.get(key, ("", "", "")), window.app.language)

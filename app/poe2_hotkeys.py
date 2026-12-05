@@ -17,9 +17,13 @@ HUD_HOTKEYS = {1: ("HUD anzeigen / verbergen", "F8"), 2: ("HUD bearbeiten", "F9"
                7: ("Boss-Zeit Start / Stopp", ""), 8: ("Optionen öffnen", ""),
                9: ("HUD-Inhalte ein- / ausblenden", ""), 10: ("Nachschlagen öffnen", ""),
                11: ("Kompakt / Ausführlich umschalten", ""),
-               12: ("Maus bei gesperrtem HUD durchlassen", "")}
+               12: ("Maus bei gesperrtem HUD durchlassen", ""),
+               13: ("Item prüfen öffnen", ""), 14: ("Marktpreise öffnen", ""),
+               15: ("Atlas öffnen", ""), 16: ("Build-Guide öffnen", ""),
+               17: ("Zurück im Runbook", ""), 18: ("Zweitmonitor-Modus umschalten", "")}
 
 TIMER_HOTKEY_ACTIONS = {5, 6, 7}
+ADVANCED_HOTKEY_ACTIONS = {13, 14, 15, 16, 17, 18}
 SYMBOL_KEY = 0x10000
 KEYPAD_ENTER = 0x100
 

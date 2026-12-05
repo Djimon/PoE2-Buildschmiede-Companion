@@ -21,7 +21,7 @@ ABSOLUTE_WINDOW_GEOMETRY = re.compile(r"\d+x\d+\+(-?\d+)\+(-?\d+)")
 
 
 class OverlayLayout:
-    def __init__(self, window, directory: Path, native=None, *, second_monitor=False):
+    def __init__(self, window, directory: Path, native=None, *, second_monitor=False, top_bar_edge="top"):
         self.window = window
         self.path = directory / "poe2_overlay_window.json"
         self.native = native
@@ -36,6 +36,8 @@ class OverlayLayout:
         self._standard_geometry = None
         self._top_bar_sizes = {}
         self._top_bar_position = None
+        self._bottom_bar_position = None
+        self.top_bar_edge = "bottom" if top_bar_edge == "bottom" else "top"
         self.top_bar_content_height = 0
         self.second_monitor = second_monitor
         self.unrestricted_preview = False
@@ -55,6 +57,9 @@ class OverlayLayout:
                 x, y = saved.get("top_bar_x"), saved.get("top_bar_y")
                 if type(x) is int and type(y) is int:
                     self._top_bar_position = x, y
+                x, bottom = saved.get("bottom_bar_x"), saved.get("bottom_bar_bottom")
+                if type(x) is int and type(bottom) is int:
+                    self._bottom_bar_position = x, bottom
                 desktop = tuple(saved.get(f"second_monitor_{key}") for key in ("x", "y", "width", "height"))
                 if all(type(value) is int for value in desktop) and min(desktop[2:]) > 0:
                     self._desktop_geometry = desktop
@@ -210,12 +215,30 @@ class OverlayLayout:
 
     def _top_bar_work_area(self):
         x, y, width, height = self._standard_geometry or (self.x, self.y, self.width, self.height)
-        if self._top_bar_position is not None:
+        if self.top_bar_edge == "bottom" and self._bottom_bar_position is not None:
+            x, bottom = self._bottom_bar_position
+            width = self.width if self.top_bar else width
+            y, height = bottom - 1, 1
+        elif self.top_bar_edge == "top" and self._top_bar_position is not None:
             x, y = self._top_bar_position
             if self.top_bar:
                 width, height = self.width, self.height
         rect = (x, y, x + width, y + height)
         return (self.native.work_area(rect=rect) if self.native else None) or self._screen()
+
+    def _top_bar_minimum_height(self, work):
+        return min(work[3] - work[1], max(self.px(VERTICAL_HUD_MIN_HEIGHT), self.top_bar_content_height))
+
+    def _bottom_bar_anchor(self, work):
+        _, top, _, bottom = work
+        preferred = self._bottom_bar_position[1] if self._bottom_bar_position is not None else bottom
+        return min(bottom, max(top + self._top_bar_minimum_height(work), preferred))
+
+    def top_bar_available_height(self):
+        work = self._top_bar_work_area()
+        if self.top_bar_edge == "bottom":
+            return self._bottom_bar_anchor(work) - work[1]
+        return max(1, work[3] - self.y)
 
     def _top_bar_dimensions(self, work):
         left, top, right, bottom = work
@@ -223,11 +246,13 @@ class OverlayLayout:
         width_min = min(width, self.px(510))
         width_max = max(width_min, round(width * .90))
         width_default = min(round(width * .54), self.px(1120))
-        height_min = min(height, max(self.px(VERTICAL_HUD_MIN_HEIGHT), self.top_bar_content_height))
+        height_min = self._top_bar_minimum_height(work)
         height_max = min(height, max(height_min, self.px(320), round(height * .35)))
         preferred_width = self.px(self._top_bar_sizes["width"]) if "width" in self._top_bar_sizes else width_default
         preferred_height = self.px(self._top_bar_sizes["height"]) if "height" in self._top_bar_sizes else height_min
-        if self._top_bar_position is not None:
+        if self.top_bar_edge == "bottom":
+            height_max = min(height_max, self._bottom_bar_anchor(work) - top)
+        elif self._top_bar_position is not None:
             top_bar_y = max(top, self._top_bar_position[1])
             height_max = min(height_max, max(height_min, bottom - top_bar_y))
         return {
@@ -252,7 +277,22 @@ class OverlayLayout:
     def reset_top_bar_geometry(self):
         self._top_bar_sizes.clear()
         self._top_bar_position = None
+        self._bottom_bar_position = None
         self.top_bar_content_height = 0
+
+    def set_top_bar_edge(self, edge):
+        if edge not in ("top", "bottom") or edge == self.top_bar_edge:
+            return
+        self.finish()
+        if self.top_bar:
+            _, top, _, bottom = self._top_bar_work_area()
+            if edge == "bottom" and self._bottom_bar_position is None:
+                self._bottom_bar_position = self.x, bottom
+            elif edge == "top" and self._top_bar_position is None:
+                self._top_bar_position = self.x, top
+        self.top_bar_edge = edge
+        if self.top_bar:
+            self.place(self.x, self.y, self.width, self.height)
 
     def set_top_bar(self, enabled, height):
         if self.second_monitor:
@@ -317,10 +357,17 @@ class OverlayLayout:
             dimensions = self._top_bar_dimensions(work)
             self.width = dimensions["width"][2]
             preferred_height = self.collapsed_height or max(height, dimensions["height"][2])
-            self.height = min(max(1, preferred_height), bottom - top)
-            x, y = self._top_bar_position or ((left + right - self.width) // 2, top)
+            center = (left + right - self.width) // 2
+            if self.top_bar_edge == "bottom":
+                anchor = self._bottom_bar_anchor(work)
+                self.height = min(max(1, preferred_height), anchor - top)
+                x = self._bottom_bar_position[0] if self._bottom_bar_position is not None else center
+                self.y = anchor - self.height
+            else:
+                self.height = min(max(1, preferred_height), bottom - top)
+                x, y = self._top_bar_position or (center, top)
+                self.y = min(max(y, top), bottom - self.height)
             self.x = min(max(x, left), right - self.width)
-            self.y = min(max(y, top), bottom - self.height)
             self._apply_geometry()
             return
         # A proposed resize can overlap the next monitor more than the current one.
@@ -380,7 +427,10 @@ class OverlayLayout:
         dx, dy = pointer_x - start_x, pointer_y - start_y
         if self.top_bar:
             if dx or dy or (self.x, self.y) != (x, y):
-                self._top_bar_position = x + dx, y + dy
+                if self.top_bar_edge == "bottom":
+                    self._bottom_bar_position = x + dx, y + height + dy
+                else:
+                    self._top_bar_position = x + dx, y + dy
                 self.place(x, y, width, height)
         elif operation == "resize":
             self.place(x, y, width + dx, height + dy, monitor_geometry=origin)
@@ -390,8 +440,11 @@ class OverlayLayout:
     def finish(self, *, persist=True):
         if self.gesture:
             self.gesture = None
-            if self.top_bar and self._top_bar_position is not None:
-                self._top_bar_position = self.x, self.y
+            if self.top_bar:
+                if self.top_bar_edge == "bottom" and self._bottom_bar_position is not None:
+                    self._bottom_bar_position = self.x, self.y + self.height
+                elif self.top_bar_edge == "top" and self._top_bar_position is not None:
+                    self._top_bar_position = self.x, self.y
             if persist:
                 self.save()
 
@@ -420,6 +473,8 @@ class OverlayLayout:
         geometry.update({f"top_bar_{dimension}": size for dimension, size in self._top_bar_sizes.items()})
         if self._top_bar_position is not None:
             geometry.update(dict(zip(("top_bar_x", "top_bar_y"), self._top_bar_position)))
+        if self._bottom_bar_position is not None:
+            geometry.update(dict(zip(("bottom_bar_x", "bottom_bar_bottom"), self._bottom_bar_position)))
         temporary = self.path.with_name(f".{self.path.name}.{os.getpid()}.tmp")
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
