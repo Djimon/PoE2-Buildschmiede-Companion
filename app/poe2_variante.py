@@ -21,13 +21,13 @@ FEATURES = {
     ),
     "crafting_check": (
         "Crafting-Check", "Crafting check",
-        "Zeigt mit dem Tastenkürzel (Standard Strg+Alt+E) die Chancen jeder Währung für das Item unter der Maus.",
-        "Shows the odds of each currency for the item under the mouse via its shortcut (default Ctrl+Alt+E).",
+        "Für das Item unter der Maus: Chancen jeder Währung (Standard Strg+Alt+E) und ob es zu deinem Build passt (Standard Strg+Alt+B).",
+        "For the item under the mouse: the odds of each currency (default Ctrl+Alt+E) and whether it suits your build (default Ctrl+Alt+B).",
     ),
 }
 
 # Tastenkürzel-Platz, der nur mit seiner Funktion aktiv ist.
-HOTKEY_FEATURES = {99: "crafting_check"}
+HOTKEY_FEATURES = {98: "crafting_check", 99: "crafting_check"}
 
 
 def enabled(prefs, key):

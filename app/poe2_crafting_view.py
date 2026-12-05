@@ -97,6 +97,7 @@ class BuildGoal:
     targets: list[str] = field(default_factory=list)   # "Group" or "Group:best rank"
     source: str = ""                                    # e.g. "Deadeye · Stiefel"
     reason: str = ""                                    # set when there are no targets
+    base: str = ""                                      # base of the planned item, e.g. "Sekhema Sandals"
 
     def best(self, group):
         for target in self.targets:
@@ -154,7 +155,60 @@ def goal_from_gear(item: CraftItem, gear_by_slot: dict, build_name="", language=
         hint = str(gear.get("goal") or gear.get("mod") or "").strip()
         return BuildGoal(source=source, reason="Der Build nennt für diesen Slot nur einen Text-Hinweis"
                                                + (f": {hint}" if hint else "") + ".")
-    return BuildGoal(targets, source)
+    return BuildGoal(targets, source, base=str(gear.get("base") or ""))
+
+
+@dataclass
+class BuildFit:
+    """Is the hovered item worth it for the build? The verdict view's content."""
+    verdict: str                                           # "great", "usable", "weak", "no", "base", "unknown"
+    headline: str
+    hits: list = field(default_factory=list)               # ItemMod the build wants, at its tier or better
+    low: list = field(default_factory=list)                # (ItemMod, best rank): right group, tier too low
+    missing: list = field(default_factory=list)            # (group name, side or "") the item lacks
+    free: dict = field(default_factory=dict)               # side -> open affix slots
+    notes: list = field(default_factory=list)
+
+
+def build_fit(item: CraftItem, goal: BuildGoal) -> BuildFit:
+    """Compare the item with the build's planned item for the same slot."""
+    if not goal.targets:
+        return BuildFit("unknown", goal.reason or "Keine Build-Ziele für dieses Item.")
+    mods = item.explicit_mods()
+    hits = [mod for mod in mods if goal.wanted_mod(mod)]
+    low = [(mod, goal.best(mod.group)) for mod in mods if goal.wants(mod.group) and not goal.wanted_mod(mod)]
+    present = {mod.group for mod in mods}
+    families = {}   # group -> (readable name, side) on this base
+    if item.profile:
+        for _, family, _, _ in profile_tiers(item.profile).values():
+            families.setdefault(family["group"], (family.get("name") or family["group"], family.get("side", "")))
+    groups = [target.partition(":")[0] for target in goal.targets]
+    missing = [families.get(group, (group, "")) for group in groups if group not in present]
+    free = {side: max(0, item.limit(side) - item.count(side)) for side in ("prefix", "suffix")}
+    notes = []
+    if goal.base and item.base and goal.base != item.base:
+        notes.append(f"Andere Basis als im Build geplant ({goal.base}).")
+    if item.corrupted:
+        notes.append("Verderbt: Das Item lässt sich nicht mehr craften.")
+    elif missing and item.rarity in ("magic", "rare") and any(side and free.get(side) for _, side in missing):
+        notes.append(f"Platz für fehlende Build-Mods: {free['prefix']} Präfix, {free['suffix']} Suffix frei.")
+    total = len(goal.targets)
+    if not mods:
+        if item.corrupted:
+            return BuildFit("no", "Weiße, verderbte Basis: Hier ist nichts mehr zu holen.", missing=missing, notes=notes)
+        same = not goal.base or goal.base == item.base
+        headline = "Passende Basis zum Craften." if same else "Basis zum Craften, aber nicht die geplante."
+        return BuildFit("base" if same else "weak", headline, missing=missing, free=free, notes=notes)
+    if len(hits) == total:
+        verdict, headline = "great", f"Passt sehr gut: alle {total} Build-Mods drauf."
+    elif len(hits) * 2 >= total:
+        verdict, headline = "usable", f"Brauchbar: {len(hits)} von {total} Build-Mods."
+    elif hits or low:
+        verdict, headline = "weak", f"Eher schwach: {len(hits)} von {total} Build-Mods" + (
+            f", {len(low)} weitere mit zu niedrigem Tier." if low else ".")
+    else:
+        verdict, headline = "no", f"Passt nicht: keiner der {total} Build-Mods."
+    return BuildFit(verdict, headline, hits, low, missing, free, notes)
 
 
 def _text_targets(gear, profile):

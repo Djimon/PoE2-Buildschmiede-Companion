@@ -7732,6 +7732,8 @@ class StandaloneOverlay:
                     self.set_second_monitor_mode(not self.second_monitor_mode)
                 elif action == 99:
                     self.open_crafting_check()
+                elif action == 98:
+                    self.open_crafting_check(view="fit")
         except queue.Empty:
             pass
         except (OSError, tk.TclError):
@@ -7739,12 +7741,12 @@ class StandaloneOverlay:
         if not self.closed:
             self.hotkey_job = self.root.after(35, self.poll_hotkeys)
 
-    def open_crafting_check(self):
+    def open_crafting_check(self, view="craft"):
         """Crafting-Check hotkey (default Strg+Alt+E): copy the hovered item from the game and show its crafting chances."""
         if self.crafting_check is None:
             from poe2_crafting_window import CraftingCheck
             self.crafting_check = CraftingCheck(self)
-        self.crafting_check.trigger()
+        self.crafting_check.trigger(view)
 
     def _open_hotkey_tab(self, section):
         if self.welcome is not None:

@@ -15,7 +15,7 @@ from poe2_build_art import build_icon
 from poe2_crafting_engine import currency_options, load_weights, rules
 from poe2_crafting_item import ItemTextError, parse_item
 from poe2_experience import focus_detail_mode
-from poe2_crafting_view import (BuildGoal, ROMAN, applicable_omens, currency_description, currency_icon,
+from poe2_crafting_view import (BuildGoal, ROMAN, applicable_omens, build_fit, currency_description, currency_icon,
                                 goal_from_gear, omen_icon, overview, percent, stage_families, tier_values)
 from poe2_item_capture import append_log, capture_item, return_focus
 from poe2_overlay_theme_art import mix_color
@@ -38,6 +38,9 @@ DESECRATED_GLOW = "#4c6400"
 DESECRATED_TINT = "#3c5a08"
 HOLD_MS = 350
 OFFSCREEN = -20000   # where the next frame of the window is drawn before it replaces the visible one
+# The two views of the window, each with its own hotkey slot (poe2_hotkeys.HUD_HOTKEYS) and default key.
+VIEWS = {"craft": ("⚒ Crafting", 99, "Strg+Alt+E"), "fit": ("✓ Passt zum Build?", 98, "Strg+Alt+B")}
+FIT_COLORS = {"great": GOOD, "usable": "#d6e86a", "base": INFO, "weak": WARN, "no": BAD, "unknown": None}
 
 
 def _tier_span(best):
@@ -53,10 +56,11 @@ class CraftingCheck:
         self.results = queue.Queue()
         self.busy = False
 
-    def trigger(self):
+    def trigger(self, view="craft"):
         if self.busy:
             return
         self.busy = True
+        self.view = view
         threading.Thread(target=lambda: self.results.put(capture_item()), daemon=True).start()
         self.app.root.after(30, self._collect)
 
@@ -69,6 +73,7 @@ class CraftingCheck:
         self.busy = False
         if self.window is None or not self.window.alive():
             self.window = CraftingWindow(self.app)
+        self.window.view = getattr(self, "view", "craft")
         item, note = None, ""
         if capture.text is None:
             self.window.show_message(capture.reason)
@@ -109,6 +114,7 @@ class CraftingWindow:
         self.omens = []
         self.advanced = False
         self.mode = app.prefs.get("crafting_mode", "build")
+        self.view = "craft"
         self.orientation = app.prefs.get("crafting_layout", "horizontal")
         self.query = tk.StringVar(app.root)
         self.query.trace_add("write", lambda *_: self._draw_list())
@@ -151,8 +157,9 @@ class CraftingWindow:
         if self.win.winfo_viewable():
             self._draw()
 
-    def hotkey(self):
-        return str(getattr(self.app, "keys", {}).get(8) or "Strg+Alt+E")
+    def hotkey(self, view=None):
+        _, slot, default = VIEWS[view or self.view]
+        return str(getattr(self.app, "keys", {}).get(slot) or default)
 
     def _toplevel(self):
         win = tk.Toplevel(self.app.root)
@@ -277,9 +284,18 @@ class CraftingWindow:
         theme = self.theme
         bar = tk.Frame(parent, bg=theme.control)
         bar.pack(fill="x")
-        title = self.label(bar, "⚒ Crafting-Check", theme.accent, 10, "bold", heading=True, padx=self.px(8), pady=self.px(4))
+        title = tk.Frame(bar, bg=theme.control)
         title.pack(side="left")
-        self.label(bar, self.hotkey(), self.muted(), 8).pack(side="left")
+        for view, (caption, _, _) in VIEWS.items():
+            active = view == self.view
+            tab = self.label(title, caption, theme.accent if active else self.muted(), 10, "bold" if active else "normal",
+                             heading=True, padx=self.px(8), pady=self.px(4), cursor="" if active else "hand2",
+                             bg=theme.panel if active else theme.control)
+            tab.pack(side="left")
+            if not active:
+                tab.bind("<Button-1>", lambda _e, view=view: self._set_view(view))
+                self.tooltip(tab, f"Wechseln ({self.hotkey(view)})")
+        self.label(bar, self.hotkey(), self.muted(), 8).pack(side="left", padx=self.px(4))
         close = self.label(bar, "✕", self.muted(), 11, cursor="hand2", padx=self.px(8))
         close.pack(side="right")
         close.bind("<Button-1>", lambda _e: self.close())
@@ -299,6 +315,10 @@ class CraftingWindow:
     def _drag_move(self, event):
         if self._drag:
             self.win.geometry(f"+{event.x_root - self._drag[0]}+{event.y_root - self._drag[1]}")
+
+    def _set_view(self, view):
+        self.view = view
+        self._draw()
 
     def _toggle_orientation(self):
         self.orientation = "vertical" if self.orientation == "horizontal" else "horizontal"
@@ -367,8 +387,10 @@ class CraftingWindow:
                            self.muted(), 8, wraplength=self.px(360), justify="left", padx=self.px(12)).pack(
                     anchor="w", pady=(0, self.px(10)))
             return
+        # The verdict view shows no currency effects on the item card, only the build mods.
         self.data = overview(self.item, self.currency, self.omens, self.goal,
-                             self.target if self.mode == "all" else None, self.weights) if self.currency else None
+                             self.target if self.mode == "all" else None, self.weights) \
+            if self.currency and self.view == "craft" else None
         body = tk.Frame(outer, bg=theme.panel)
         body.pack(fill="both", expand=True)
         if self.orientation == "horizontal":
@@ -381,6 +403,9 @@ class CraftingWindow:
             left = right = tk.Frame(body, bg=theme.panel, width=self.px(470))
             left.pack(fill="both", expand=True)
         self._item_card(left)
+        if self.view == "fit":
+            self._fit_panel(right)
+            return
         self._currency_bar(left)
         self._results(right)
 
@@ -418,22 +443,27 @@ class CraftingWindow:
             background = mix_color(card.cget("bg"), color, 0.16) if color else card.cget("bg")
             if mod.desecrated and not color:
                 background = mix_color(background, DESECRATED_TINT, 0.18)
-            line = tk.Frame(card, bg=background, highlightthickness=1 if mod.desecrated else 0,
-                            highlightbackground=DESECRATED_EDGE, highlightcolor=DESECRATED_EDGE)
-            line.pack(fill="x", padx=self.px(4), pady=1)
-            if mod.desecrated:
-                for side in ("left", "right"):
-                    for strength in (0.9, 0.65, 0.42, 0.22):   # glow fading from the end towards the text
-                        tk.Frame(line, bg=mix_color(background, DESECRATED_GLOW, strength),
-                                 width=self.px(3)).pack(side=side, fill="y")
-            tk.Frame(line, bg=color or background, width=self.px(2)).pack(side="left", fill="y")
-            text_color = mix_color(MAGIC, theme.text, 0.3) if state != "safe" else self.muted()
+            # Build mods always stand out: bold, glowing in their own text colour (magic blue, fractured gold ...).
+            text_color = mix_color(MAGIC, theme.text, 0.3) if state != "safe" or wanted else self.muted()
             if mod.fractured:
                 text_color = FRACTURED
+            glow = text_color if wanted else DESECRATED_GLOW if mod.desecrated else None
+            if wanted:
+                background = mix_color(background, text_color, 0.12)
+            edge = text_color if wanted else DESECRATED_EDGE
+            line = tk.Frame(card, bg=background, highlightthickness=1 if (mod.desecrated or wanted) else 0,
+                            highlightbackground=edge, highlightcolor=edge)
+            line.pack(fill="x", padx=self.px(4), pady=1)
+            if glow:
+                for side in ("left", "right"):
+                    for strength in (0.9, 0.65, 0.42, 0.22):   # glow fading from the end towards the text
+                        tk.Frame(line, bg=mix_color(background, glow, strength),
+                                 width=self.px(3)).pack(side=side, fill="y")
+            tk.Frame(line, bg=color or background, width=self.px(2)).pack(side="left", fill="y")
             lock = FRACTURED if mod.fractured else DESECRATED if mod.desecrated else INFO
             self.label(line, "P" if mod.side == "prefix" else "S", self.muted(), 8, width=2).pack(side="left")
-            self.label(line, " / ".join(mod.lines), text_color, 9, anchor="w", justify="left",
-                       wraplength=self.px(170)).pack(side="left", fill="x", expand=True)
+            self.label(line, " / ".join(mod.lines), text_color, 9, "bold" if wanted else "normal", anchor="w",
+                       justify="left", wraplength=self.px(170)).pack(side="left", fill="x", expand=True)
             if self.goal.wants(mod.group):
                 best = self.goal.best(mod.group)
                 tag = "Build" if wanted else f"Build will T{best}+"
@@ -481,6 +511,40 @@ class CraftingWindow:
             for word, color, meaning in parts[start:start + 3]:
                 self.label(row, "■", color or self.muted(), 8).pack(side="left")
                 self.label(row, meaning, self.muted(), 7).pack(side="left", padx=(1, self.px(6)))
+
+    def _fit_panel(self, parent):
+        """Only the question: is this item worth it for my build?"""
+        theme, fit = self.theme, build_fit(self.item, self.goal)
+        color = FIT_COLORS.get(fit.verdict) or self.muted()
+        box = tk.Frame(parent, bg=theme.panel, padx=self.px(10), pady=self.px(8))
+        box.pack(fill="both", expand=True)
+        banner = tk.Frame(box, bg=mix_color(theme.panel, color, 0.22), highlightthickness=1,
+                          highlightbackground=color)
+        banner.pack(fill="x", pady=(0, self.px(8)))
+        self.label(banner, fit.headline, color, 12, "bold", heading=True, wraplength=self.px(400), justify="left",
+                   bg=banner.cget("bg"), padx=self.px(10), pady=self.px(8)).pack(anchor="w")
+        if self.goal.source:
+            self.label(box, f"Verglichen mit: {self.goal.source}" + (f" ({self.goal.base})" if self.goal.base else ""),
+                       self.muted(), 8, wraplength=self.px(400), justify="left").pack(anchor="w", pady=(0, self.px(6)))
+        rows = [("✓", GOOD, " / ".join(mod.lines), f"T{mod.tier_rank}" if mod.tier_rank else "") for mod in fit.hits]
+        rows += [("~", WARN, " / ".join(mod.lines), f"T{mod.tier_rank or '?'} · Build will T{best}+")
+                 for mod, best in fit.low]
+        sides = {"prefix": "Präfix", "suffix": "Suffix"}
+        rows += [("✗", BAD, name, sides.get(side, "")) for name, side in fit.missing]
+        for mark, mark_color, text, note in rows:
+            line = tk.Frame(box, bg=theme.panel)
+            line.pack(fill="x", pady=1)
+            self.label(line, mark, mark_color, 11, "bold", width=2).pack(side="left")
+            self.label(line, text, theme.text if mark != "✗" else self.muted(), 9, "bold" if mark == "✓" else "normal",
+                       anchor="w", justify="left", wraplength=self.px(300)).pack(side="left", fill="x", expand=True)
+            if note:
+                self.label(line, note, self.muted(), 8).pack(side="right")
+        for note in fit.notes:
+            self.label(box, note, INFO, 9, wraplength=self.px(400), justify="left").pack(anchor="w", pady=(self.px(6), 0))
+        if self.detailed and fit.verdict != "unknown":
+            self.label(box, "✓ Build-Mod da  ·  ~ richtige Gruppe, Tier zu niedrig  ·  ✗ fehlt. "
+                       "Verglichen wird mit dem geplanten Item deiner aktuellen Build-Phase.", self.muted(), 8,
+                       wraplength=self.px(400), justify="left").pack(anchor="w", pady=(self.px(8), 0))
 
     def _currency_bar(self, parent):
         theme = self.theme
