@@ -434,14 +434,20 @@ class CraftingWindow:
     def _item_card(self, parent):
         theme, item = self.theme, self.item
         rarity = RARITY_COLORS.get(item.rarity, theme.text)
-        card = tk.Frame(parent, bg=mix_color(theme.panel, "#000000", 0.3), highlightthickness=1,
-                        highlightbackground=mix_color(theme.edge, rarity, 0.5))
+        # Corrupted items: a red frame and a plain notice, beginners otherwise only see that no currency fits.
+        card = tk.Frame(parent, bg=mix_color(theme.panel, "#000000", 0.3), highlightthickness=2 if item.corrupted else 1,
+                        highlightbackground=BAD if item.corrupted else mix_color(theme.edge, rarity, 0.5))
         card.pack(fill="x", padx=self.px(8), pady=self.px(8))
         head = tk.Frame(card, bg=mix_color(theme.control, rarity, 0.14))
         head.pack(fill="x")
         self.label(head, item.name, rarity, 11, "bold", heading=True).pack(pady=(self.px(4), 0))
         if item.base and item.base != item.name:
             self.label(head, item.base, rarity, 9, heading=True).pack(pady=(0, self.px(4)))
+        if item.corrupted:
+            self.label(card, "⛔ Corrupted: Dieses Item kann nicht weiter verarbeitet werden." + (
+                " Keine Währung und kein Omen verändert es mehr." if self.detailed else ""),
+                "#ffffff", 9, "bold", bg=mix_color(BAD, "#000000", 0.45), wraplength=self.px(270), justify="left",
+                anchor="w", padx=self.px(6), pady=self.px(4)).pack(fill="x")
         prefixes, suffixes = item.count("prefix"), item.count("suffix")
         info = f"Itemlevel {item.item_level or '?'} · Präfix {prefixes}/{item.limit('prefix')} · " \
                f"Suffix {suffixes}/{item.limit('suffix')}"
@@ -589,6 +595,10 @@ class CraftingWindow:
         head = tk.Frame(parent, bg=theme.panel)
         head.pack(fill="x", padx=self.px(10), pady=(self.px(4), 0))
         self.label(head, "WÄHRUNG", theme.accent, 8, "bold", heading=True).pack(side="left")
+        if self.item.corrupted:
+            self.label(parent, "Keine Währung möglich: Das Item ist corrupted (verderbt).", BAD, 9,
+                       wraplength=self.px(280), justify="left").pack(anchor="w", padx=self.px(10), pady=self.px(6))
+            return
         if self.allows("crafting"):   # "Ich bin neu in PoE 2": fewer buttons, no omens
             toggle = self.label(head, ("● " if self.advanced else "○ ") + "Omen",
                                 theme.accent if self.advanced else self.muted(), 9, cursor="hand2")
@@ -775,6 +785,11 @@ class CraftingWindow:
         data = self.data
         theme = self.theme
         if data is None:
+            if self.item is not None and self.item.corrupted:
+                self.label(self.list_host, "Corrupted: Dieses Item kann nicht mehr verändert werden, darum passt keine "
+                           "Währung. Es lohnt sich nur so, wie es ist.", BAD, 9, wraplength=self.px(420),
+                           justify="left").pack(anchor="w", padx=self.px(10), pady=self.px(10))
+                return
             self.label(self.list_host, "Keine Währung passt auf dieses Item.", self.muted(), 9).pack(pady=self.px(10))
             return
         result = data.result
