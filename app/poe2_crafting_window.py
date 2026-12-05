@@ -111,6 +111,7 @@ class CraftingWindow:
         self.item = None
         self.goal = BuildGoal()
         self.later = []          # LaterGoal for each later build phase
+        self.phase_note = ""     # which build phase the item is compared with, and why
         self.message = ""
         self.currency = None
         self.stages = {}
@@ -247,10 +248,11 @@ class CraftingWindow:
             build = companion.current_build()
             if not build:
                 return BuildGoal(reason="Kein Build geladen.")
-            state = getattr(self.app, "state", {}) or {}
-            level = state.get("levelCheck", {}).get("characterLevel") or \
-                max(1, int(state.get("progress", {}).get("level", 1) or 1))
+            level, basis = self._character_level()
             stage = companion.stage_for_level(build, level)
+            chosen = companion.build_id == build.get("id") and companion.stage_id == stage.get("id")
+            self.phase_note = f"Phase: {self._stage_name(stage)} · " + (
+                "im Build-Guide gewählt" if chosen else basis)
             name = build.get("name") or build.get("title") or build.get("id", "Build")
             if isinstance(name, dict):
                 name = name.get("de") or name.get("en") or next(iter(name.values()), "Build")
@@ -266,6 +268,27 @@ class CraftingWindow:
         except Exception as error:  # the window must open even if the build data is odd
             self.later = []
             return BuildGoal(reason=f"Build-Ziele nicht lesbar ({error.__class__.__name__}).")
+
+    def _character_level(self):
+        """(level, why). The game log or a manual entry knows the level; without them, estimate it from the
+        area, so an endgame character is not compared with the build's first phase."""
+        state = getattr(self.app, "state", {}) or {}
+        known = state.get("levelCheck", {}).get("characterLevel") or state.get("progress", {}).get("level")
+        if known:
+            return int(known), f"Charakterstufe {int(known)}"
+        try:
+            import server
+            from poe2_r18_features import hub_kind
+            location = server.get_location_status()
+            zone = str(location.get("zone") or state.get("progress", {}).get("currentAct") or "")
+            area = location.get("area_level")
+            if area and not hub_kind(zone):
+                return int(area), f"Stufe unbekannt, geschätzt aus Gebietsstufe {int(area)}"
+            if (location.get("atlasLocation") or {}).get("kind") or hub_kind(zone) == "hideout":
+                return 65, "Stufe unbekannt, im Versteck/Atlas: Endgame (Level 65) angenommen"
+        except Exception:
+            pass
+        return 1, "Stufe unbekannt: Level 1 angenommen (Stufe unter Optionen → Spiel → Levelanzeige eintragen)"
 
     def _stage_gear(self, stage):
         from poe2_build_loadout import stage_loadout
@@ -563,7 +586,12 @@ class CraftingWindow:
                    bg=banner.cget("bg"), padx=self.px(10), pady=self.px(8)).pack(anchor="w")
         if self.goal.source:
             self.label(box, f"Verglichen mit: {self.goal.source}" + (f" ({self.goal.base})" if self.goal.base else ""),
-                       self.muted(), 8, wraplength=self.px(400), justify="left").pack(anchor="w", pady=(0, self.px(6)))
+                       self.muted(), 8, wraplength=self.px(400), justify="left").pack(anchor="w")
+        if self.phase_note:
+            unknown = "unbekannt" in self.phase_note
+            self.label(box, self.phase_note, WARN if unknown else self.muted(), 8, wraplength=self.px(400),
+                       justify="left").pack(anchor="w")
+        tk.Frame(box, bg=theme.panel, height=self.px(6)).pack()
         rows = [("✓", GOOD, " / ".join(mod.lines), f"T{mod.tier_rank}" if mod.tier_rank else "") for mod in fit.hits]
         rows += [("~", WARN, " / ".join(mod.lines), f"T{mod.tier_rank or '?'} · Build will T{best}+")
                  for mod, best in fit.low]
