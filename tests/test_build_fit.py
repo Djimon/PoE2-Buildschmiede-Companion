@@ -6,7 +6,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "app"))
 
 from poe2_crafting_item import parse_item  # noqa: E402
-from poe2_crafting_view import BuildGoal, build_fit  # noqa: E402
+from poe2_crafting_view import BuildGoal, LaterGoal, build_fit  # noqa: E402
 
 
 def item(name):
@@ -54,6 +54,29 @@ class BuildFitTest(unittest.TestCase):
         helmet = item("normal_helmet_en.txt")
         self.assertEqual(build_fit(helmet, BuildGoal(["IncreasedLife"], "Test", base="Tribal Mask")).verdict, "base")
         self.assertEqual(build_fit(helmet, BuildGoal(["IncreasedLife"], "Test", base="Horned Crown")).verdict, "weak")
+
+    def test_mods_for_a_later_phase(self):
+        """Early phases plan cheap mods, a later one the real goal: the item already has it."""
+        now = BuildGoal(["ColdResistance", "FireResistance"], "Test")
+        later = [LaterGoal("Kelari", 21, BuildGoal(["ColdResistance", "LightningResistance"], "Test")),
+                 LaterGoal("Archon", 40, BuildGoal(["MovementVelocity:3", "IncreasedLife:7", "ColdResistance:6"], "Test")),
+                 LaterGoal("Puppet", 65, BuildGoal(["MovementVelocity:1", "IncreasedLife:7"], "Test"))]
+        fit = build_fit(item("rare_boots_en.txt"), now, later)
+        self.assertEqual(fit.verdict, "usable")
+        self.assertEqual([(mod.group, phase.label) for mod, phase in fit.later_mods],
+                         [("MovementVelocity", "Archon"), ("IncreasedLife", "Archon")])
+        phase, later_fit = fit.later
+        self.assertEqual((phase.label, later_fit.verdict), ("Archon", "great"))
+        self.assertEqual(phase.caption, "ab Level 40 · Archon")
+
+    def test_no_later_hint_when_now_is_as_good(self):
+        now = BuildGoal(["MovementVelocity", "IncreasedLife"], "Test")
+        later = [LaterGoal("Archon", 40, BuildGoal(["MovementVelocity", "ColdResistance"], "Test")),
+                 LaterGoal("Trade", 101, BuildGoal(["Intelligence"], "Test"))]
+        fit = build_fit(item("rare_boots_en.txt"), now, later)
+        self.assertIsNone(fit.later)
+        self.assertEqual([phase.label for _, phase in fit.later_mods], ["Archon"])
+        self.assertEqual(later[1].caption, "ab Endgame · Trade")
 
     def test_no_goal_no_verdict(self):
         fit = build_fit(item("rare_boots_en.txt"), BuildGoal(reason="Kein Build geladen."))

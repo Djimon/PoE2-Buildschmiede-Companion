@@ -15,8 +15,9 @@ from poe2_build_art import build_icon
 from poe2_crafting_engine import currency_options, load_weights, rules
 from poe2_crafting_item import ItemTextError, parse_item
 from poe2_experience import focus_detail_mode
-from poe2_crafting_view import (BuildGoal, ROMAN, applicable_omens, build_fit, currency_description, currency_icon,
-                                goal_from_gear, omen_icon, overview, percent, stage_families, tier_values)
+from poe2_crafting_view import (BuildGoal, LaterGoal, ROMAN, applicable_omens, build_fit, currency_description,
+                                currency_icon, goal_from_gear, later_want, omen_icon, overview, percent,
+                                stage_families, tier_values)
 from poe2_item_capture import append_log, capture_item, return_focus
 from poe2_overlay_theme_art import mix_color
 
@@ -40,6 +41,7 @@ HOLD_MS = 350
 OFFSCREEN = -20000   # where the next frame of the window is drawn before it replaces the visible one
 # The two views of the window, each with its own hotkey slot (poe2_hotkeys.HUD_HOTKEYS) and default key.
 VIEWS = {"craft": ("⚒ Crafting", 99, "Strg+Alt+E"), "fit": ("✓ Passt zum Build?", 98, "Strg+Alt+B")}
+LATER_GOLD = "#e8c25a"   # mods the build only wants in a later phase: worth keeping
 FIT_COLORS = {"great": GOOD, "usable": "#d6e86a", "base": INFO, "weak": WARN, "no": BAD, "unknown": None}
 
 
@@ -108,6 +110,7 @@ class CraftingWindow:
         self.weights = load_weights()
         self.item = None
         self.goal = BuildGoal()
+        self.later = []          # LaterGoal for each later build phase
         self.message = ""
         self.currency = None
         self.stages = {}
@@ -248,15 +251,34 @@ class CraftingWindow:
             level = state.get("levelCheck", {}).get("characterLevel") or \
                 max(1, int(state.get("progress", {}).get("level", 1) or 1))
             stage = companion.stage_for_level(build, level)
-            from poe2_build_loadout import stage_loadout
-            gear = {slot.slot: slot.imported_gear or {"goal": slot.goal, "mod": slot.mod, "base": slot.base}
-                    for slot in stage_loadout(stage, self.app.language).items}
             name = build.get("name") or build.get("title") or build.get("id", "Build")
             if isinstance(name, dict):
                 name = name.get("de") or name.get("en") or next(iter(name.values()), "Build")
-            return goal_from_gear(item, gear, str(name))
+            # Later phases often plan the real goal (e.g. +3 Spell levels) where early ones take cheap mods.
+            stages = list(build.get("stages") or ())
+            index = next((i for i, row in enumerate(stages) if row.get("id") == stage.get("id")), len(stages))
+            self.later = []
+            for row in stages[index + 1:]:
+                goal = goal_from_gear(item, self._stage_gear(row), str(name))
+                if goal.targets:
+                    self.later.append(LaterGoal(self._stage_name(row), int(row.get("min_level") or 0), goal))
+            return goal_from_gear(item, self._stage_gear(stage), str(name))
         except Exception as error:  # the window must open even if the build data is odd
+            self.later = []
             return BuildGoal(reason=f"Build-Ziele nicht lesbar ({error.__class__.__name__}).")
+
+    def _stage_gear(self, stage):
+        from poe2_build_loadout import stage_loadout
+        return {slot.slot: slot.imported_gear or {"goal": slot.goal, "mod": slot.mod, "base": slot.base}
+                for slot in stage_loadout(stage, self.app.language).items}
+
+    def _stage_name(self, stage):
+        from poe2_build_editorial import phase_label
+        label = stage.get("label")
+        if isinstance(label, dict):
+            label = label.get(self.app.language) or label.get("de") or label.get("en")
+        name = label or phase_label(stage, self.app.language) or str(stage.get("id", ""))
+        return name.split(" · ", 1)[-1] if name.startswith("Level ") and " · " in name else name
 
     # -- window frame --------------------------------------------------------------------------------------
     def _place(self):
@@ -444,14 +466,17 @@ class CraftingWindow:
             if mod.desecrated and not color:
                 background = mix_color(background, DESECRATED_TINT, 0.18)
             # Build mods always stand out: bold, glowing in their own text colour (magic blue, fractured gold ...).
-            text_color = mix_color(MAGIC, theme.text, 0.3) if state != "safe" or wanted else self.muted()
+            # Mods only a later phase wants (the real goal behind cheap early picks) glow gold: worth keeping.
+            later = None if wanted else later_want(mod, self.later)
+            text_color = mix_color(MAGIC, theme.text, 0.3) if state != "safe" or wanted or later else self.muted()
             if mod.fractured:
                 text_color = FRACTURED
-            glow = text_color if wanted else DESECRATED_GLOW if mod.desecrated else None
-            if wanted:
-                background = mix_color(background, text_color, 0.12)
-            edge = text_color if wanted else DESECRATED_EDGE
-            line = tk.Frame(card, bg=background, highlightthickness=1 if (mod.desecrated or wanted) else 0,
+            glow = text_color if wanted else LATER_GOLD if later else DESECRATED_GLOW if mod.desecrated else None
+            if wanted or later:
+                background = mix_color(background, glow, 0.12)
+            edge = glow if (wanted or later) else DESECRATED_EDGE
+            framed = mod.desecrated or wanted or later is not None
+            line = tk.Frame(card, bg=background, highlightthickness=(2 if later else 1) if framed else 0,
                             highlightbackground=edge, highlightcolor=edge)
             line.pack(fill="x", padx=self.px(4), pady=1)
             if glow:
@@ -462,9 +487,14 @@ class CraftingWindow:
             tk.Frame(line, bg=color or background, width=self.px(2)).pack(side="left", fill="y")
             lock = FRACTURED if mod.fractured else DESECRATED if mod.desecrated else INFO
             self.label(line, "P" if mod.side == "prefix" else "S", self.muted(), 8, width=2).pack(side="left")
-            self.label(line, " / ".join(mod.lines), text_color, 9, "bold" if wanted else "normal", anchor="w",
+            self.label(line, " / ".join(mod.lines), text_color, 9, "bold" if (wanted or later) else "normal", anchor="w",
                        justify="left", wraplength=self.px(170)).pack(side="left", fill="x", expand=True)
-            if self.goal.wants(mod.group):
+            if later:
+                tag = self.label(line, "Build+", LATER_GOLD, 7, "bold", padx=2, highlightthickness=1,
+                                 highlightbackground=LATER_GOLD)
+                tag.pack(side="left", padx=2)
+                self.tooltip(tag, f"Im Build {later.caption}. Für später wertvoll.")
+            elif self.goal.wants(mod.group):
                 best = self.goal.best(mod.group)
                 tag = "Build" if wanted else f"Build will T{best}+"
                 self.label(line, tag, theme.accent if wanted else self.muted(), 7, padx=2,
@@ -501,6 +531,8 @@ class CraftingWindow:
             parts.append(("gold", FRACTURED, "fractured, bleibt immer"))
         if any(mod.desecrated for mod in explicit):
             parts.append(("grüner Rahmen", DESECRATED, "desecrated"))
+        if any(later_want(mod, self.later) and not self.goal.wanted_mod(mod) for mod in explicit):
+            parts.append(("goldener Rahmen", LATER_GOLD, "Build+: später im Build"))
         if not parts:
             return
         box = tk.Frame(card, bg=card.cget("bg"))
@@ -514,7 +546,7 @@ class CraftingWindow:
 
     def _fit_panel(self, parent):
         """Only the question: is this item worth it for my build?"""
-        theme, fit = self.theme, build_fit(self.item, self.goal)
+        theme, fit = self.theme, build_fit(self.item, self.goal, self.later)
         color = FIT_COLORS.get(fit.verdict) or self.muted()
         box = tk.Frame(parent, bg=theme.panel, padx=self.px(10), pady=self.px(8))
         box.pack(fill="both", expand=True)
@@ -530,19 +562,25 @@ class CraftingWindow:
         rows += [("~", WARN, " / ".join(mod.lines), f"T{mod.tier_rank or '?'} · Build will T{best}+")
                  for mod, best in fit.low]
         sides = {"prefix": "Präfix", "suffix": "Suffix"}
+        rows += [("★", LATER_GOLD, " / ".join(mod.lines), f"Build+ {phase.caption}") for mod, phase in fit.later_mods]
         rows += [("✗", BAD, name, sides.get(side, "")) for name, side in fit.missing]
         for mark, mark_color, text, note in rows:
             line = tk.Frame(box, bg=theme.panel)
             line.pack(fill="x", pady=1)
             self.label(line, mark, mark_color, 11, "bold", width=2).pack(side="left")
-            self.label(line, text, theme.text if mark != "✗" else self.muted(), 9, "bold" if mark == "✓" else "normal",
+            self.label(line, text, theme.text if mark != "✗" else self.muted(), 9, "bold" if mark in "✓★" else "normal",
                        anchor="w", justify="left", wraplength=self.px(300)).pack(side="left", fill="x", expand=True)
             if note:
                 self.label(line, note, self.muted(), 8).pack(side="right")
+        if fit.later:
+            phase, later = fit.later
+            words = {"great": "passt sehr gut", "usable": "brauchbar", "base": "passende Basis", "weak": "etwas besser"}
+            self.label(box, f"💡 Für später aufheben: {words.get(later.verdict, later.verdict)} {phase.caption}.",
+                       LATER_GOLD, 10, "bold", wraplength=self.px(400), justify="left").pack(anchor="w", pady=(self.px(8), 0))
         for note in fit.notes:
             self.label(box, note, INFO, 9, wraplength=self.px(400), justify="left").pack(anchor="w", pady=(self.px(6), 0))
         if self.detailed and fit.verdict != "unknown":
-            self.label(box, "✓ Build-Mod da  ·  ~ richtige Gruppe, Tier zu niedrig  ·  ✗ fehlt. "
+            self.label(box, "✓ Build-Mod da  ·  ~ richtige Gruppe, Tier zu niedrig  ·  ★ erst später im Build  ·  ✗ fehlt. "
                        "Verglichen wird mit dem geplanten Item deiner aktuellen Build-Phase.", self.muted(), 8,
                        wraplength=self.px(400), justify="left").pack(anchor="w", pady=(self.px(8), 0))
 

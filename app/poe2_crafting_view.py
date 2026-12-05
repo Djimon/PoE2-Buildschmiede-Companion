@@ -168,10 +168,48 @@ class BuildFit:
     missing: list = field(default_factory=list)            # (group name, side or "") the item lacks
     free: dict = field(default_factory=dict)               # side -> open affix slots
     notes: list = field(default_factory=list)
+    later_mods: list = field(default_factory=list)         # (ItemMod, LaterGoal): not wanted now, wanted later
+    later: tuple | None = None                             # (LaterGoal, BuildFit) of a later phase that fits better
 
 
-def build_fit(item: CraftItem, goal: BuildGoal) -> BuildFit:
-    """Compare the item with the build's planned item for the same slot."""
+@dataclass
+class LaterGoal:
+    """The build's targets for the same slot in a later phase (cheap items early, the real goal later)."""
+    label: str
+    min_level: int
+    goal: BuildGoal
+
+    @property
+    def caption(self):
+        level = f"Level {self.min_level}" if self.min_level <= 100 else "Endgame"
+        return f"ab {level} · {self.label}" if self.label else f"ab {level}"
+
+
+VERDICT_RANK = {"unknown": 0, "no": 0, "weak": 1, "base": 1, "usable": 2, "great": 3}
+
+
+def later_want(mod, later):
+    """The first later phase that wants this modifier at its tier, if any."""
+    return next((phase for phase in later if phase.goal.wanted_mod(mod)), None)
+
+
+def build_fit(item: CraftItem, goal: BuildGoal, later=()) -> BuildFit:
+    """Compare the item with the build's planned item for the same slot, and with the later phases' items."""
+    fit = _fit_now(item, goal)
+    hits = {id(mod) for mod in fit.hits}
+    for mod in item.explicit_mods():
+        if id(mod) not in hits and (phase := later_want(mod, later)):
+            fit.later_mods.append((mod, phase))
+    best = None
+    for phase in later:
+        candidate = _fit_now(item, phase.goal)
+        if VERDICT_RANK[candidate.verdict] > VERDICT_RANK[(best[1] if best else fit).verdict]:
+            best = (phase, candidate)
+    fit.later = best
+    return fit
+
+
+def _fit_now(item: CraftItem, goal: BuildGoal) -> BuildFit:
     if not goal.targets:
         return BuildFit("unknown", goal.reason or "Keine Build-Ziele für dieses Item.")
     mods = item.explicit_mods()
