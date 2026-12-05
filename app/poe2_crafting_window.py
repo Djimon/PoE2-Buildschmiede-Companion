@@ -273,8 +273,13 @@ class CraftingWindow:
         """(level, why). The game log or a manual entry knows the level; without them, estimate it from the
         area, so an endgame character is not compared with the build's first phase."""
         state = getattr(self.app, "state", {}) or {}
-        known = state.get("levelCheck", {}).get("characterLevel") or state.get("progress", {}).get("level")
+        check = state.get("levelCheck", {})
+        known = check.get("characterLevel") or state.get("progress", {}).get("level")
         if known:
+            remembered = check.get("rememberedLevel") or {}
+            if remembered.get("level") == known:
+                who = f", {remembered['character']}" if remembered.get("character") else ""
+                return int(known), f"Charakterstufe {int(known)} (zuletzt bekannt{who})"
             return int(known), f"Charakterstufe {int(known)}"
         try:
             import server

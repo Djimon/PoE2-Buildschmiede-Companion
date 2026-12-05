@@ -23,6 +23,7 @@ from poe2_shared_content import FILES as SHARED_FILES, MAX_BYTES as SHARED_LIMIT
 from poe2_language import CATALOG
 from poe2_r18_features import Checklists, HUBS, PALETTE, hub_kind
 from poe2_files import replace_file
+import poe2_level_memory as level_memory
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -235,10 +236,15 @@ def load_state():
             live_zone = LOCATION["zone"] if LOCATION["enabled"] else ""
             manual_level = LOCATION["manual_level"]
             automatic_level = LOCATION["character_level"] if LOCATION["enabled"] else None
+            remembered = level_memory.last() if LOCATION["enabled"] and automatic_level is None else {}
+            # The log forgets the level at every game start; until the next level-up use the last known one.
+            automatic_level = automatic_level or remembered.get("level")
             level_check = campaign_level_check(
                 live_zone if not atlas_location["kind"] else "", LOCATION["area_level"], manual_level or automatic_level,
             )
             level_check["manualLevel"] = manual_level
+            if remembered and not manual_level:
+                level_check["rememberedLevel"] = remembered
     if live_zone:
         if not isinstance(state.get("progress"), dict):
             state["progress"] = {}
@@ -563,6 +569,7 @@ def _read_client_events(lines, pending_area, previous, client_pid, character_lev
                 level = int(level_up[2] or level_up[3])
                 if 1 <= level <= 100:
                     character_level = level
+                    level_memory.remember(level_up[1], level)
                     character_updated = True
                 continue
         generated = AREA_GENERATED.match(message)
@@ -1026,6 +1033,7 @@ def configure_storage(directory):
     GUIDE_CONFIG_FILE = directory / GUIDE_CONFIG_FILE.name
     LOCATION_CONFIG_FILE = directory / LOCATION_CONFIG_FILE.name
     CHECKLISTS.configure(directory)
+    level_memory.configure(directory)
     if not STATE_FILE.exists():
         STATE_FILE.write_bytes((BASE_DIR / STATE_FILE.name).read_bytes())
     settings = load_location_config()
