@@ -18,7 +18,7 @@ from poe2_build_editorial import (
 )
 from poe2_build_import_interface import CLASS_DE
 from poe2_build_loadout import slot_label, stage_loadout
-from poe2_build_loadout_ui import render_gems, render_items, render_tree_link
+from poe2_build_loadout_ui import render_gems, render_items, render_phase_regex, render_tree_link
 from poe2_build_terms import equipped_gem_ids
 from poe2_build_tree_ui import render_passive_list, render_passive_tree
 from poe2_clip_player import ClipPreview
@@ -1051,6 +1051,7 @@ class CompanionPanel:
             def select(slot):
                 self.gear_selection[context] = slot
 
+            render_phase_regex(window, body, structured, language)
             render_items(window, body, structured, self.gear_selection.get(context, ""), select)
         else:
             view = render_passive_tree(window, body, structured, passive_setup) if structured else None

@@ -240,33 +240,30 @@ def _render_item_details(window, parent, slot, language):
     card = item_card(gear, language, show_targets=True)
     render_item_card(parent, card, window.theme, px=window.layout.px, font=window.ui_font,
                      gear=gear, language=language, app=window.app).pack(fill="x")
-    _render_slot_regex(window, parent, gear, language)
 
 
-def _render_slot_regex(window, parent, gear, language):
-    """Search text for the in-game stash and vendor search (Ctrl+F) from the planned item of this slot."""
-    from poe2_build_regex import slot_regex
+def render_phase_regex(window, parent, slots, language):
+    """One search text for the in-game search (Ctrl+F): everything with a modifier this phase plans lights up."""
+    from poe2_build_regex import cached_phase_regex
     from poe2_regex import LIMIT, query_length
     from poe2_regex_ui import copy_regex
-    result = slot_regex(gear, "de" if language == "de" else "en")
+    gear = {slot.slot: _gear_record(slot) for slot in slots}
+    result = cached_phase_regex(gear, "de" if language == "de" else "en")
     if not result.query:
         return
     english = language == "en"
     px = window.layout.px
-    bg = parent.cget("bg")
+    bg = getattr(parent, "guide_card_color", parent.cget("bg"))
     box = tk.Frame(parent, bg=bg)
-    box.pack(fill="x", pady=(px(6), 0))
-    window.small_button(box, "Copy search for vendor & stash" if english else "Suchtext für Händler & Lager kopieren",
+    box.pack(fill="x", pady=(0, px(6)))
+    window.small_button(box, "Copy search for this phase" if english else "Suchtext dieser Phase kopieren",
                         lambda: copy_regex(window, result.query, language)).pack(anchor="w")
-    notes = [f"{query_length(result.query)}/{LIMIT}"]
-    if result.without_minimum:
-        notes.append("without minimum values" if english else "ohne Mindestwerte")
+    notes = [f"{query_length(result.query)}/{LIMIT}",
+             (f"{len(result.mods)} mods" if english else f"{len(result.mods)} Mods")]
     if result.dropped:
         notes.append(("left out: " if english else "weggelassen: ") + ", ".join(result.dropped))
-    tk.Label(box, text=result.query, bg=bg, fg=window.theme.text, font=window.ui_font(8), anchor="w", justify="left",
-             wraplength=px(250)).pack(fill="x", pady=(px(3), 0))
     tk.Label(box, text=" · ".join(notes), bg=bg, fg=BUILD_TOPIC_ACCENTS["inventory"], font=window.ui_font(8),
-             anchor="w", justify="left", wraplength=px(250)).pack(fill="x")
+             anchor="w", justify="left", wraplength=px(250)).pack(fill="x", pady=(px(2), 0))
 
 
 def render_tree_link(window, parent, url):

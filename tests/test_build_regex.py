@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -6,63 +7,64 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
 
-from poe2_build_regex import item_class, slot_regex  # noqa: E402
+from poe2_build_regex import (ITEM_LINES, _names, _planned_mods, _sample, _template, _vendor_mods,  # noqa: E402
+                              matches, phase_regex)
 from poe2_regex import LIMIT, query_length  # noqa: E402
 
 
-def guide_gear():
+def phases():
     build = json.loads((ROOT / "app" / "guides" / "varashta.json").read_text(encoding="utf-8"))["build"]
-    for phase in build["phases"]:
-        for slot, gear in phase["setup"]["gear"].items():
-            yield phase["id"], slot, gear
+    return [(phase["id"], phase["setup"]["gear"]) for phase in build["phases"]]
 
 
-class SlotRegexTest(unittest.TestCase):
-    BOOTS = {"base": "Sekhema Sandals", "sourceText": "Sekhema Sandals\n+32 to maximum Life\n"
-             "+18% to Fire Resistance\n30% increased Movement Speed\nGrants the Moon of Zarokh"}
+class PhaseRegexTest(unittest.TestCase):
+    PLAN = {
+        "boots": {"base": "Sekhema Sandals", "sourceText": "Sekhema Sandals\n+32 to maximum Life\n"
+                  "+18% to Fire Resistance\n30% increased Movement Speed\nGrants the Moon of Zarokh"},
+        "ring1": {"base": "Ruby Ring", "sourceText": "Ruby Ring\n+20% to Cold Resistance\n+12 to maximum Life"},
+        "boots2": {"unique": "The Infinite Pursuit", "sourceName": "The Infinite Pursuit"},
+    }
 
-    def test_boots_with_minimums(self):
-        result = slot_regex(self.BOOTS, "en")
-        self.assertEqual(result.item_class, "Boots")
-        self.assertTrue(result.query.startswith('"item class: (boots)$" '))
-        self.assertIn("maximum life", result.query)
-        self.assertIn("movement speed", result.query)
-        self.assertNotIn("zarokh", result.query)            # not a searchable modifier
-        self.assertIn(r"\b(30|3[1-9]", result.query)         # +32 Life rounded down to 30
-        self.assertFalse(result.without_minimum)
+    def test_only_mods_no_item_class(self):
+        query = phase_regex(self.PLAN, "en").query
+        self.assertTrue(query.startswith('"') and query.endswith('"'))
+        self.assertNotIn("item class", query)
+        self.assertNotIn("zarokh", query)            # not a searchable modifier
+        self.assertLess(query_length(query), 80)
+
+    def test_lights_up_items_with_any_planned_mod(self):
+        query = phase_regex(self.PLAN, "en").query
+        self.assertTrue(matches(query, "Item Class: Gloves\nRarity: Rare\nGrim Grip\nRiveted Gloves\n"
+                                       "--------\n+41 to maximum Life"))
+        self.assertTrue(matches(query, "Item Class: Belts\n--------\n+33% to Cold Resistance"))
+        self.assertTrue(matches(query, "Item Class: Boots\nRarity: Unique\nThe Infinite Pursuit\nBronze Greaves"))
+        self.assertFalse(matches(query, "Item Class: Boots\nRarity: Rare\nStorm Stride\nLaced Boots\n--------\n"
+                                        "Requires: Level 33, 20 Dex\nItem Level: 64\n--------\n+55 to Evasion Rating"))
 
     def test_german_client(self):
-        result = slot_regex(self.BOOTS, "de")
-        self.assertTrue(result.query.startswith('"gegenstandsklasse: (stiefel)$" '))
-        self.assertIn("maximalem leben", result.query)
+        result = phase_regex(self.PLAN, "de")
+        self.assertTrue(matches(result.query, "Gegenstandsklasse: Gürtel\n--------\n+30 zu maximalem Leben"))
+        self.assertTrue(matches(result.query, "Gegenstandsklasse: Stiefel\nDas endlose Streben\nBronzebeinschienen"))
 
-    def test_movement_speed_is_not_a_fixed_value(self):
-        result = slot_regex({"base": "Sekhema Sandals", "sourceText": "x\n35% increased Movement Speed"}, "en")
-        self.assertNotIn("^35%", result.query)
+    def test_every_phase_finds_its_mods_and_nothing_else(self):
+        for phase, gear in phases():
+            for client in ("de", "en"):
+                result = phase_regex(gear, client)
+                self.assertLessEqual(query_length(result.query), LIMIT, (phase, client))
+                pattern = re.compile(result.query.strip('"'))
+                mods, _ = _planned_mods(gear)
+                wanted = {_template(mod[client]) for mod in mods}
+                for text in wanted - set(result.dropped):
+                    self.assertTrue(pattern.search(_sample(text)), (phase, client, text))
+                catalogue = {_template(row[client]) for row in _vendor_mods().values()}
+                for text in [*(catalogue - wanted), *ITEM_LINES[client], *_names(client)]:
+                    if text not in result.mods:
+                        self.assertFalse(pattern.search(_sample(text)), (phase, client, text))
 
-    def test_unique_by_name(self):
-        gear = {"unique": "The Infinite Pursuit", "sourceName": "The Infinite Pursuit"}
-        self.assertEqual(slot_regex(gear, "en").query, '"the infinite pursuit"')
-        self.assertEqual(slot_regex(gear, "de").query, '"das endlose streben"')
-
-    def test_no_search_for_charms_without_name(self):
-        result = slot_regex({"base": "Thawing Charm", "sourceText": "Thawing Charm\n+1 Charm Charges"}, "en")
+    def test_nothing_to_search(self):
+        result = phase_regex({"charm1": {"base": "Thawing Charm", "sourceText": "Thawing Charm"}}, "en")
         self.assertEqual(result.query, "")
         self.assertTrue(result.reason)
-
-    def test_bases_map_to_vendor_classes(self):
-        self.assertEqual(item_class({"base": "Divine Crown"}), "Helmets")
-        self.assertEqual(item_class({"base": "Omen Sceptre"}), "Sceptres")
-        self.assertEqual(item_class({"base": "Lapis Amulet"}), "Amulets")
-
-    def test_every_planned_item_fits_the_game_limit(self):
-        made = 0
-        for phase, slot, gear in guide_gear():
-            for client in ("de", "en"):
-                result = slot_regex(gear, client)
-                self.assertLessEqual(query_length(result.query), LIMIT, (phase, slot, client))
-                made += bool(result.query)
-        self.assertGreater(made, 150)
 
 
 if __name__ == "__main__":
