@@ -95,6 +95,7 @@ class CompanionPanel:
         self.stage_id = ""
         self.build_topic = None
         self.build_phases_expanded = False
+        self.build_close_button = None
         self.boss_detail_overrides = {}
         self.boss_focus_context = None
         self.boss_focus_selection = {}
@@ -546,11 +547,7 @@ class CompanionPanel:
             self._source_card(parent, context, boss.get("sources") or ())
 
     def available_builds(self):
-        builds = self.data.get("builds", [])
-        if self.overlay.allows("campaign_tools"):
-            return builds
-        imported = self.overlay.app.build_import_store.plans
-        return [build for build in builds if build["id"] in imported]
+        return self.data.get("builds", [])
 
     def current_build(self, builds=None):
         if builds is None:
@@ -656,7 +653,6 @@ class CompanionPanel:
         local = key in app.build_import_store.plans
         source = ("Local" if en else "Lokal") if local else ""
         title_row = window._favorite_heading(parent, ("builds", key), build["name"], with_content=True)
-        title_row.pack_configure(padx=window.layout.px(4))
         overview = self.build_topic == "overview"
         caption = " · ".join(filter(None, (build["name"], source)))
         heading = window.build_guide_button(title_row, f"{caption}  {'▴' if overview else '▾'}",
@@ -668,13 +664,19 @@ class CompanionPanel:
         if photo:
             heading.configure(image=photo)
             heading.hud_icon = photo
-        heading.pack(side="left", fill="x", expand=True, pady=(0, window.layout.px(3)))
+        px = window.layout.px
+        label = "Close build" if en else "Build schließen"
+        close = self.build_close_button = window.small_button(title_row, label, app.close_build_guide)
+        size = window._icon_pixels(15)
+        window._set_hud_icon(close, "close", size, window.theme.text)
+        close.configure(compound="none", width=size + 2 * px(5), padx=0, pady=0)
+        close.pack(side="right", fill="y", padx=(px(2), 0), pady=(0, px(3)))
+        heading.pack(side="left", fill="x", expand=True, pady=(0, px(3)))
         self._wrap_build_button(heading, window.layout.px(18) + (icon_size if photo else 0))
 
     def _build_choices(self, parent, builds, *, manage_local=False):
         window, app = self.overlay, self.overlay.app
         en = app.language == "en"
-        open_build = app.show_build_guide if window.allows("campaign_tools") else app.select_build
         origins = {"own": ("Eigener Build", "Own build"), "imported": ("Importiert", "Imported"),
                    "local": ("Lokal", "Local")}
         for build in builds:
@@ -687,7 +689,7 @@ class CompanionPanel:
                 delete = window.small_button(row, "Delete" if en else "Löschen",
                                              lambda key=key: app.confirm_delete_imported_build(key, window.window))
                 delete.pack(side="right", padx=(window.layout.px(4), 0))
-            button = self._build_button(row, label, "build", lambda key=key: open_build(key),
+            button = self._build_button(row, label, "build", lambda key=key: app.show_build_guide(key),
                                         class_name=build_entry_class(build))
             button.configure(justify="left")
             button.pack(side="left", fill="x", expand=True, pady=(0, window.layout.px(3)))
@@ -715,6 +717,7 @@ class CompanionPanel:
         window = self.overlay
         language = window.app.language
         english = language == "en"
+        self.build_close_button = None
         build = self.current_build()
         if not build:
             self.build_id = self.stage_id = ""
@@ -724,7 +727,8 @@ class CompanionPanel:
             window.build_gem_ids = ()
             window._favorite_heading(parent, ("menu", "build"), "Build guide" if english else "Build-Guide")
             choose = "Choose build" if english else "Build auswählen"
-            window._lookup_tiles(parent, ((choose, "build", "#8eb6ff", window._lookup_home),))
+            window._lookup_tiles(parent, ((choose, "build", "#8eb6ff",
+                                          lambda: window.app.open_lookup("builds", subcategory="all")),))
             return
         if self.build_id != build["id"]:
             self.build_id = build["id"]
@@ -773,7 +777,7 @@ class CompanionPanel:
         auto_caption = f"{modes[selection_mode][language == 'en']} · {phase_label(automatic, language)}"
         active = stages.index(selected)
         row = tk.Frame(parent, name="build_phase_picker", bg=window.hud_bg, width=1)
-        row.pack(fill="x", padx=px(4), pady=(0, px(3)))
+        row.pack(fill="x", pady=(0, px(3)))
         row.columnconfigure(1, weight=1)
         caption = phase_label(selected, language) if self.stage_id else auto_caption
         selector = window.build_guide_button(row, f"{caption}  {'▴' if self.build_phases_expanded else '▾'}",
@@ -803,7 +807,7 @@ class CompanionPanel:
 
         if self.build_phases_expanded:
             choices = tk.Frame(parent, name="build_phase_choices", bg=window.hud_bg, width=1)
-            choices.pack(fill="x", padx=px(4))
+            choices.pack(fill="x")
             entries = [("", auto_caption), *((stage["id"], phase_label(stage, language)) for stage in stages)]
             for index, (stage_id, label) in enumerate(entries):
                 current = stage_id == self.stage_id
@@ -981,7 +985,7 @@ class CompanionPanel:
         if not matches:
             return
 
-        topics = window.guide_topic_grid(parent, responsive=True)
+        topics = window.guide_topic_grid(parent, responsive=True, inset=0)
         for index, (key, title, icon, artwork, action) in enumerate(matches):
             short_label = display_label(BUILD_TILE_SHORT_LABELS.get(key, ("", "", "")), window.app.language)
             window.guide_topic_button(topics, title, icon, "build", action,

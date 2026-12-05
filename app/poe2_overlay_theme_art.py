@@ -1,6 +1,7 @@
 """Small, DPI-aware ornaments for the native Companion themes."""
 
 from dataclasses import dataclass
+from math import cos, pi, sin
 
 
 BUILD_GUIDE_SURFACE = "#464e37"
@@ -29,10 +30,96 @@ class ThemeTreatment:
 
 CLASSIC = ThemeTreatment()
 
+CHRISTMAS_RED = "#e9a1a1"
+CHRISTMAS_MOTIF = "christmas"
+RED_GREEN_STATUS = {
+    "#a0ee7d": "#80cbff",
+    "#ffbdb0": "#ffac73",
+    "#ff615b": "#ffa068",
+    "#ff8278": "#ff9d67",
+}
+
 
 def mix_color(base, accent, amount):
     return "#" + "".join(f"{round(int(base[i:i+2], 16) * (1 - amount) + int(accent[i:i+2], 16) * amount):02x}"
                          for i in (1, 3, 5))
+
+
+def status_color(theme, color):
+    """Use blue and orange for Runbook status colors when the aid is enabled."""
+    return RED_GREEN_STATUS.get(color, color) if getattr(theme, "red_green_aid", False) else color
+
+
+def _paint_star(canvas, x, y, radius, color, tag):
+    notch = radius * .26
+    canvas.create_polygon(x, y-radius, x+notch, y-notch, x+radius, y, x+notch, y+notch,
+                          x, y+radius, x-notch, y+notch, x-radius, y, x-notch, y-notch,
+                          fill=color, tags=tag)
+
+
+def paint_christmas_ornaments(canvas, theme, bounds, px, *, limit=4):
+    """Paint a few quiet marks inside unused header space."""
+    left, top, right, bottom = bounds
+    width, height = right - left, bottom - top
+    if width < px(17) or height < px(13):
+        return
+    gold = mix_color(theme.menu_color, theme.accent, .33)
+    frost = mix_color(theme.menu_color, "#dce9ec", .27)
+    tag = "christmas_ornament"
+    count = min(limit, int(width // px(16)))
+    for index in range(count):
+        x = left + width * (index + 1) / (count + 1)
+        y = top + height * (.45 if index % 2 else .56)
+        if index % 2:
+            for arm in range(3):
+                angle = arm * pi / 3
+                dx, dy = px(5) * cos(angle), px(5) * sin(angle)
+                canvas.create_line(x-dx, y-dy, x+dx, y+dy, fill=frost, tags=tag)
+        else:
+            _paint_star(canvas, x, y, px(4), gold, tag)
+
+
+def paint_christmas_scene(canvas, theme, bounds, px):
+    """Draw a small fir and two gifts in a free Options region."""
+    left, top, right, bottom = bounds
+    width, height = right - left, bottom - top
+    if width < px(40) or height < px(32):
+        return False
+    scale = min((width - px(6)) / 112, (height - px(6)) / 108, px(108) / 108)
+    center_x = (left + right) / 2
+    center_y = (top + bottom) / 2
+    tag = "christmas_scene"
+
+    def coords(*points):
+        return tuple((center_x if index % 2 == 0 else center_y) + value * scale
+                     for index, value in enumerate(points))
+
+    gold = theme.accent
+    evergreen = "#315746"
+    outline = "#618467"
+    canvas.create_line(*coords(-44, 44, 44, 44), fill=theme.edge, tags=tag)
+    canvas.create_rectangle(*coords(-5, 25, 5, 43), fill="#74563d", outline="", tags=tag)
+    canvas.create_polygon(*coords(0, -38, 17, -10, 11, -10, 24, 10, 18, 10, 34, 32,
+                                  -34, 32, -18, 10, -24, 10, -11, -10, -17, -10),
+                          fill=evergreen, outline=outline, tags=tag)
+    canvas.create_line(*coords(-12, -9, -1, -3, 10, -3, -16, 10, -3, 17, 18, 12,
+                               -24, 23, -8, 29, 22, 23),
+                       fill=mix_color(evergreen, gold, .55), tags=tag)
+    star_x, star_y = coords(0, -44)
+    _paint_star(canvas, star_x, star_y, 6 * scale, gold, tag)
+    for x, y, ink in ((-7, -13, gold), (8, 1, CHRISTMAS_RED), (-11, 12, CHRISTMAS_RED), (14, 23, gold)):
+        canvas.create_oval(*coords(x-2, y-2, x+2, y+2), fill=ink, outline="", tags=tag)
+
+    for x, y, color in ((-30, 31, "#8d444e"), (38, 29, "#76603f")):
+        canvas.create_rectangle(*coords(x-8, y, x+8, 43), fill=color, outline="", tags=tag)
+        canvas.create_line(*coords(x-8, y+4, x+8, y+4), fill=gold, tags=tag)
+        canvas.create_line(*coords(x, y, x, 43), fill=gold, tags=tag)
+        canvas.create_line(*coords(x-4, y-4, x, y, x+4, y-4), fill=gold, tags=tag)
+
+    for x, y in ((-38, -20), (31, -27), (41, -4)):
+        star_x, star_y = coords(x, y)
+        _paint_star(canvas, star_x, star_y, 3 * scale, mix_color(theme.menu_color, gold, .55), tag)
+    return True
 
 
 def paint_header(canvas, theme, width, height, px):
@@ -77,6 +164,8 @@ def paint_header(canvas, theme, width, height, px):
         canvas.create_line(width*.43, bottom, width*.57, bottom, fill=theme.accent)
     elif motif == "minimal":
         canvas.create_line(left+px(5), bottom, right-px(5), bottom, fill=theme.edge)
+    elif motif == CHRISTMAS_MOTIF:
+        canvas.create_line(left, bottom, right, bottom, fill=mix_color(theme.menu_color, CHRISTMAS_RED, .25))
     else:
         canvas.create_rectangle(left, top, right, bottom, fill=theme.control, outline=theme.edge)
 
@@ -107,6 +196,9 @@ def paint_rule(canvas, theme, width, height, px):
         canvas.create_line(x0+px(11), y-1, x1, y-1, fill=edge)
         canvas.create_line(x0+px(11), y+2, x1, y+2, fill=edge)
         canvas.create_line(x0+px(6), 0, x0+px(6), height, fill=accent)
+    elif motif == CHRISTMAS_MOTIF:
+        canvas.create_line(x0, y, x1, y, fill=mix_color(theme.menu_color, CHRISTMAS_RED, .23))
+        canvas.create_line(x0, y, min(x1, x0+px(45)), y, fill=mix_color(theme.menu_color, CHRISTMAS_RED, .62))
     else:
         first = x0 if motif == "oled" else x0+px(4)
         last = x1 if motif == "oled" else min(x1, first+px(44))

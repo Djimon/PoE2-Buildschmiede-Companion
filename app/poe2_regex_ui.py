@@ -351,7 +351,8 @@ def render_regex(window, parent):
             group = row(card)
             for use, title in (("want", label("Einschließen", "Include")), ("avoid", label("Ausschließen", "Exclude"))):
                 active = use == rule["use"]
-                button(group, title, lambda rule=rule, use=use: _edit_rule(rule, "use", use, window),
+                button(group, ("✓ " if active else "") + title,
+                       lambda rule=rule, use=use: _edit_rule(rule, "use", use, window),
                        tone=tones[use] if active else None)
             if mod.get(client + "Minimum") or rule["min"]:
                 button(group, f"Min. {rule['min']}" if rule["min"] else "Min.", lambda rule=rule: edit(

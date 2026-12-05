@@ -289,6 +289,7 @@ class SettingsSearch(tk.Frame):
     def __init__(self, parent, pages, page_names, select_page, viewport, sheet, px, normalize, aliases):
         super().__init__(parent)
         self.pages, self.page_names = pages, page_names
+        self.page_actions = {}
         self.select_page = select_page
         self.viewport, self.sheet = viewport, sheet
         self.px, self.normalize = px, normalize
@@ -439,7 +440,10 @@ class SettingsSearch(tk.Frame):
         seen = set()
         for key, page in self.pages.items():
             name = self.page_names[key][self.english]
-            for title, group, label, target, choices in self._entries(page):
+            entries = list(self._entries(page))
+            if action := self.page_actions.get(key):
+                entries.insert(0, (self._label(action), "", action, action, ()))
+            for title, group, label, target, choices in entries:
                 if not title:
                     continue
                 entry = key, title, group
@@ -505,6 +509,9 @@ class SettingsSearch(tk.Frame):
         self.reveal_job = None
         self.update_idletasks()
         if not target.winfo_viewable():
+            return
+        if target in self.page_actions.values():
+            target.focus_set()
             return
         sheet_x, sheet_y = self.sheet.winfo_rootx(), self.sheet.winfo_rooty()
         pad = self.px(2)

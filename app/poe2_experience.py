@@ -42,7 +42,13 @@ def saved_experience(prefs):
     return value if isinstance(value, str) and value in EXPERIENCE_LEVELS else default
 
 
+def campaign_view_mode(level, preferred):
+    return DEFAULT_GUIDE_MODE if level == "first_steps" else preferred
+
+
 def focus_detail_mode(level, preferred=None):
+    if level == "first_steps":
+        return "basis"
     if preferred in ("basis", "veteran"):
         return preferred
     return "veteran" if level in ("maps", "experimental") else "basis"
