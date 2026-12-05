@@ -25,7 +25,13 @@
       ],
       "aliases": [
         "Anomalie-Karten",
+        "Anomalie-Karte",
+        "Anomaliekarte",
+        "Anomaliekarten",
+        "Anomalien",
+        "Anomaly Map",
         "Anomaly Maps",
+        "Anomalies",
         "Lineage Supports",
         "Abstammungs-Unterstützungsgemmen"
       ],
@@ -60,6 +66,11 @@
         "hybrid": "Manoki, the Chosen, kann auf The Jade Isles Rakiata's Flow und weitere Lineage Supports droppen.",
         "en": "Manoki, the Chosen can drop Rakiata's Flow and other Lineage Supports in The Jade Isles."
       },
+      "tooltipSummary": {
+        "de": "Anomalie-Karte in Jados Quest. Ist der Zugang vom Mahlstrom versperrt, aktiviere ein Karui-Leuchtfeuer in einer nahegelegenen Karte.",
+        "hybrid": "Anomaly Map in Jados Quest. Versperrt der Maelstrom den Zugang, aktiviere ein Karui Beacon in einer Map in der Nähe.",
+        "en": "Anomaly Map in Jado’s quest. If the maelstrom blocks access, activate a Karui Beacon in a nearby map."
+      },
       "article": [
         {
           "de": "Suche beim Auge des Sturms in einer benachbarten Karte nach einem Karui-Leuchtfeuer und aktiviere es. Danach ist der Zugang zu den Jadeinseln frei.",
@@ -77,6 +88,7 @@
         "Jade Isle",
         "Jade Isles",
         "Jadeinseln",
+        "den Jadeinseln",
         "Auge des Sturms",
         "Eye of the Storm",
         "Manoki"
@@ -122,6 +134,11 @@
         "hybrid": "Zahmir, the Blade Sovereign, kann im Sacred Reservoir unter anderem Garukhan's Resolve droppen.",
         "en": "Zahmir, the Blade Sovereign can drop Garukhan's Resolve and other Lineage Supports in Sacred Reservoir."
       },
+      "tooltipSummary": {
+        "de": "Anomalie-Karte in Jados Quest. Ist sie vom Temporalen Sandsturm versperrt, aktiviere drei Temporale Vorrichtungen in nahegelegenen Karten.",
+        "hybrid": "Anomaly Map in Jados Quest. Versperrt der Temporal Sandstorm den Zugang, aktiviere drei Temporal Tethers in Maps in der Nähe.",
+        "en": "Anomaly Map in Jado’s quest. If the Temporal Sandstorm blocks access, activate three Temporal Tethers in nearby maps."
+      },
       "article": [
         {
           "de": "Aktiviere drei Temporale Vorrichtungen in nahegelegenen Karten, um den Temporalen Sandsturm aufzulösen.",
@@ -130,6 +147,9 @@
         }
       ],
       "aliases": [
+        "Heilige Reservoir",
+        "Heiligen Reservoir",
+        "Heiligen Reservoirs",
         "Temporaler Sandsturm",
         "Temporal Sandstorm",
         "Zahmir"
@@ -176,6 +196,11 @@
         "hybrid": "Varloch, the Ashen Lord, und Avelyne, the Withered Rose, sind die Lineage-Dropquellen der Derelict Mansion.",
         "en": "Varloch, the Ashen Lord and Avelyne, the Withered Rose are the Lineage drop sources for Derelict Mansion."
       },
+      "tooltipSummary": {
+        "de": "Anomalie-Karte in Jados Quest. Schließe bei versperrtem Zugang Karten mit Draíocht-Irrlichtern ab, um sie zum Herrenhaus zu locken.",
+        "hybrid": "Anomaly Map in Jados Quest. Schließe bei versperrtem Zugang Maps mit Draíocht Wisps ab, um sie zur Derelict Mansion zu locken.",
+        "en": "Anomaly Map in Jado’s quest. If access is blocked, complete maps with Draíocht Wisps to lure them to the mansion."
+      },
       "article": [
         {
           "de": "Schließe Karten ab, in denen sich Draíocht-Irrlichter sammeln. So lockst du sie zum Herrenhaus und legst den Zugang frei.",
@@ -184,6 +209,9 @@
         }
       ],
       "aliases": [
+        "Verfallene Herrenhaus",
+        "Verfallenen Herrenhaus",
+        "Verfallenen Herrenhauses",
         "Herrenhaus in den Nebeln",
         "Mansion in the Mists",
         "Draíocht",
@@ -228,6 +256,11 @@
         "hybrid": "Ytzara, Blood Oracle, und Maztli, Flesh-Shaper, können im Sealed Vault unter anderem Atalui's Bloodletting droppen.",
         "en": "Ytzara, Blood Oracle and Maztli, Flesh-Shaper can drop Atalui's Bloodletting and other Lineage Supports in Sealed Vault."
       },
+      "tooltipSummary": {
+        "de": "Anomalie-Karte zum Einstieg in Jados Quest. Ist das Gewölbe versiegelt, aktiviere das Gefäß von Estazunti in einer verbundenen Karte.",
+        "hybrid": "Anomaly Map zum Einstieg in Jados Quest. Ist der Vault versiegelt, aktiviere das Vessel of Estazunti in einer verbundenen Map.",
+        "en": "Anomaly Map that starts Jado’s quest. If the vault is sealed, activate the Vessel of Estazunti in a connected map."
+      },
       "article": [
         {
           "de": "Aktiviere das Gefäß von Estazunti in einer der mit dem Gewölbe verbundenen Karten.",
@@ -236,6 +269,9 @@
         }
       ],
       "aliases": [
+        "Versiegelte Gewölbe",
+        "Versiegelten Gewölbe",
+        "Versiegelten Gewölbes",
         "Estazuntis Schatzkammer",
         "Estazunti's Vault",
         "Estazunti",
@@ -965,13 +1001,13 @@
         "en": "The Raven Trickster · Lineage Supports"
       },
       "summary": {
-        "de": "The Raven Trickster in The Withered Hollow ist als Quelle für Splitter des Schwindlers und Tangmazus Weihrauchfass angegeben.",
-        "hybrid": "The Raven Trickster in The Withered Hollow kann Trickster's Shard und Tangmazu's Thurible droppen.",
-        "en": "The Raven Trickster in The Withered Hollow can drop Trickster's Shard and Tangmazu's Thurible."
+        "de": "Der Rabenschwindler kann Splitter des Schwindlers und Tangmazus Weihrauchfass fallen lassen.",
+        "hybrid": "The Raven Trickster kann Trickster's Shard und Tangmazu's Thurible droppen.",
+        "en": "The Raven Trickster can drop Trickster's Shard and Tangmazu's Thurible."
       },
       "article": [
         {
-          "de": "An der Welken Weide führt die Spiegelung des Raben zur Begegnung.",
+          "de": "Setze die Reflexion des Rabens am Spiegel der Verwelkten Weide ein, um den Parakosmos zu betreten.",
           "hybrid": "An der Withered Willow führt Raven's Reflection zur Begegnung.",
           "en": "Use Raven's Reflection at The Withered Willow to access the encounter."
         }
@@ -979,9 +1015,6 @@
       "aliases": [
         "The Withered Hollow",
         "Raven Trickster",
-        "Die Welke Weide",
-        "The Withered Willow",
-        "Raven's Reflection",
         "Rabenschwindler"
       ],
       "drops": [

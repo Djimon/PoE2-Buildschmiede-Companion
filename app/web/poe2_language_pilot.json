@@ -319,15 +319,33 @@
       "en": "Open settings"
     },
     "HUD-Inhalte ein- / ausblenden": {
-      "de": "Runbook-Inhalte ein- / ausblenden",
-      "hybrid": "Runbook-Inhalte ein- / ausblenden",
-      "en": "Show / hide Runbook content"
+      "de": "Runbook ein- und ausklappen",
+      "hybrid": "Runbook ein- und ausklappen",
+      "en": "Collapse or expand Runbook"
     },
     "Nachschlagen öffnen": {
       "en": "Open lookup"
     },
     "Kompakt / Ausführlich umschalten": {
       "en": "Switch compact / detailed view"
+    },
+    "Item prüfen öffnen": {
+      "en": "Open item check"
+    },
+    "Marktpreise öffnen": {
+      "en": "Open market prices"
+    },
+    "Atlas öffnen": {
+      "en": "Open Atlas"
+    },
+    "Build-Guide öffnen": {
+      "en": "Open build guide"
+    },
+    "Zurück im Runbook": {
+      "en": "Go back in Runbook"
+    },
+    "Zweitmonitor-Modus umschalten": {
+      "en": "Toggle second-monitor mode"
     },
     "Kontrollzentrum": {
       "en": "Control centre"
@@ -1912,6 +1930,31 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Wenn dir vor Geonor Erfahrung fehlt, besiege größere Gruppen auf dem Weg zum Herrenhaus. Beim Galgen lohnt sich die magische Gruppe.",
+              "hybrid": "Wenn dir vor Geonor XP fehlen, nimm größere Packs auf dem Weg zum Manor mit. Am Gallows lohnt sich das Magic Pack.",
+              "en": "If you need XP for Geonor, clear larger packs on the way to the manor. Look for the magic pack by the gallows.",
+              "id": "xp:a1-ramparts",
+              "termRefs": {
+                "de": {
+                  "Galgen": "term.gallows",
+                  "magische Gruppe": "monster.magic_pack"
+                },
+                "hybrid": {
+                  "Magic Pack": "monster.magic_pack"
+                },
+                "en": {
+                  "magic pack": "monster.magic_pack",
+                  "the gallows": "term.gallows"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -1961,6 +2004,21 @@
               "The Gallows": "term.gallows",
               "Gebietsrand": "term.edge",
               "Uncut Support Gem": "term.support_uncut"
+            }
+          }
+        },
+        {
+          "de": "Erfahrung vor Geonor · Gruppen auf dem Hauptweg und am Galgen",
+          "hybrid": "XP vor Geonor · Packs auf dem Hauptweg und am Gallows",
+          "en": "XP before Geonor · packs along the route and by the gallows",
+          "section": "Tipps",
+          "id": "xp:a1-ramparts",
+          "termRefs": {
+            "de": {
+              "Galgen": "term.gallows"
+            },
+            "en": {
+              "the gallows": "term.gallows"
             }
           }
         }
@@ -2471,6 +2529,32 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Hol Unas Laute und lauf weiter. Wenn du Erfahrung nachholen musst, sind die Jagdgründe dafür besser geeignet.",
+              "hybrid": "Hol Una’s Lute und lauf weiter. Wenn dir XP fehlen, sind die Hunting Grounds dafür besser geeignet.",
+              "en": "Pick up Una’s Lute and move on. The Hunting Grounds are a better place to catch up on XP.",
+              "id": "xp:a1-farmlands-exit",
+              "termRefs": {
+                "de": {
+                  "Unas Laute": "quest_item.unas_lute",
+                  "Jagdgründe": "term.jagdgrunde"
+                },
+                "hybrid": {
+                  "Una’s Lute": "quest_item.unas_lute",
+                  "Hunting Grounds": "term.hunting_grounds"
+                },
+                "en": {
+                  "Una’s Lute": "quest_item.unas_lute",
+                  "Hunting Grounds": "term.hunting_grounds"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -2573,6 +2657,21 @@
               "Runestones": "act2.runestone",
               "The Grelwood": "area.grelwood",
               "Lost Catacombs": "act1.lost_catacombs"
+            }
+          }
+        },
+        {
+          "de": "Laute holen und weiter · Erfahrung eher in den Jagdgründen",
+          "hybrid": "Lute holen und weiter · XP eher in den Hunting Grounds",
+          "en": "Get the lute and move on · catch up in the Hunting Grounds",
+          "section": "Tipps",
+          "id": "xp:a1-farmlands-exit",
+          "termRefs": {
+            "hybrid": {
+              "Hunting Grounds": "term.hunting_grounds"
+            },
+            "en": {
+              "Hunting Grounds": "term.hunting_grounds"
             }
           }
         }
@@ -2768,7 +2867,7 @@
               "hybrid": "Kämpfe nur gegen Gegner, die dir den Weg versperren. An den übrigen kannst du vorbeilaufen.",
               "de": "Kämpfe nur gegen Gegner, die dir den Weg versperren. An den übrigen kannst du vorbeilaufen.",
               "en": "Fight enemies that block your path. You can run past the rest.",
-              "id": "sections.3.lines.0",
+              "id": "xp:a1-riverbank",
               "checkId": "run:hud-fa95dd847332e0064159d74c"
             }
           ]
@@ -2838,7 +2937,7 @@
           "hybrid": "Freier Weg → Gegner überspringen",
           "de": "Freier Weg → Gegner umgehen",
           "en": "Clear path → skip enemies",
-          "id": "steps.3",
+          "id": "xp:a1-riverbank",
           "checkId": "run:hud-fa95dd847332e0064159d74c"
         }
       ]
@@ -2967,6 +3066,26 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Besiege auf dem Weg zur Krähenglocke größere Gruppen, wenn du Erfahrung nachholen willst.",
+              "hybrid": "Nimm auf dem Weg zum Crowbell größere Packs mit, wenn dir XP fehlen.",
+              "en": "Clear larger packs on the way to the Crowbell if you need XP.",
+              "id": "xp:a1-hunting-exit",
+              "termRefs": {
+                "hybrid": {
+                  "Crowbell": "term.crowbell"
+                },
+                "en": {
+                  "the Crowbell": "term.crowbell"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -3072,6 +3191,21 @@
           },
           "id": "steps.3",
           "checkId": "run:hud-8d08656f94b6f9309a697e62"
+        },
+        {
+          "de": "Erfahrung · größere Gruppen auf dem Weg zur Krähenglocke",
+          "hybrid": "XP · größere Packs auf dem Weg zum Crowbell",
+          "en": "XP · larger packs on the way to the Crowbell",
+          "section": "Tipps",
+          "id": "xp:a1-hunting-exit",
+          "termRefs": {
+            "hybrid": {
+              "Crowbell": "term.crowbell"
+            },
+            "en": {
+              "the Crowbell": "term.crowbell"
+            }
+          }
         }
       ]
     },
@@ -3364,6 +3498,29 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Wenn dir Erfahrung fehlt, besiege größere Gruppen auf dem Weg zu Asinia.",
+              "hybrid": "Wenn dir XP fehlen, nimm größere Packs auf dem Weg zu Asinia mit.",
+              "en": "If you need XP, clear larger packs on the way to Asinia.",
+              "id": "xp:a1-tomb-asinia",
+              "termRefs": {
+                "de": {
+                  "Asinia": "term.asinia"
+                },
+                "hybrid": {
+                  "Asinia": "term.asinia"
+                },
+                "en": {
+                  "Asinia": "term.asinia"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -3452,6 +3609,24 @@
             }
           },
           "id": "steps.3"
+        },
+        {
+          "de": "Erfahrung · größere Gruppen auf dem Weg zu Asinia",
+          "hybrid": "XP · größere Packs auf dem Weg zu Asinia",
+          "en": "XP · larger packs on the way to Asinia",
+          "section": "Tipps",
+          "id": "xp:a1-tomb-asinia",
+          "termRefs": {
+            "de": {
+              "Asinia": "term.asinia"
+            },
+            "hybrid": {
+              "Asinia": "term.asinia"
+            },
+            "en": {
+              "Asinia": "term.asinia"
+            }
+          }
         }
       ]
     },
@@ -3595,6 +3770,18 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Auf der Suche nach den Grabmälern lohnt es sich, größere Gruppen für Erfahrung mitzunehmen.",
+              "hybrid": "Nimm auf der Suche nach den beiden Gräbern größere Packs für XP mit.",
+              "en": "Clear large packs for XP while looking for the two tombs.",
+              "id": "xp:a1-cemetery-keys"
+            }
+          ]
         }
       ],
       "steps": [
@@ -3721,6 +3908,13 @@
               "Una": "npc.una"
             }
           }
+        },
+        {
+          "de": "Erfahrung · größere Gruppen auf dem Weg zu den Grabmälern",
+          "hybrid": "XP · größere Packs auf dem Weg zu den Gräbern",
+          "en": "XP · larger packs on the way to the tombs",
+          "section": "Tipps",
+          "id": "xp:a1-cemetery-keys"
         }
       ]
     },
@@ -3822,6 +4016,23 @@
               },
               "id": "sections.2.lines.0",
               "checkId": "run:hud-8c25c0f77f46af7097fdce6f"
+            },
+            {
+              "de": "Stufe 6 ist ein guter Richtwert für dieses Gebiet. Fehlt dir Erfahrung, nimm vorher im Roten Tal mehr Gruppen mit.",
+              "hybrid": "Level 6 ist ein guter Richtwert für dieses Gebiet. Fehlen dir XP, nimm vorher in The Red Vale mehr Packs mit.",
+              "en": "Level 6 is a comfortable target for this area. If you need experience, clear more packs in the Red Vale first.",
+              "id": "xp:a1-grim-tangle",
+              "termRefs": {
+                "de": {
+                  "Roten Tal": "area.red_vale"
+                },
+                "hybrid": {
+                  "The Red Vale": "area.red_vale"
+                },
+                "en": {
+                  "the Red Vale": "area.red_vale"
+                }
+              }
             }
           ]
         }
@@ -3911,6 +4122,24 @@
               "Optional": "term.optional",
               "Ervig": "term.ervig",
               "Uncut Support Gem": "term.support_uncut"
+            }
+          }
+        },
+        {
+          "de": "Stufe 6 als Richtwert · bei Bedarf im Roten Tal nachholen",
+          "hybrid": "Level 6 als Richtwert · bei Bedarf in The Red Vale nachholen",
+          "en": "Aim for level 6 · catch up in the Red Vale if needed",
+          "section": "Tipps",
+          "id": "xp:a1-grim-tangle",
+          "termRefs": {
+            "de": {
+              "Roten Tal": "area.red_vale"
+            },
+            "hybrid": {
+              "The Red Vale": "area.red_vale"
+            },
+            "en": {
+              "the Red Vale": "area.red_vale"
             }
           }
         }
@@ -4028,10 +4257,21 @@
           "tone": "gameplay_title",
           "lines": [
             {
-              "hybrid": "Peile hier Level 6 an. Nimm auf dem Weg zwischen den Obelisken ein paar zusätzliche Gegnergruppen mit.",
-              "de": "Peile hier Stufe 6 an. Besiege auf dem Weg zwischen den Obelisken ein paar zusätzliche Gegnergruppen.",
-              "en": "Aim for level 6 here. Fight a few extra packs on your way between obelisks.",
-              "id": "sections.2.lines.0"
+              "hybrid": "Für mehr XP nimm größere Packs zwischen den Obelisken mit. Level 6 ist ein guter Richtwert für The Grim Tangle.",
+              "de": "Für mehr Erfahrung besiege größere Gruppen zwischen den Obelisken. Stufe 6 ist ein guter Richtwert für das Düstere Dickicht.",
+              "en": "For extra experience, clear larger packs between the obelisks. Level 6 is a comfortable target for the Grim Tangle.",
+              "id": "xp:a1-red-vale-obelisks",
+              "termRefs": {
+                "de": {
+                  "das Düstere Dickicht": "landmark.grim_tangle_exit"
+                },
+                "hybrid": {
+                  "The Grim Tangle": "landmark.grim_tangle_exit"
+                },
+                "en": {
+                  "the Grim Tangle": "landmark.grim_tangle_exit"
+                }
+              }
             },
             {
               "hybrid": "Nutze gegen den Rust King neben deinen Skills auch die Default Attack deiner Waffe. Sie trifft auf diesem Level oft noch hart.",
@@ -4143,6 +4383,21 @@
             "hybrid": {
               "Renly": "npc.renly",
               "Runed Spikes": "quest_item.runed_spikes"
+            }
+          }
+        },
+        {
+          "de": "Erfahrung · Gruppen zwischen den Obelisken · Stufe 6 als Richtwert fürs Dickicht",
+          "hybrid": "XP · Packs zwischen den Obelisken · Level 6 als Richtwert für The Grim Tangle",
+          "en": "XP · packs between obelisks · aim for level 6 for the Grim Tangle",
+          "section": "Tipps",
+          "id": "xp:a1-red-vale-obelisks",
+          "termRefs": {
+            "hybrid": {
+              "The Grim Tangle": "landmark.grim_tangle_exit"
+            },
+            "en": {
+              "the Grim Tangle": "landmark.grim_tangle_exit"
             }
           }
         }
@@ -4524,6 +4779,30 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Füll deine Lebensflasche auf. Liegst du deutlich unter der Gebietsstufe, nimm vor Geonor größere Gruppen auf den Wallanlagen mit.",
+              "hybrid": "Füll deine Life Flask auf. Liegst du deutlich unter der Gebietsstufe, nimm vor Geonor größere Packs in den Manor Ramparts mit.",
+              "en": "Refill your life flask. If you are well below the area level, catch up on larger packs in the Manor Ramparts before fighting Geonor.",
+              "id": "xp:a1-geonor",
+              "termRefs": {
+                "de": {
+                  "Lebensflasche": "flask.life"
+                },
+                "hybrid": {
+                  "Life Flask": "flask.life"
+                },
+                "en": {
+                  "life flask": "flask.life",
+                  "the Manor Ramparts": "term.manor_ramparts"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -4591,6 +4870,24 @@
               "Akt-1-Endboss": "term.act1_final_boss",
               "Clearfell Encampment": "term.clearfell_camp",
               "Hooded One": "term.hooded_one"
+            }
+          }
+        },
+        {
+          "de": "Vor Geonor · Lebensflasche auffüllen · bei großem Stufenrückstand auf den Wallanlagen nachholen",
+          "hybrid": "Vor Geonor · Life Flask auffüllen · bei großem Levelrückstand in den Manor Ramparts nachholen",
+          "en": "Before Geonor · refill your life flask · catch up in the ramparts if underlevelled",
+          "section": "Tipps",
+          "id": "xp:a1-geonor",
+          "termRefs": {
+            "de": {
+              "Lebensflasche": "flask.life"
+            },
+            "hybrid": {
+              "Life Flask": "flask.life"
+            },
+            "en": {
+              "life flask": "flask.life"
             }
           }
         }
@@ -6691,17 +6988,20 @@
               "checkId": "run:a2-bone-pits-aldur",
               "termRefs": {
                 "de": {
+                  "Runes of Aldur": "website.aldur",
                   "Runenstein": "act2.runestone",
                   "Farrow": "act2.farrow",
                   "Deshar": "act2.deshar"
                 },
                 "en": {
+                  "Runes of Aldur": "website.aldur",
                   "Runestone": "act2.runestone",
                   "Farrow": "act2.farrow",
                   "the Runeseeker": "act4.runeseeker",
                   "Deshar": "act2.deshar"
                 },
                 "hybrid": {
+                  "Runes of Aldur": "website.aldur",
                   "Runestone": "act2.runestone",
                   "Farrow": "act2.farrow",
                   "Deshar": "act2.deshar"
@@ -6804,14 +7104,17 @@
           "checkId": "run:a2-bone-pits-aldur",
           "termRefs": {
             "de": {
+              "Runes of Aldur": "website.aldur",
               "Runenstein": "act2.runestone",
               "Farrow": "act2.farrow"
             },
             "en": {
+              "Runes of Aldur": "website.aldur",
               "Runestone": "act2.runestone",
               "Farrow": "act2.farrow"
             },
             "hybrid": {
+              "Runes of Aldur": "website.aldur",
               "Runestone": "act2.runestone",
               "Farrow": "act2.farrow"
             }
@@ -6928,19 +7231,42 @@
               "checkId": "run:a2-keth-aldur",
               "termRefs": {
                 "de": {
+                  "Runes of Aldur": "website.aldur",
                   "Runenstein": "act2.runestone",
                   "Farrow": "act2.farrow",
                   "Deshar": "act2.deshar"
                 },
                 "en": {
+                  "Runes of Aldur": "website.aldur",
                   "Runestone": "act2.runestone",
                   "Farrow": "act2.farrow",
                   "Deshar": "act2.deshar"
                 },
                 "hybrid": {
+                  "Runes of Aldur": "website.aldur",
                   "Runestone": "act2.runestone",
                   "Farrow": "act2.farrow",
                   "Deshar": "act2.deshar"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Nimm auf dem Weg zu Kabala größere Gruppen mit, die sich schnell erledigen lassen. Weiter unten bieten die Brücken der Verschütteten Schreine eine gute Gelegenheit zum Aufholen.",
+              "hybrid": "Nimm auf dem Weg zu Kabala schnelle Packs mit. Wenn dir danach XP fehlen, lohnen sich die Brücken in den Buried Shrines.",
+              "en": "Clear quick packs along the route to Kabala. If you still need XP, the bridges in the Buried Shrines are a good place to catch up.",
+              "id": "xp:a2-keth-exit",
+              "termRefs": {
+                "hybrid": {
+                  "Buried Shrines": "act2.shrines"
+                },
+                "en": {
+                  "Buried Shrines": "act2.shrines"
                 }
               }
             }
@@ -7035,16 +7361,34 @@
           "checkId": "run:a2-keth-aldur",
           "termRefs": {
             "de": {
+              "Runes of Aldur": "website.aldur",
               "Runenstein": "act2.runestone",
               "Farrow": "act2.farrow"
             },
             "en": {
+              "Runes of Aldur": "website.aldur",
               "Runestone": "act2.runestone",
               "Farrow": "act2.farrow"
             },
             "hybrid": {
+              "Runes of Aldur": "website.aldur",
               "Runestone": "act2.runestone",
               "Farrow": "act2.farrow"
+            }
+          }
+        },
+        {
+          "de": "Erfahrung · Gruppen auf dem Hauptweg · danach Brücken der Verschütteten Schreine",
+          "hybrid": "XP · Packs auf dem Hauptweg · danach Brücken in den Buried Shrines",
+          "en": "XP · packs on the main route · more on the bridges in the Buried Shrines",
+          "section": "Tipps",
+          "id": "xp:a2-keth-exit",
+          "termRefs": {
+            "hybrid": {
+              "Buried Shrines": "act2.shrines"
+            },
+            "en": {
+              "Buried Shrines": "act2.shrines"
             }
           }
         }
@@ -7394,19 +7738,20 @@
               "en": "If you need XP, clear the larger packs on the bridges towards the Heart of Keth. Magic packs along the main route are especially worthwhile.",
               "checkId": "run:a2-shrines-extra-xp",
               "termRefs": {
-                "hybrid": {
-                  "Heart of Keth": "act2.heart",
-                  "Magische Gruppen": "monster.magic_pack"
-                },
                 "de": {
                   "Herz von Keth": "act2.heart",
+                  "Magische Gruppen": "monster.magic_pack"
+                },
+                "hybrid": {
+                  "Heart of Keth": "act2.heart",
                   "Magische Gruppen": "monster.magic_pack"
                 },
                 "en": {
                   "Heart of Keth": "act2.heart",
                   "Magic packs": "monster.magic_pack"
                 }
-              }
+              },
+              "id": "xp:a2-heart-keth"
             }
           ]
         }
@@ -7515,16 +7860,17 @@
           "en": "Catch up on XP → clear large and magic packs on the bridges",
           "checkId": "run:a2-shrines-extra-xp",
           "termRefs": {
-            "hybrid": {
+            "de": {
               "magische Gruppen": "monster.magic_pack"
             },
-            "de": {
+            "hybrid": {
               "magische Gruppen": "monster.magic_pack"
             },
             "en": {
               "magic packs": "monster.magic_pack"
             }
-          }
+          },
+          "id": "xp:a2-heart-keth"
         }
       ]
     },
@@ -7630,19 +7976,20 @@
               "en": "If you need XP and an Abyss appears, clear the extra waves on your way to the Ancient Seals.",
               "checkId": "run:a2-titans-abyss-xp",
               "termRefs": {
-                "hybrid": {
-                  "Abyss": "website.abyss",
-                  "Ancient Seals": "quest_item.ancient_seals"
-                },
                 "de": {
                   "Abgrund": "website.abyss",
                   "Uralten Siegeln": "quest_item.ancient_seals"
+                },
+                "hybrid": {
+                  "Abyss": "website.abyss",
+                  "Ancient Seals": "quest_item.ancient_seals"
                 },
                 "en": {
                   "Abyss": "website.abyss",
                   "Ancient Seals": "quest_item.ancient_seals"
                 }
-              }
+              },
+              "id": "xp:a2-titans-seals"
             }
           ]
         }
@@ -7715,16 +8062,17 @@
           "en": "Need XP → clear the Abyss if present",
           "checkId": "run:a2-titans-abyss-xp",
           "termRefs": {
-            "hybrid": {
-              "Abyss": "website.abyss"
-            },
             "de": {
               "Abgrund": "website.abyss"
+            },
+            "hybrid": {
+              "Abyss": "website.abyss"
             },
             "en": {
               "Abyss": "website.abyss"
             }
-          }
+          },
+          "id": "xp:a2-titans-seals"
         }
       ]
     },
@@ -8052,6 +8400,7 @@
               "checkId": "run:a2-deshar-aldur",
               "termRefs": {
                 "de": {
+                  "Runes of Aldur": "website.aldur",
                   "Runenstein": "act2.runestone",
                   "Farrow": "act2.farrow",
                   "Ardura-Karawane": "act2.caravan",
@@ -8060,6 +8409,7 @@
                   "Runeninschriften": "act2.vaultperk"
                 },
                 "en": {
+                  "Runes of Aldur": "website.aldur",
                   "Runestone": "act2.runestone",
                   "Farrow": "act2.farrow",
                   "Ardura Caravan": "act2.caravan",
@@ -8068,6 +8418,7 @@
                   "Runic Inscriptions": "act2.vaultperk"
                 },
                 "hybrid": {
+                  "Runes of Aldur": "website.aldur",
                   "Runestone": "act2.runestone",
                   "Farrow": "act2.farrow",
                   "Ardura Caravan": "act2.caravan",
@@ -8089,19 +8440,20 @@
               "en": "If you need XP, clear larger packs in the open ruins on your way to the Path of Mourning. If an Abyss appears, clear the extra enemies for XP and loot.",
               "checkId": "run:a2-deshar-extra-xp",
               "termRefs": {
-                "hybrid": {
-                  "Path of Mourning": "act2.mourning",
-                  "Abyss": "website.abyss"
-                },
                 "de": {
                   "Pfad der Trauernden": "act2.mourning",
                   "Abgrund": "website.abyss"
+                },
+                "hybrid": {
+                  "Path of Mourning": "act2.mourning",
+                  "Abyss": "website.abyss"
                 },
                 "en": {
                   "Path of Mourning": "act2.mourning",
                   "Abyss": "website.abyss"
                 }
-              }
+              },
+              "id": "xp:a2-deshar-exit"
             }
           ]
         }
@@ -8208,6 +8560,7 @@
           "checkId": "run:a2-deshar-aldur",
           "termRefs": {
             "de": {
+              "Runes of Aldur": "website.aldur",
               "Runenstein": "act2.runestone",
               "Farrow": "act2.farrow",
               "Schädel des Titanen": "act2.skull",
@@ -8215,6 +8568,7 @@
               "Runeninschriften": "act2.vaultperk"
             },
             "en": {
+              "Runes of Aldur": "website.aldur",
               "Runestone": "act2.runestone",
               "Farrow": "act2.farrow",
               "Skull of the Titan": "act2.skull",
@@ -8222,6 +8576,7 @@
               "Runic Inscriptions": "act2.vaultperk"
             },
             "hybrid": {
+              "Runes of Aldur": "website.aldur",
               "Runestone": "act2.runestone",
               "Farrow": "act2.farrow",
               "Skull of the Titan": "act2.skull",
@@ -8237,16 +8592,17 @@
           "en": "Catch up on XP → large packs in the ruins, Abyss if present",
           "checkId": "run:a2-deshar-extra-xp",
           "termRefs": {
-            "hybrid": {
-              "Abyss": "website.abyss"
-            },
             "de": {
               "Abgrund": "website.abyss"
+            },
+            "hybrid": {
+              "Abyss": "website.abyss"
             },
             "en": {
               "Abyss": "website.abyss"
             }
-          }
+          },
+          "id": "xp:a2-deshar-exit"
         }
       ]
     },
@@ -8300,6 +8656,32 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Folge den Stegen zum Ausgang. Für zusätzliche Erfahrung lohnen sich größere Gruppen in Deshar oder bei den Spitzen von Deshar eher.",
+              "hybrid": "Folge den Stegen zum Ausgang. Für zusätzliche XP lohnen sich größere Packs in Deshar oder in den Spires of Deshar eher.",
+              "en": "Follow the walkways to the exit. For extra XP, clear larger packs in Deshar or the Spires of Deshar.",
+              "id": "xp:a2-mourning",
+              "termRefs": {
+                "de": {
+                  "Deshar": "act2.deshar",
+                  "Spitzen von Deshar": "act2.spires"
+                },
+                "hybrid": {
+                  "Deshar": "act2.deshar",
+                  "Spires of Deshar": "act2.spires"
+                },
+                "en": {
+                  "Deshar": "act2.deshar",
+                  "Spires of Deshar": "act2.spires"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -8339,6 +8721,24 @@
             "hybrid": {
               "Shifting Vases": "act2.urn",
               "Uncut Support Gem": "term.support_uncut"
+            }
+          }
+        },
+        {
+          "de": "Stegen folgen und weiter · Erfahrung eher in Deshar oder bei den Spitzen",
+          "hybrid": "Stegen folgen und weiter · XP eher in Deshar oder den Spires",
+          "en": "Follow the walkways · catch up in Deshar or the Spires",
+          "section": "Tipps",
+          "id": "xp:a2-mourning",
+          "termRefs": {
+            "de": {
+              "Deshar": "act2.deshar"
+            },
+            "hybrid": {
+              "Deshar": "act2.deshar"
+            },
+            "en": {
+              "Deshar": "act2.deshar"
             }
           }
         }
@@ -8443,6 +8843,18 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Fehlt dir noch Erfahrung, besiege größere Gruppen auf dem Weg zu Tor Gul. Kämpfe dort, wo du Platz zum Ausweichen hast.",
+              "hybrid": "Fehlen dir noch XP, nimm größere Packs auf dem Weg zu Tor Gul mit. Kämpfe dort, wo du Platz zum Ausweichen hast.",
+              "en": "If you still need XP, clear larger packs on the way to Tor Gul. Fight where you have room to dodge.",
+              "id": "xp:a2-tor-gul"
+            }
+          ]
         }
       ],
       "steps": [
@@ -8515,6 +8927,13 @@
               "Dreadnought": "act2.dread"
             }
           }
+        },
+        {
+          "de": "Erfahrung · größere Gruppen auf dem Weg zu Tor Gul",
+          "hybrid": "XP · größere Packs auf dem Weg zu Tor Gul",
+          "en": "XP · larger packs on the way to Tor Gul",
+          "section": "Tipps",
+          "id": "xp:a2-tor-gul"
         }
       ]
     },
@@ -8742,9 +9161,9 @@
           "tone": "gameplay_title",
           "lines": [
             {
-              "hybrid": "Prüfe vor der Arena deinen Blitzwiderstand und füll die Lebensflasche auf. Wenn dir noch Ausrüstung oder EP fehlen, lassen sich auf den breiten Wagen Gegnergruppen einzeln ziehen.",
-              "de": "Prüfe vor der Arena deinen Blitzwiderstand und füll die Lebensflasche auf. Wenn dir noch Ausrüstung oder EP fehlen, lassen sich auf den breiten Wagen Gegnergruppen einzeln ziehen.",
-              "en": "Check your Lightning Resistance and fill your life flask before entering the arena. If you still need gear or XP, pull one pack at a time on the wider carts.",
+              "hybrid": "Prüfe deinen Blitzwiderstand und fülle deine Lebensflasche auf, bevor du die Arena betrittst.",
+              "de": "Prüfe deinen Blitzwiderstand und fülle deine Lebensflasche auf, bevor du die Arena betrittst.",
+              "en": "Check your Lightning Resistance and fill your life flask before entering the arena.",
               "checkId": "run:a2-dreadnought-gear",
               "termRefs": {
                 "de": {
@@ -8758,6 +9177,26 @@
                 "hybrid": {
                   "Blitzwiderstand": "modifier.lightning_resistance",
                   "Lebensflasche": "flask.life"
+                }
+              }
+            },
+            {
+              "de": "Liegst du deutlich unter der Gebietsstufe, besiege vor Jamanra einzelne Gruppen auf breiten Wagen. Füll deine Lebensflasche am Kontrollpunkt auf.",
+              "hybrid": "Liegst du deutlich unter der Gebietsstufe, nimm vor Jamanra einzelne Packs auf breiten Wagen mit. Füll deine Life Flask am Checkpoint auf.",
+              "en": "If you are well below the area level, clear one pack at a time on the wider carts before Jamanra. Refill your life flask at the checkpoint.",
+              "id": "xp:a2-jamanra",
+              "termRefs": {
+                "de": {
+                  "Lebensflasche": "flask.life",
+                  "Kontrollpunkt": "term.checkpoint"
+                },
+                "hybrid": {
+                  "Life Flask": "flask.life",
+                  "Checkpoint": "term.checkpoint"
+                },
+                "en": {
+                  "life flask": "flask.life",
+                  "checkpoint": "term.checkpoint"
                 }
               }
             }
@@ -8838,6 +9277,13 @@
               "Lebensflasche": "flask.life"
             }
           }
+        },
+        {
+          "de": "Vor Jamanra · bei großem Stufenrückstand Gruppen auf breiten Wagen mitnehmen",
+          "hybrid": "Vor Jamanra · bei großem Levelrückstand Packs auf breiten Wagen mitnehmen",
+          "en": "Before Jamanra · catch up on the wider carts if underlevelled",
+          "section": "Tipps",
+          "id": "xp:a2-jamanra"
         }
       ]
     },
@@ -9017,13 +9463,16 @@
               "kind": "paragraph",
               "termRefs": {
                 "hybrid": {
-                  "Abyss Pit": "website.abyss"
+                  "Abyss Pit": "website.abyss",
+                  "Weapons": "equipment.weapon"
                 },
                 "en": {
-                  "Abyss pit": "website.abyss"
+                  "Abyss pit": "website.abyss",
+                  "weapons": "equipment.weapon"
                 },
                 "de": {
-                  "Abgrundspalte": "website.abyss"
+                  "Abgrundspalte": "website.abyss",
+                  "Waffen": "equipment.weapon"
                 }
               }
             },
@@ -9157,14 +9606,17 @@
               "termRefs": {
                 "de": {
                   "Farrow": "act2.farrow",
+                  "Runes of Aldur": "website.aldur",
                   "Runengewölbe": "act2.vault"
                 },
                 "en": {
                   "Farrow": "act2.farrow",
+                  "Runes of Aldur": "website.aldur",
                   "Runic Vault": "act2.vault"
                 },
                 "hybrid": {
                   "Farrow": "act2.farrow",
+                  "Runes of Aldur": "website.aldur",
                   "Runic Vault": "act2.vault"
                 }
               }
@@ -9213,12 +9665,15 @@
           "checkId": "run:a2-skull-layout",
           "termRefs": {
             "de": {
+              "Runes of Aldur": "website.aldur",
               "Runengewölbe": "act2.vault"
             },
             "en": {
+              "Runes of Aldur": "website.aldur",
               "Runic Vault": "act2.vault"
             },
             "hybrid": {
+              "Runes of Aldur": "website.aldur",
               "Runic Vault": "act2.vault"
             }
           }
@@ -9374,7 +9829,8 @@
               "hybrid": "Wenn du beim Aktwechsel mit deinem Level zurückliegst, räum gut erreichbare Gruppen auf dem Weg zum Lager mit ab.",
               "de": "Wenn du beim Aktwechsel mit deinem Level zurückliegst, räum gut erreichbare Gruppen auf dem Weg zum Lager mit ab.",
               "en": "If you're behind on levels at the start of the act, clear packs within easy reach on your way to the encampment.",
-              "checkId": "run:a3-marsh-xp"
+              "checkId": "run:a3-marsh-xp",
+              "id": "xp:a3-marsh"
             }
           ]
         }
@@ -9487,7 +9943,8 @@
           "hybrid": "Bei Levelrückstand → Gruppen auf dem Weg ins Lager",
           "de": "Bei Levelrückstand → Gruppen auf dem Weg ins Lager",
           "en": "Underlevelled → clear packs on the way to town",
-          "checkId": "run:a3-marsh-xp"
+          "checkId": "run:a3-marsh-xp",
+          "id": "xp:a3-marsh"
         }
       ]
     },
@@ -10191,6 +10648,18 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Wenn du zu Beginn von Akt 3 mit der Erfahrung zurückliegst, nimm größere Gruppen auf deiner Route durch die Ruinen mit.",
+              "hybrid": "Wenn du zu Beginn von Akt 3 mit den XP zurückliegst, nimm größere Packs auf deiner Route durch die Ruinen mit.",
+              "en": "If you're behind on levels early in Act 3, clear larger packs on your route through the ruins.",
+              "id": "xp:a3-jungle-main"
+            }
+          ]
         }
       ],
       "steps": [
@@ -10347,6 +10816,13 @@
               "Vaal Ruins": "act3.ruins"
             }
           }
+        },
+        {
+          "de": "Erfahrung · größere Gruppen auf dem Hauptweg durch die Ruinen",
+          "hybrid": "XP · größere Packs auf dem Hauptweg durch die Ruinen",
+          "en": "XP · larger packs on the main route through the ruins",
+          "section": "Tipps",
+          "id": "xp:a3-jungle-main"
         }
       ]
     },
@@ -10699,6 +11175,18 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Bleib auf dem Hauptweg. Wenn dir Erfahrung fehlt, besiege größere Gruppen, die ohnehin auf deiner Route liegen.",
+              "hybrid": "Bleib auf dem Hauptweg. Fehlen dir XP, nimm größere Packs mit, die ohnehin auf deiner Route liegen.",
+              "en": "Stay on the main route. If you need XP, clear larger packs you pass along the way.",
+              "id": "xp:a3-infested-alva"
+            }
+          ]
         }
       ],
       "steps": [
@@ -10803,6 +11291,13 @@
               "Vaal Ruins": "act3.ruins"
             }
           }
+        },
+        {
+          "de": "Hauptweg · größere Gruppen nur bei Bedarf mitnehmen",
+          "hybrid": "Hauptweg · größere Packs nur mitnehmen, wenn XP fehlen",
+          "en": "Main route · clear larger packs if you need XP",
+          "section": "Tipps",
+          "id": "xp:a3-infested-alva"
         }
       ]
     },
@@ -11408,6 +11903,26 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Besiege auf der Suche nach den Seelenkernen größere Gruppen am Weg, falls dir Erfahrung für die nächsten Gebiete fehlt.",
+              "hybrid": "Fehlen dir XP für die nächsten Gebiete, nimm auf der Suche nach den Soul Cores größere Packs am Weg mit.",
+              "en": "If you need XP for the next areas, clear larger packs along the route while looking for the Soul Cores.",
+              "id": "xp:a3-machinarium",
+              "termRefs": {
+                "hybrid": {
+                  "Soul Cores": "currency.soul_core"
+                },
+                "en": {
+                  "Soul Cores": "currency.soul_core"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -11484,6 +11999,21 @@
               "Blackjaw, the Remnant": "act3.jaw",
               "Flame Core": "act3.flame",
               "+10 % Feuerwiderstand": "modifier.fire_resistance"
+            }
+          }
+        },
+        {
+          "de": "Erfahrung · größere Gruppen auf der Suche nach Seelenkernen",
+          "hybrid": "XP · größere Packs auf der Suche nach Soul Cores",
+          "en": "XP · larger packs while looking for Soul Cores",
+          "section": "Tipps",
+          "id": "xp:a3-machinarium",
+          "termRefs": {
+            "hybrid": {
+              "Soul Cores": "currency.soul_core"
+            },
+            "en": {
+              "Soul Cores": "currency.soul_core"
             }
           }
         }
@@ -11887,6 +12417,29 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Folge den Kanalwegen zum nächsten Ziel. Bei großem Stufenrückstand ist das Azak-Moor ein guter Ort zum Aufholen.",
+              "hybrid": "Folge den Kanalwegen zum nächsten Ziel. Bei großem Levelrückstand ist The Azak Bog ein guter Ort zum Aufholen.",
+              "en": "Follow the canals to your next objective. If you're well behind on levels, the Azak Bog is a good place to catch up.",
+              "id": "xp:a3-matlan",
+              "termRefs": {
+                "de": {
+                  "Azak-Moor": "act3.bog"
+                },
+                "hybrid": {
+                  "Azak Bog": "act3.bog"
+                },
+                "en": {
+                  "Azak Bog": "act3.bog"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -11995,6 +12548,24 @@
             "hybrid": {
               "Vaal Beacon": "act3.beacon",
               "Vaal Ruins": "act3.ruins"
+            }
+          }
+        },
+        {
+          "de": "Kanalwegen folgen · bei Stufenrückstand Erfahrung im Azak-Moor",
+          "hybrid": "Kanalwegen folgen · bei Levelrückstand XP in The Azak Bog",
+          "en": "Follow the canals · catch up in the Azak Bog if underlevelled",
+          "section": "Tipps",
+          "id": "xp:a3-matlan",
+          "termRefs": {
+            "de": {
+              "Azak-Moor": "act3.bog"
+            },
+            "hybrid": {
+              "Azak Bog": "act3.bog"
+            },
+            "en": {
+              "Azak Bog": "act3.bog"
             }
           }
         }
@@ -12129,14 +12700,15 @@
                   "Kontrollpunkt": "term.checkpoint",
                   "magischen Gruppen": "monster.magic_pack"
                 },
+                "hybrid": {
+                  "magischen Gruppen": "monster.magic_pack"
+                },
                 "en": {
                   "checkpoint": "term.checkpoint",
                   "magic packs": "monster.magic_pack"
-                },
-                "hybrid": {
-                  "magischen Gruppen": "monster.magic_pack"
                 }
-              }
+              },
+              "id": "xp:a3-ignagduk"
             }
           ]
         }
@@ -12195,7 +12767,8 @@
           "hybrid": "Bei Levelrückstand → größere Gruppen bei den Feuerschreinen",
           "de": "Bei Levelrückstand → größere Gruppen bei den Feuerschreinen",
           "en": "Underlevelled → clear large packs near the fire shrines",
-          "checkId": "run:a3-bog-xp"
+          "checkId": "run:a3-bog-xp",
+          "id": "xp:a3-ignagduk"
         },
         {
           "section": "Optionale Ziele",
@@ -12354,6 +12927,23 @@
               "de": "Kurz nach der Brücke kann dich am Engpass eine Gruppe abfangen. Kämpfe auf freier Fläche und geh erst weiter, wenn der Durchgang frei ist.",
               "en": "A pack can ambush you at the choke point just beyond the bridge. Fight in open space and continue once the passage is clear.",
               "checkId": "run:a3-drowned-ambush"
+            },
+            {
+              "de": "Folge der Hauptstraße weiter. Wenn du deutlich unter der Gebietsstufe liegst, hol zuerst im Azak-Moor Erfahrung nach.",
+              "hybrid": "Folge der Hauptstraße weiter. Liegst du deutlich unter der Gebietsstufe, hol zuerst in The Azak Bog XP nach.",
+              "en": "Continue along the main road. If you're well below the area level, catch up in the Azak Bog first.",
+              "id": "xp:a3-drowned-city",
+              "termRefs": {
+                "de": {
+                  "Azak-Moor": "act3.bog"
+                },
+                "hybrid": {
+                  "Azak Bog": "act3.bog"
+                },
+                "en": {
+                  "Azak Bog": "act3.bog"
+                }
+              }
             }
           ]
         }
@@ -12450,6 +13040,24 @@
               "seltene Truhe": "container.rare_chest"
             }
           }
+        },
+        {
+          "de": "Hauptstraße folgen · bei Stufenrückstand im Azak-Moor nachholen",
+          "hybrid": "Hauptstraße folgen · bei Levelrückstand in The Azak Bog nachholen",
+          "en": "Follow the main road · catch up in the Azak Bog if underlevelled",
+          "section": "Tipps",
+          "id": "xp:a3-drowned-city",
+          "termRefs": {
+            "de": {
+              "Azak-Moor": "act3.bog"
+            },
+            "hybrid": {
+              "Azak Bog": "act3.bog"
+            },
+            "en": {
+              "Azak Bog": "act3.bog"
+            }
+          }
         }
       ]
     },
@@ -12544,6 +13152,32 @@
               "checkId": "run:a3-vault-frost"
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Wenn du für die Umschmiedewerkbank hier bist, geh direkt zu Mektul. Zusätzliche Erfahrung kannst du im Azak-Moor nachholen.",
+              "hybrid": "Bist du für die Reforging Bench hier, geh direkt zu Mektul. Zusätzliche XP kannst du in The Azak Bog nachholen.",
+              "en": "If you came for the Reforging Bench, head straight to Mektul. You can catch up on XP in the Azak Bog.",
+              "id": "xp:a3-molten-vault",
+              "termRefs": {
+                "de": {
+                  "Umschmiedewerkbank": "act3.reforge",
+                  "Azak-Moor": "act3.bog"
+                },
+                "hybrid": {
+                  "Reforging Bench": "act3.reforge",
+                  "Azak Bog": "act3.bog"
+                },
+                "en": {
+                  "Reforging Bench": "act3.reforge",
+                  "Azak Bog": "act3.bog"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -12619,6 +13253,27 @@
           "de": "Frostkern am Altar → Truhen im Seitenweg",
           "en": "Frost Core at altar → chests in side path",
           "checkId": "run:a3-vault-frost"
+        },
+        {
+          "de": "Für die Umschmiedewerkbank direkt zu Mektul · Erfahrung im Azak-Moor",
+          "hybrid": "Für die Reforging Bench direkt zu Mektul · XP in The Azak Bog",
+          "en": "Straight to Mektul for the Reforging Bench · XP in the Azak Bog",
+          "section": "Tipps",
+          "id": "xp:a3-molten-vault",
+          "termRefs": {
+            "de": {
+              "Umschmiedewerkbank": "act3.reforge",
+              "Azak-Moor": "act3.bog"
+            },
+            "hybrid": {
+              "Reforging Bench": "act3.reforge",
+              "Azak Bog": "act3.bog"
+            },
+            "en": {
+              "Reforging Bench": "act3.reforge",
+              "Azak Bog": "act3.bog"
+            }
+          }
         }
       ]
     },
@@ -13152,7 +13807,8 @@
               "hybrid": "Wenn Viper dich ausbremst, räum große Gruppen auf der Hauptstraße und rund um die Brücke. So kannst du vor dem nächsten Versuch Erfahrung und Beute mitnehmen.",
               "de": "Wenn Viper dich ausbremst, räum große Gruppen auf der Hauptstraße und rund um die Brücke. So kannst du vor dem nächsten Versuch Erfahrung und Beute mitnehmen.",
               "en": "If Viper is slowing you down, clear the large packs along the main road and around the bridge. This gives you XP and loot before the next attempt.",
-              "checkId": "run:a3-utzaal-xp"
+              "checkId": "run:a3-utzaal-xp",
+              "id": "xp:a3-utzaal-main"
             }
           ]
         }
@@ -13251,7 +13907,8 @@
           "hybrid": "XP vor Viper · Gruppen an Hauptstraße und Brücke",
           "de": "XP vor Viper · Gruppen an Hauptstraße und Brücke",
           "en": "XP before Viper · packs along main road and bridge",
-          "checkId": "run:a3-utzaal-xp"
+          "checkId": "run:a3-utzaal-xp",
+          "id": "xp:a3-utzaal-main"
         }
       ]
     },
@@ -13521,6 +14178,31 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Füll deine Flaschen auf. Liegst du deutlich unter der Gebietsstufe, besiege vor Doryani größere Gruppen in Aggorat.",
+              "hybrid": "Füll deine Flasks auf. Liegst du deutlich unter der Gebietsstufe, nimm vor Doryani größere Packs in Aggorat mit.",
+              "en": "Refill your flasks. If you're well below the area level, clear some large packs in Aggorat before Doryani.",
+              "id": "xp:a3-doryani",
+              "termRefs": {
+                "de": {
+                  "Aggorat": "act3.aggorat"
+                },
+                "hybrid": {
+                  "Flasks": "equipment.flask",
+                  "Aggorat": "act3.aggorat"
+                },
+                "en": {
+                  "flasks": "equipment.flask",
+                  "Aggorat": "act3.aggorat"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -13578,6 +14260,26 @@
             "hybrid": {
               "Alva": "act3.alva",
               "Kingsmarch": "act3.kings"
+            }
+          }
+        },
+        {
+          "de": "Vor Doryani · Flaschen auffüllen · bei Stufenrückstand Gruppen in Aggorat",
+          "hybrid": "Vor Doryani · Flasks auffüllen · bei Levelrückstand Packs in Aggorat",
+          "en": "Before Doryani · refill flasks · catch up in Aggorat if underlevelled",
+          "section": "Tipps",
+          "id": "xp:a3-doryani",
+          "termRefs": {
+            "de": {
+              "Aggorat": "act3.aggorat"
+            },
+            "hybrid": {
+              "Flasks": "equipment.flask",
+              "Aggorat": "act3.aggorat"
+            },
+            "en": {
+              "flasks": "equipment.flask",
+              "Aggorat": "act3.aggorat"
             }
           }
         }
@@ -14463,7 +15165,8 @@
               "hybrid": "Wenn du mit dem Level zurückliegst, räum die großen Gruppen im Steinbruch. Nimm die Sulfit-Infusion am Voltaxischen Turm mit, wenn du vorbeikommst. Der Bonus hält bis zum Gebietswechsel.",
               "de": "Wenn du mit dem Level zurückliegst, räum die großen Gruppen im Steinbruch. Nimm die Sulfit-Infusion am Voltaxischen Turm mit, wenn du vorbeikommst. Der Bonus hält bis zum Gebietswechsel.",
               "en": "If you're behind on levels, clear the large quarry packs. Pick up Sulphite Infusion at the Voltaxic Spire if you pass it. The buff lasts until you leave the area.",
-              "checkId": "run:a4-kin-exp"
+              "checkId": "run:a4-kin-exp",
+              "id": "xp:a4-isle-of-kin"
             }
           ]
         }
@@ -14601,7 +15304,8 @@
           "hybrid": "XP · große Gruppen im Steinbruch · Sulfit-Buff mitnehmen",
           "de": "XP · große Gruppen im Steinbruch · Sulfit-Buff mitnehmen",
           "en": "XP · large quarry packs · pick up Sulphite Infusion",
-          "checkId": "run:a4-kin-exp"
+          "checkId": "run:a4-kin-exp",
+          "id": "xp:a4-isle-of-kin"
         }
       ]
     },
@@ -16071,6 +16775,32 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Konzentrier dich hier auf die Ahnenziele. Für zusätzliche Erfahrung lohnen sich größere Gruppen auf der Insel der Kin oder später in der Ausgrabungsstätte.",
+              "hybrid": "Konzentrier dich hier auf die Ahnenziele. Für zusätzliche XP lohnen sich größere Packs auf der Isle of Kin oder später in The Excavation.",
+              "en": "Focus on the ancestor objectives here. For extra XP, clear larger packs on the Isle of Kin or later in the Excavation.",
+              "id": "xp:a4-hinekora-mana",
+              "termRefs": {
+                "de": {
+                  "Insel der Kin": "act4.kin"
+                },
+                "hybrid": {
+                  "Isle of Kin": "act4.kin",
+                  "The Excavation": "act4.excavation"
+                },
+                "en": {
+                  "Focus": "equipment.focus",
+                  "Isle of Kin": "act4.kin",
+                  "the Excavation": "act4.excavation"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -16134,6 +16864,26 @@
             },
             "de": {
               "Ungeschnittene Wille-Gemme": "term.uncut_spirit_gem"
+            }
+          }
+        },
+        {
+          "de": "Ahnenziele verfolgen · Erfahrung auf der Insel der Kin oder in der Ausgrabungsstätte",
+          "hybrid": "Ahnenziele verfolgen · XP auf der Isle of Kin oder in The Excavation",
+          "en": "Follow the ancestor objectives · XP on the Isle of Kin or in the Excavation",
+          "section": "Tipps",
+          "id": "xp:a4-hinekora-mana",
+          "termRefs": {
+            "de": {
+              "Insel der Kin": "act4.kin"
+            },
+            "hybrid": {
+              "Isle of Kin": "act4.kin",
+              "The Excavation": "act4.excavation"
+            },
+            "en": {
+              "Isle of Kin": "act4.kin",
+              "the Excavation": "act4.excavation"
             }
           }
         }
@@ -16808,7 +17558,8 @@
               "hybrid": "Wenn dir Erfahrung für Tavakai fehlt, räum unterwegs die großen Gruppen auf den breiteren Ebenen. Dort hast du mehr Platz für Flächenschaden als auf den schmalen Übergängen.",
               "de": "Wenn dir Erfahrung für Tavakai fehlt, räum unterwegs die großen Gruppen auf den breiteren Ebenen. Dort hast du mehr Platz für Flächenschaden als auf den schmalen Übergängen.",
               "en": "If you're short on XP for Tavakai, clear the larger packs on the wide levels along the way. They offer more room for area damage than the narrow crossings.",
-              "checkId": "run:a4-excavation-xp"
+              "checkId": "run:a4-excavation-xp",
+              "id": "xp:a4-excavation"
             }
           ]
         }
@@ -16871,7 +17622,8 @@
           "hybrid": "XP vor Tavakai · große Gruppen auf den breiten Ebenen",
           "de": "XP vor Tavakai · große Gruppen auf den breiten Ebenen",
           "en": "XP before Tavakai · large packs on wide levels",
-          "checkId": "run:a4-excavation-xp"
+          "checkId": "run:a4-excavation-xp",
+          "id": "xp:a4-excavation"
         }
       ]
     },
@@ -16982,6 +17734,29 @@
               }
             }
           ]
+        },
+        {
+          "heading": "Tipps",
+          "tone": "gameplay_title",
+          "lines": [
+            {
+              "de": "Nimm auf dem Weg zum Herz des Stammes größere Gruppen mit, wenn dir für Tavakai noch Erfahrung fehlt.",
+              "hybrid": "Wenn dir für Tavakai XP fehlen, nimm größere Packs auf dem Weg zum Heart of the Tribe mit.",
+              "en": "If you need XP for Tavakai, clear larger packs on your way to the Heart of the Tribe.",
+              "id": "xp:a4-ngakanu",
+              "termRefs": {
+                "de": {
+                  "Herz des Stammes": "act4.heart"
+                },
+                "hybrid": {
+                  "Heart of the Tribe": "act4.heart"
+                },
+                "en": {
+                  "Heart of the Tribe": "act4.heart"
+                }
+              }
+            }
+          ]
         }
       ],
       "steps": [
@@ -17065,6 +17840,13 @@
               "Mad Butcher": "boss.mad_butcher"
             }
           }
+        },
+        {
+          "de": "Erfahrung vor Tavakai · größere Gruppen auf dem Hauptweg",
+          "hybrid": "XP vor Tavakai · größere Packs auf dem Hauptweg",
+          "en": "XP before Tavakai · larger packs on the main route",
+          "section": "Tipps",
+          "id": "xp:a4-ngakanu"
         }
       ]
     },
@@ -17170,6 +17952,25 @@
                   "Waypoint": "landmark.waypoint"
                 }
               }
+            },
+            {
+              "de": "Bist du deutlich unter der Gebietsstufe, hol vor Tavakai Erfahrung bei größeren Gruppen in der Ausgrabungsstätte oder in Ngakanu nach.",
+              "hybrid": "Liegst du deutlich unter der Gebietsstufe, hol vor Tavakai XP bei größeren Packs in The Excavation oder in Ngakanu nach.",
+              "en": "If you're well below the area level, clear larger packs in the Excavation or Ngakanu before fighting Tavakai.",
+              "id": "xp:a4-tavakai",
+              "termRefs": {
+                "de": {
+                  "Ngakanu": "act4.ngakanu"
+                },
+                "hybrid": {
+                  "The Excavation": "act4.excavation",
+                  "Ngakanu": "act4.ngakanu"
+                },
+                "en": {
+                  "the Excavation": "act4.excavation",
+                  "Ngakanu": "act4.ngakanu"
+                }
+              }
             }
           ]
         }
@@ -17246,6 +18047,26 @@
             },
             "hybrid": {
               "life flasks": "flask.life"
+            }
+          }
+        },
+        {
+          "de": "Vor Tavakai · bei Stufenrückstand in der Ausgrabungsstätte oder Ngakanu aufholen",
+          "hybrid": "Vor Tavakai · bei Levelrückstand in The Excavation oder Ngakanu aufholen",
+          "en": "Before Tavakai · catch up in the Excavation or Ngakanu if underlevelled",
+          "section": "Tipps",
+          "id": "xp:a4-tavakai",
+          "termRefs": {
+            "de": {
+              "Ngakanu": "act4.ngakanu"
+            },
+            "hybrid": {
+              "The Excavation": "act4.excavation",
+              "Ngakanu": "act4.ngakanu"
+            },
+            "en": {
+              "the Excavation": "act4.excavation",
+              "Ngakanu": "act4.ngakanu"
             }
           }
         }

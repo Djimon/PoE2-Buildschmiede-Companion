@@ -16,6 +16,8 @@ PACK = Path(__file__).with_name("poe2_build_art.zip")
 CURRENCY_PACK = PACK.with_name("poe2_currency_art.zip")
 CLASS_PACK = PACK.with_name("poe2_class_art.zip")
 TOPIC_PACK = PACK.with_name("poe2_topic_art.zip")
+MARKET_PACK = PACK.with_name("poe2_market_art.zip")
+MARKET_ITEM_PACK = PACK.with_name("poe2_market_item_art.zip")
 ATLAS_PACK = PACK.with_name("poe2_atlas_art.zip")
 _CACHE_LIMIT = 256
 
@@ -45,6 +47,16 @@ def _topic_pack():
 
 
 @lru_cache(maxsize=1)
+def _market_pack():
+    return _read_pack(MARKET_PACK)
+
+
+@lru_cache(maxsize=1)
+def _market_item_pack():
+    return _read_pack(MARKET_ITEM_PACK)
+
+
+@lru_cache(maxsize=1)
 def _atlas_pack():
     return _read_pack(ATLAS_PACK)
 
@@ -66,6 +78,18 @@ def item_art_ref(name, base=""):
         return ""
     return next((index[key] for value in (name, base) if isinstance(value, str)
                  and (key := value.strip().casefold()) in index), "")
+
+
+def market_item_art_ref(name, source=""):
+    """Prefer the website's per-row image before looking up an unambiguous item name."""
+    try:
+        index = _market_item_pack()[1]
+        ref = "market/" + source
+        if ref in index["refs"]:
+            return ref
+        return index.get("items", {}).get(name, "")
+    except (BadZipFile, KeyError, OSError, ValueError):
+        return ""
 
 
 @lru_cache(maxsize=128)
@@ -147,6 +171,8 @@ def build_icon(master, ref, size=32):
         return None
     if ref.startswith("art/classes/"):
         read_pack = _class_pack
+    elif ref.startswith("market/"):
+        read_pack = _market_item_pack
     elif ref.startswith("topics/"):
         read_pack = _topic_pack
     elif ref.startswith("atlas/"):
@@ -155,6 +181,9 @@ def build_icon(master, ref, size=32):
         read_pack = _pack
     try:
         key = read_pack()[1]["refs"].get(ref)
+        if not key and read_pack is _topic_pack:
+            read_pack = _market_pack
+            key = read_pack()[1]["refs"].get(ref)
         if not key and ref.startswith("currency/"):
             key = _currency_pack()[1]["refs"].get(ref)
     except (BadZipFile, KeyError, OSError, ValueError):

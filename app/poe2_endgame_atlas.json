@@ -490,6 +490,37 @@
             "Reroll": "Penetration + Extra Damage."
           },
           "farm": "Missing weapon upgrade? Mid-tier +skill rolls open at iLvl 55."
+        },
+        "compact_milestones": {
+          "de": [
+            "Wegstein bei Doryani holen → identifizieren, Mods lesen, erreichbare Karte öffnen und Kartenboss besiegen.",
+            "Ersten Wegbereiter-Turm abschließen → Leuchtfeuer aktivieren und zur Festung der Wegbereiter."
+          ],
+          "hybrid": [
+            "Waystone bei Doryani holen → identifizieren, Mods lesen, erreichbare Map öffnen und Map Boss besiegen.",
+            "Ersten Precursor Tower abschließen → Beacon aktivieren und zur Precursor Fortress."
+          ],
+          "en": [
+            "Get Doryani’s Waystone → identify it, read mods, open a connected map and kill the boss.",
+            "Clear the first Precursor Tower → activate the beacon and follow the route to the Precursor Fortress."
+          ]
+        },
+        "compact_advanced": {
+          "de": [
+            "Magische Wegsteine mit 1–2 sicheren Mods. Reserve auf niedrigerer Stufe halten.",
+            "Boss zuerst. Riskante Ligabegegnungen und Durchdringung + Zusatzschaden meiden.",
+            "Ersten Wegbereiter-Turm abschließen → Tafel im Kartenapparat einsetzen."
+          ],
+          "hybrid": [
+            "Magische Waystones mit 1–2 sicheren Mods. Niedrigere Waystones als Reserve.",
+            "Map Boss zuerst. Riskante Encounters und Penetration + Extra Damage meiden.",
+            "Ersten Precursor Tower abschließen → Tablet im Map Device einsetzen."
+          ],
+          "en": [
+            "1–2 safe mods on magic stones. Keep lower-tier backups.",
+            "Boss first. Skip risky league encounters and penetration with extra damage.",
+            "Clear a Precursor Tower → insert the Tablet in the Map Device."
+          ]
         }
       },
       {
@@ -526,6 +557,37 @@
             "Reroll": "Extra Damage + Reduced Recovery."
           },
           "farm": "T7 for resists. T9 bosses or T10 rares reach iLvl 75 for +3 amulets."
+        },
+        "compact_milestones": {
+          "de": [
+            "Zwei Krisenfragmente holen. Westliche Rätselkammer → Graf Geonor, östliche → Doryani. Bei beiden Siegen anwesend sein.",
+            "Beide Fragmente am Brennenden Monolithen einsetzen → Richter der Asche besiegen → Viertes Edikt → Aufzug zu Doryani."
+          ],
+          "hybrid": [
+            "Zwei Crisis Fragments holen. Western Enigma Chamber → Count Geonor, Eastern → Doryani. Bei beiden Kills anwesend sein.",
+            "Beide Fragments am Burning Monolith einsetzen → Arbiter of Ash besiegen → Fourth Edict → Aufzug zu Doryani."
+          ],
+          "en": [
+            "Collect both Crisis Fragments. West Enigma Chamber → Count Geonor. East → Doryani. Be present for both kills.",
+            "Use both fragments at the Burning Monolith → defeat the Arbiter of Ash → inspect the Fourth Edict → lift to Doryani."
+          ]
+        },
+        "compact_advanced": {
+          "de": [
+            "3–5 sichere Mods bei stabiler Ausrüstung. Karten mit gut spielbaren Bossen wählen.",
+            "Bei beiden Rätselkammer-Bossen anwesend sein. Punkte für Tafelherstellung nach Freischaltung setzen.",
+            "Wegbereiter-Türme für Sicht nutzen. Dichte schrittweise erhöhen, riskante Mods neu würfeln."
+          ],
+          "hybrid": [
+            "3–5 sichere Mods, sobald die Ausrüstung stabil ist. Maps mit gut spielbaren Bossen wählen.",
+            "Bei beiden Enigma Chamber Bosses anwesend sein. Nach Freischaltung Atlas Points in Tablet Crafting setzen.",
+            "Precursor Towers für Sicht nutzen. Dichte schrittweise erhöhen, riskante Mods rerollen."
+          ],
+          "en": [
+            "3–5 safe mods when stable. Pick layouts with manageable bosses.",
+            "Be present for both Enigma Chamber kills. Invest in Tablet Crafting after unlocking it.",
+            "Use Towers to reveal paths. Add density gradually and reroll risky mods."
+          ]
         }
       },
       {
@@ -562,6 +624,37 @@
             "Reroll": "Penetration + Extra Damage."
           },
           "farm": "T11 for +3 amulet bases · T14 iLvl 78 weapons · T15 Irradiated iLvl 81–82."
+        },
+        "compact_milestones": {
+          "de": [
+            "Turm des Ursprungs → beide Hallenbosse besiegen. Jeweils die Uralte Kuriosität aktivieren und Funken bzw. Wiege einsammeln.",
+            "Reaktor → Kern des Ursprungs → Aufzug → Richter der Göttlichkeit. Aufgabenkern für Geschichte, regulärer Kern für ganze Festung."
+          ],
+          "hybrid": [
+            "Origin Tower → beide Hallenbosse besiegen. Jeweils die Ancient Curiosity aktivieren und Origin Spark bzw. Origin Cradle einsammeln.",
+            "Reactor → Origin Core → Lift → Arbiter of Divinity. Quest-Core für Story, regulärer Core für gesamte Precursor Fortress des Map Owners."
+          ],
+          "en": [
+            "Origin Tower → be present for both hall bosses. Activate each Ancient Curiosity to collect the Origin Spark and Cradle.",
+            "Reactor → Origin Core → lift → Arbiter of Divinity. Quest Core for story, regular Core for the map owner’s full Fortress clear."
+          ]
+        },
+        "compact_advanced": {
+          "de": [
+            "EP auf vertrauten Karten. Erst Gruppengröße oder Magiegruppen, Schlagkraft bei stabilem Tempo.",
+            "Tafeln im Kartenapparat stapeln. Zusatzschaden, Durchdringung, weniger Erholung und Krit-Kombinationen aussortieren.",
+            "Jackpot-Mods separat farmen. Sichere Ersatzsteine behalten, Endbosse außerhalb des EP-Farmens testen."
+          ],
+          "hybrid": [
+            "XP auf vertrauten Maps. Erst Pack Size oder Magic Packs, Effectiveness bei stabilem Tempo.",
+            "Tablets im Map Device stapeln. Extra Damage, Penetration, Reduced Recovery und Krit-Kombinationen aussortieren.",
+            "Jackpot-Mods separat farmen. Sichere Ersatz-Waystones behalten, Pinnacle Bosses außerhalb des XP-Farmens testen."
+          ],
+          "en": [
+            "XP on familiar layouts. Pack size or magic packs first, Effectiveness when clear speed allows.",
+            "Stack Tablets in the Map Device. Screen out extra damage, penetration, reduced recovery and crit stacks.",
+            "Farm jackpot rolls separately. Keep safe backup stones. Test Pinnacle bosses outside XP runs."
+          ]
         }
       }
     ],
@@ -617,6 +710,18 @@
         "skill-melee",
         "skill-minion"
       ]
+    },
+    "compact_notes": {
+      "city_bonus": {
+        "de": "Industrielle Fortschritte → +1 Tafelplatz auf Stadtkarten ab Gebietsstufe 75. Brennenden Monolithen zuerst abschließen.",
+        "hybrid": "Industrial Improvements → +1 Tablet Slot auf City Maps ab Area Level 75. Burning Monolith zuerst abschließen.",
+        "en": "Industrial Improvements → +1 Tablet slot on level 75+ City maps. Complete the Burning Monolith first."
+      },
+      "note": {
+        "de": "Widerstände und Beutefilter sind Richtwerte. Charakterwerte in der Stadt plus Kartenmods prüfen.",
+        "hybrid": "Resists und Loot Filter sind Richtwerte. Charakterwerte in der Stadt plus Map-Mods prüfen.",
+        "en": "Resists and filter milestones are targets. Check town stats and the next map’s mods."
+      }
     }
   },
   "crafting": {
@@ -2898,9 +3003,9 @@
         "Alchemy can reroll an eligible magic Tablet into a rare, or upgrade a normal one. Three matching unwanted tablets can be reforged."
       ],
       "veteran": [
-        "Transmute + Aug. Keep two useful mods, then Regal + Exalt up to four with both rare-crafting Atlas nodes.",
-        "Reverse Transcription requires completing the Burning Monolith. Partial Translation requires defeating the Precursor Fortress pinnacle boss. Either allocated passive enables rare tablet crafting. With one you can craft up to three explicit modifiers; with both, up to four.",
-        "Alchemy a normal or magic spare; use the Reforging Bench for three matching, at least magic inputs. Remaining uses combine up to the cap."
+        "Transmute and augment for two useful mods.",
+        "Regal and Exalt. One rare-crafting passive allows 3 mods, both allow 4.",
+        "Alchemy a spare. Reforge three matching Tablets of magic rarity or higher."
       ],
       "caveat": "Use Alchemy on normal or magic Tablets once rare crafting is available. Reforge a bad rare Tablet with matching inputs. Check the in-game currency preview.",
       "source_ids": [
@@ -2990,7 +3095,12 @@
             "note": "",
             "roll_de": "12–18% erhöhter Erfahrungsgewinn in der Karte"
           }
-        ]
+        ],
+        "compact_tip": {
+          "de": "Bestrahlung → +1 Monsterstufe. Weitere Tafeln für ihre Affixe.",
+          "hybrid": "Irradiation → +1 Monster Level. Weitere Tablets für ihre Affixe.",
+          "en": "Irradiation → +1 monster level. Stack extras for their affixes."
+        }
       },
       {
         "id": "ritual",
@@ -3040,7 +3150,12 @@
             "note": "",
             "roll_de": "Bei Ritual-Altären geopferte Monster in der Karte gewähren 18–30% erhöhten Tribut"
           }
-        ]
+        ],
+        "compact_tip": {
+          "de": "Zusätzliche Ritual-Tafel → weiterer Altar bei Platz. Neuwürfeln dem Kartenbesitzer überlassen.",
+          "hybrid": "Zusätzliches Ritual Tablet → weiterer Altar bei Platz. Favours rerollt der Map Owner.",
+          "en": "Extra Ritual Tablet → extra altar if there’s room. The map owner handles reward rerolls."
+        }
       },
       {
         "id": "delirium",
@@ -3081,7 +3196,12 @@
             "note": "",
             "roll_de": "Delirium-Begegnungen in der Karte beschwören mit 15–30% größerer Wahrscheinlichkeit einzigartige Bosse"
           }
-        ]
+        ],
+        "compact_tip": {
+          "de": "Offene Gebiete wählen. Nebeldichte erst nach einem Test mit weiteren Tafeln erhöhen.",
+          "hybrid": "Offene Maps wählen. Fog erst nach einem Test mit weiteren Tablets verstärken.",
+          "en": "Choose open layouts. Test clear speed before stacking fog."
+        }
       },
       {
         "id": "breach",
@@ -3122,7 +3242,12 @@
             "note": "",
             "roll_de": "Risse in der Karte haben 5–15% erhöhte Gruppengröße"
           }
-        ]
+        ],
+        "compact_tip": {
+          "de": "Zusätzliche seltene Gegner kommen beim Stabilisieren. Gruppengröße macht Riss-Gruppen größer.",
+          "hybrid": "Rare Monsters spawnen beim Stabilisieren. Pack Size macht Breach-Packs größer.",
+          "en": "Extra rares spawn on stabilisation. Pack size increases Breach pack sizes."
+        }
       },
       {
         "id": "abyss",
@@ -3173,7 +3298,12 @@
             "note": "",
             "roll_de": "Abgrund-Gruben in der Karte haben mit doppelter Wahrscheinlichkeit Belohnungen"
           }
-        ]
+        ],
+        "compact_tip": {
+          "de": "Abgründe, seltene Gegner und entweihte Währung farmen. Grubenbelohnung und zusätzliche Abgründe getrennt filtern.",
+          "hybrid": "Abysses, Abyssal Rares und Crafting Currency farmen. Pit Rewards und zusätzliche Abysses getrennt filtern.",
+          "en": "Farm extra Abysses, rares and crafting currency. Pit rewards and extra Abysses are separate mods."
+        }
       },
       {
         "id": "overseer",
@@ -3214,7 +3344,12 @@
             "note": "",
             "roll_de": "13–20% erhöhte Menge fallen gelassener Gegenstände von Kartenbossen"
           }
-        ]
+        ],
+        "compact_tip": {
+          "de": "Aufseher-Tafel → stärkerer Kartenboss. Fund im Atlasbaum freischalten. Bekannten Boss vor zusätzlichen Azmeri-Geistern testen.",
+          "hybrid": "Overseer Tablet → stärkerer Map Boss. Drops im Atlas Tree freischalten. Bekannten Boss vor zusätzlichen Azmeri Spirits testen.",
+          "en": "Overseer Tablet buffs the boss. Unlock self-drops in the Atlas. Test a familiar boss before adding Azmeri Spirits."
+        }
       },
       {
         "id": "expedition",
@@ -3254,7 +3389,12 @@
             "note": "",
             "roll_de": "Expeditionen in der Karte haben +30–40% übertreffende Chance, ein zusätzliches Verisium-Relikt zu enthalten"
           }
-        ]
+        ],
+        "compact_tip": {
+          "de": "0.5.5-Funde: Standard und Verbotene Riten. Tafeln 1 und 3 → je eine Expedition. 2 und 4 → je Verisium-Relikt und +35 % Dichte.",
+          "hybrid": "0.5.5-Drops: Standard und Forbidden Rites. Tablets 1 und 3 → je eine Expedition. 2 und 4 → je Verisium Remnant und +35 % Density.",
+          "en": "0.5.5 drops: Standard and Forbidden Rites. Tablets 1 and 3 → one Expedition each. 2 and 4 → one Verisium Remnant and +35% density each."
+        }
       },
       {
         "id": "temple",
@@ -3285,7 +3425,12 @@
             "note": "",
             "roll_de": "30–60% erhöhte Chance, dass Vaal-Leuchtfeuer-Truhen in der Karte selten sind"
           }
-        ]
+        ],
+        "compact_tip": {
+          "de": "Vaal-Leuchtfeuer sicher abschließen → Tempelfortschritt.",
+          "hybrid": "Vaal Beacon sicher abschließen → Temple-Fortschritt.",
+          "en": "Clear Vaal Beacons reliably → Temple progress."
+        }
       },
       {
         "id": "basic",
@@ -3296,7 +3441,12 @@
           "atlas-update"
         ],
         "affixes": [],
-        "shared_type": "irradiated"
+        "shared_type": "irradiated",
+        "compact_tip": {
+          "de": "Gemeinsamer Mod-Pool. Basistafel-Funde im Atlasbaum freischalten.",
+          "hybrid": "Allgemeiner Mod-Pool. Basic Tablet Drops im Atlas Tree freischalten.",
+          "en": "Shared mod pool. Unlock Basic Tablet drops on the Atlas tree."
+        }
       }
     ],
     "presets": [
@@ -3306,13 +3456,17 @@
         "setup": "Run up to three Irradiated Tablets in the Map Device; use the fourth on an eligible City map with Industrial Improvements.",
         "basis": [
           "Start with a safe Waystone and one available tablet slot. The Cartographer roll helps replace the Waystone you spend.",
-          "Use Mountain Mastery and Propagating Secrets for Tablet drops. Use more slots once you can clear the additional difficulty."
-        ],
-        "veteran": [
+          "Use Mountain Mastery and Propagating Secrets for Tablet drops. Use more slots once you can clear the additional difficulty.",
           "3–4 Irradiated copies on a safe rare. Prioritise Waystones for the map pool and add Rares/Effectiveness only at stable clear speed.",
           "For tablet drops, use Mountain Mastery on Mountains or Propagating Secrets for 8% per affecting tablet. Propagating Secrets requires the Burning Monolith and applies to level 75+ areas. For a fourth slot, look for a City map with Industrial Improvements active.",
           "Use Jado's Partial Translations for 0–40% increased explicit Tablet effect. Doryani's Disengaged Safeties supplies Irradiation for a mixed setup.",
           "Ocean and Island nodes can count as another biome. Check the node's secondary biome before choosing a route."
+        ],
+        "veteran": [
+          "Prioritise Waystone drops on a safe rare.",
+          "Use Mountain Mastery or Propagating Secrets for Tablet drops.",
+          "Use Jado for Tablet effect and Doryani for Irradiation.",
+          "Check Ocean and Island secondary biomes."
         ],
         "priorities": [
           "waystone-quantity",
@@ -3334,12 +3488,15 @@
         "setup": "Use two to three compatible Tablets on a familiar layout. One source of Irradiation gives +1 monster level.",
         "basis": [
           "Start with pack size and magic monsters. Compare experience gained divided by time played across several maps of similar layouts. Include deaths and time spent between maps when comparing two setups.",
-          "Use a blue stone if recovery or boss fights feel unsafe. Move to a carefully rolled rare when you have enough defences."
-        ],
-        "veteran": [
+          "Use a blue stone if recovery or boss fights feel unsafe. Move to a carefully rolled rare when you have enough defences.",
           "Prioritise pack size, magic monsters and XP. Add Effectiveness only if kill time and net XP/hour still improve.",
           "Screen every Waystone for stacked damage, penetration, crit and recovery penalties. Leave additional random modifiers for farming.",
           "Use Tower reveals to plan a fast route. Tablet effects are applied per map in the device."
+        ],
+        "veteran": [
+          "Prioritise pack size and magic monsters. Compare net XP/h.",
+          "Check Waystones for stacked damage and recovery penalties.",
+          "Plan fast routes with Tower reveals."
         ],
         "priorities": [
           "pack-size",
@@ -3359,12 +3516,15 @@
         "setup": "Pick a league mechanic for the reward you need. Read its affix list below before investing in multiple copies.",
         "basis": [
           "Use Ritual for Omens and rerolls, Delirium for Simulacrum Splinters, or Abyss for Desecrated currency.",
-          "Take Breach when you can reliably stabilise it. Use an Overseer spirit roll only when you know the map boss."
-        ],
-        "veteran": [
+          "Take Breach when you can reliably stabilise it. Use an Overseer spirit roll only when you know the map boss.",
           "Stack the selected mechanic on a reliable rare. Sequence Ritual rerolls with enough Tribute to defer a jackpot.",
           "Match Delirium mirrors to your route; save stacked fog and empowered bosses for dedicated runs.",
           "Breach stabilisation is +1–2 rares in 0.5.5f. Abyss of Champions is +2–3 rares. Use eligible Overseer rolls for Azmeri Spirits."
+        ],
+        "veteran": [
+          "Stack one mechanic. Save Tribute to defer valuable Ritual rewards.",
+          "Save heavy Delirium for dedicated maps.",
+          "Target extra rares with Breach, Abyss or Azmeri Spirits."
         ],
         "priorities": [
           "ritual-rerolls",
@@ -3392,49 +3552,84 @@
         "label": "Waystone sustain",
         "tooltip": "Find Irradiated Tablets that increase the quantity of Waystones found in a map.",
         "pattern": "\"irradiated tablet\" \"\\d% increased quantity.*wayst\"",
-        "pattern_de": "\"bestrahlte tafel\" \"\\d% erhöhte menge.*wegsteine\""
+        "pattern_de": "\"bestrahlte tafel\" \"\\d% erhöhte menge.*wegsteine\"",
+        "compact_tooltip": {
+          "de": "Bestrahlte Tafeln → mehr Wegsteinfunde.",
+          "hybrid": "Irradiated Tablets → mehr Waystones.",
+          "en": "Irradiated Tablets → more Waystones."
+        }
       },
       {
         "id": "site-xp",
         "label": "Experience",
         "tooltip": "Find Irradiated Tablets with increased experience gain in the map.",
         "pattern": "\"irradiated tablet\" \" experience gain \"",
-        "pattern_de": "\"bestrahlte tafel\" \" erfahrungsgewinn in\""
+        "pattern_de": "\"bestrahlte tafel\" \" erfahrungsgewinn in\"",
+        "compact_tooltip": {
+          "de": "Bestrahlte Tafeln → mehr Erfahrung in der Karte.",
+          "hybrid": "Irradiated Tablets → mehr XP in der Map.",
+          "en": "Irradiated Tablets → more map experience."
+        }
       },
       {
         "id": "site-omens",
         "label": "Omens from Ritual",
         "tooltip": "Find Ritual Tablets whose modifier increases the chance for Ritual Favours to be Omens.",
         "pattern": "\"ritual tablet\" \"be omens\"",
-        "pattern_de": "\"ritual-tafel\" \"chance, omen\""
+        "pattern_de": "\"ritual-tafel\" \"chance, omen\"",
+        "compact_tooltip": {
+          "de": "Ritual-Tafeln → öfter Omen als Ritualgaben.",
+          "hybrid": "Ritual Tablets → öfter Omen als Favours.",
+          "en": "Ritual Tablets → favours more often roll Omens."
+        }
       },
       {
         "id": "site-depths",
         "label": "Abyssal Depths",
         "tooltip": "Find Abyss Tablets that increase the chance for an Abyss to lead to the Abyssal Depths.",
         "pattern": "\"abyss tablet\" \"to lead to\"",
-        "pattern_de": "\"abgrund-tafel\" \"tiefen zu\""
+        "pattern_de": "\"abgrund-tafel\" \"tiefen zu\"",
+        "compact_tooltip": {
+          "de": "Abgrund-Tafeln → höhere Chance auf Abgründige Tiefen.",
+          "hybrid": "Abyss Tablets → höhere Chance auf Abyssal Depths.",
+          "en": "Abyss Tablets → increased chance of Abyssal Depths."
+        }
       },
       {
         "id": "site-breach",
         "label": "Breach Pack Size",
         "tooltip": "Find Breach Tablets whose modifier adds larger monster packs inside Breaches.",
         "pattern": "\"breach tablet\" \"^breaches in \"",
-        "pattern_de": "\"riss-tafel\" \"^risse in \""
+        "pattern_de": "\"riss-tafel\" \"^risse in \"",
+        "compact_tooltip": {
+          "de": "Riss-Tafeln → größere Monstergruppen in Rissen.",
+          "hybrid": "Breach Tablets → größere Packs innerhalb der Breaches.",
+          "en": "Breach Tablets → larger packs inside Breaches."
+        }
       },
       {
         "id": "value",
         "label": "Useful tablet modifiers",
         "pattern": "\"tablet\" \"quantity of waystones|pack size|experience gain in map\"",
         "tooltip": "Paste the search in your stash. It highlights lines for Waystone quantity, pack size or experience. Read the complete item before choosing it.",
-        "pattern_de": "\"tafel\" \"menge gefundener wegsteine|gruppengröße|erfahrungsgewinn in der karte\""
+        "pattern_de": "\"tafel\" \"menge gefundener wegsteine|gruppengröße|erfahrungsgewinn in der karte\"",
+        "compact_tooltip": {
+          "de": "Suche in die Truhe einfügen → Wegsteinmenge, Gruppengröße, Erfahrung. Ganze Tafel vor Auswahl lesen.",
+          "hybrid": "Regex im Stash → Waystone Quantity, Pack Size, XP. Ganzes Tablet vor Auswahl lesen.",
+          "en": "Paste in stash → Waystone quantity, pack size, XP. Read the entire item before picking it."
+        }
       },
       {
         "id": "jackpot",
         "label": "Target league rewards",
         "pattern": "\"tablet\" \"chance to be omens|simulacrum splinters|1 additional abyss\"",
         "tooltip": "Look for Ritual Omens, Simulacrum Splinters or one additional Abyss. A reward from an Abyss Pit is a different modifier.",
-        "pattern_de": "\"tafel\" \"chance, omen zu sein|simulacrum-splitter|1 zusätzliche[nr]? abgr\""
+        "pattern_de": "\"tafel\" \"chance, omen zu sein|simulacrum-splitter|1 zusätzliche[nr]? abgr\"",
+        "compact_tooltip": {
+          "de": "Ritual-Omen, Simulacrum-Splitter, zusätzlicher Abgrund. Grubenbelohnungen sind ein eigener Mod.",
+          "hybrid": "Ritual Omens, Simulacrum Splinters, zusätzlicher Abyss. Pit Rewards sind ein eigener Mod.",
+          "en": "Ritual Omens, Simulacrum Splinters or extra Abyss. Pit rewards are a separate mod."
+        }
       },
       {
         "id": "danger",
@@ -3442,7 +3637,12 @@
         "pattern": "\"waystone\" \"monster damage penetrates|maximum player resistances|less recovery rate of life|monsters have [0-9]+% increased critical hit chance\"",
         "tooltip": "This search highlights four risks: monster elemental penetration, lower maximum player resistances, less recovery and increased monster critical hit chance. Read each stone for other dangerous combinations.",
         "danger": true,
-        "pattern_de": "\"wegstein\" \"monsterschaden durchdringt|maximale[nr]? spielerwiderstände|weniger lebens-, mana-|monster haben [0-9]+% erhöhte kritische trefferchance\""
+        "pattern_de": "\"wegstein\" \"monsterschaden durchdringt|maximale[nr]? spielerwiderstände|weniger lebens-, mana-|monster haben [0-9]+% erhöhte kritische trefferchance\"",
+        "compact_tooltip": {
+          "de": "Vier Risiken: Durchdringung, gesenkte maximale Widerstände, weniger Erholung, erhöhte Monster-Kritchance. Wegstein auf weitere Kombinationen prüfen.",
+          "hybrid": "Vier Risiken: Penetration, reduzierte Max Res, weniger Recovery und erhöhte Monster Crit Chance. Waystone auf weitere Kombinationen prüfen.",
+          "en": "Flags penetration, lower maximum resists, less recovery and higher monster crit chance. Check the full stone for other combinations."
+        }
       }
     ]
   },
@@ -3476,7 +3676,24 @@
         "waystones",
         "site-doryani",
         "reforge"
-      ]
+      ],
+      "compact": {
+        "de": [
+          "Doryanis Angebot und Truhe prüfen. Sicheren Wegstein als Reserve behalten.",
+          "Bei knappem Vorrat eine niedrige Karte mit sicheren Mods und bekanntem Boss spielen.",
+          "3 unverdorbene Wegsteine derselben Stufe am Umschmiedetisch kombinieren. Seltenheit egal."
+        ],
+        "hybrid": [
+          "Doryanis Shop und Stash prüfen. Sicheren Waystone als Reserve behalten.",
+          "Bei knappem Vorrat eine niedrigere Map mit sicheren Mods und bekanntem Boss spielen.",
+          "3 unverdorbene Waystones desselben Tiers an der Reforging Bench kombinieren. Rarity egal."
+        ],
+        "en": [
+          "Check Doryani and your stash. Keep one safe Waystone spare.",
+          "Low on stones? Run a lower tier with safe mods and a familiar boss.",
+          "Reforge 3 uncorrupted Waystones of the same tier. Rarity can differ."
+        ]
+      }
     },
     {
       "id": "campaign-boots",
@@ -3505,7 +3722,24 @@
       },
       "sources": [
         "site-crafting"
-      ]
+      ],
+      "compact": {
+        "de": [
+          "Stiefelziel: Bewegungsgeschwindigkeit und fehlende Resistenz.",
+          "Alte Stiefel behalten. Gegenstandsstufe und freie Affixe der neuen Basis prüfen.",
+          "Brauchbaren Wurf ausrüsten. Fehlt Bewegungsgeschwindigkeit, andere Basis nehmen."
+        ],
+        "hybrid": [
+          "Movement Speed und fehlende Resistance.",
+          "Alte Boots behalten. Itemlevel und freie Affixe der neuen Base prüfen.",
+          "Brauchbaren Roll ausrüsten. Fehlt Movement Speed, andere Base nehmen."
+        ],
+        "en": [
+          "Movement Speed + missing resistance.",
+          "Keep your old boots. Check the new base’s item level and open affixes.",
+          "Equip a usable roll. Missing Movement Speed? Try another base."
+        ]
+      }
     },
     {
       "id": "special-crafting-examples",
@@ -3535,7 +3769,24 @@
       "sources": [
         "site-omens",
         "site-expedition"
-      ]
+      ],
+      "compact": {
+        "de": [
+          "Omen → Auslöser und betroffene Affix-Seite vor Einsatz der Währung prüfen.",
+          "Überrest → passende Basis wählen. Runeneffekte und Kampfrisiko prüfen.",
+          "Logbuch → Truhen oder Runenmonster wählen. Effekte der Sprengroute lesen."
+        ],
+        "hybrid": [
+          "Omen → Trigger und betroffene Affix-Seite vor Einsatz der Currency prüfen.",
+          "Remnant → Base wählen. Runeneffekte und zusätzliche Monster-Mods prüfen.",
+          "Logbook → Truhen oder Runic Monsters wählen. Remnant-Effekte entlang der Route lesen."
+        ],
+        "en": [
+          "Omen → check trigger and affix side before using currency.",
+          "Remnant → choose a base and weigh rune effects against encounter risk.",
+          "Logbook → pick chests or Runic Monsters. Read the route’s Remnant effects."
+        ]
+      }
     },
     {
       "id": "first-atlas-gear",
@@ -3601,7 +3852,18 @@
       "sources": [
         "site-atlas",
         "item-level"
-      ]
+      ],
+      "compact": {
+        "de": [
+          "Platz und optional Build wählen → Basis, Präfix oder Suffix, Gegenstandsstufe prüfen. Ganze Pools unter Wissen → Affix-Datenbank."
+        ],
+        "hybrid": [
+          "Slot und optional Build wählen → Base, Prefix oder Suffix, Itemlevel prüfen. Ganze Pools unter Wissen → Affix-Datenbank."
+        ],
+        "en": [
+          "Pick slot and optional build → check base, prefix or suffix, and item level. Full pools in Knowledge → Affix database."
+        ]
+      }
     },
     {
       "id": "first-atlas-step",
@@ -3717,6 +3979,19 @@
   ],
   "localized_text": {
     "de": {
+      "Transmute and augment for two useful mods.": "Umwandeln und aufwerten für zwei gute Mods.",
+      "Regal and Exalt. One rare-crafting passive allows 3 mods, both allow 4.": "Hoheitliche und Erhabene Sphäre. Mit einem Tafel-Crafting-Knoten sind 3 Mods möglich, mit beiden 4.",
+      "Alchemy a spare. Reforge three matching Tablets of magic rarity or higher.": "Alchemie für eine Ersatztafel. Drei gleiche Tafeln ab magisch umschmieden.",
+      "Prioritise Waystone drops on a safe rare.": "Wegsteinfunde auf einem sicheren seltenen Wegstein priorisieren.",
+      "Use Mountain Mastery or Propagating Secrets for Tablet drops.": "Für Tafelfunde Gebirgsmeisterschaft oder den Fundbonus je Tafel nutzen.",
+      "Use Jado for Tablet effect and Doryani for Irradiation.": "Jado für Tafeleffekt und Doryani für Bestrahlung nutzen.",
+      "Check Ocean and Island secondary biomes.": "Zweitbiome von Ozean- und Inselknoten prüfen.",
+      "Prioritise pack size and magic monsters. Compare net XP/h.": "Gruppengröße und magische Monster priorisieren. Netto-EP/h vergleichen.",
+      "Check Waystones for stacked damage and recovery penalties.": "Wegsteine auf gestapelten Schaden und verringerte Erholung prüfen.",
+      "Plan fast routes with Tower reveals.": "Mit den aufgedeckten Turmkarten schnelle Routen planen.",
+      "Stack one mechanic. Save Tribute to defer valuable Ritual rewards.": "Eine Mechanik stapeln. Tribut für das Aufbewahren wertvoller Ritualgaben sparen.",
+      "Save heavy Delirium for dedicated maps.": "Starkes Delirium für separate Karten aufsparen.",
+      "Target extra rares with Breach, Abyss or Azmeri Spirits.": "Zusätzliche seltene Gegner über Riss, Abgrund oder Azmeri-Geister suchen.",
       "Back": "Zurück",
       "Previous": "Zurück",
       "Next": "Weiter",
@@ -4087,8 +4362,8 @@
       "+(20–23)% to Chaos Resistance": "+(20–23)% zu Chaoswiderstand",
       "+(16–19)% to Chaos Resistance": "+(16–19)% zu Chaoswiderstand",
       "Transmute a normal Tablet. Augment its open magic affix.": "Mache eine normale Tafel mit einer Umwandlungssphäre magisch. Füge mit einer Aufwertungssphäre einen zweiten Mod hinzu.",
-      "If both mods are useful, use a Regal when rare Tablet crafting is unlocked. Exalt until the permitted cap.": "Sind beide Mods gut und ist seltenes Crafting freigeschaltet, nutze eine Hoheitliche Sphäre. Mit einer Erhabenen Sphäre kannst du bis zum erlaubten Limit ergänzen.",
-      "Alchemy can reroll an eligible magic Tablet into a rare, or upgrade a normal one. Three matching unwanted tablets can be reforged.": "Die Sphäre der Alchemie kann eine zulässige normale oder magische Tafel selten machen. Drei gleiche Tafeln von mindestens magischer Seltenheit kannst du umschmieden.",
+      "If both mods are useful, use a Regal when rare Tablet crafting is unlocked. Exalt until the permitted cap.": "Sind beide Mods gut und ist seltenes Crafting freigeschaltet, nutze eine Hoheitliche Sphäre. Mit einer Erhabenen Sphäre kannst du bis zum erlaubten Limit ergänzen. Umgekehrte Transkription setzt den Abschluss des Brennenden Monolithen voraus. Teilübersetzung setzt den Sieg über den Endboss der Wegbereiter-Festung voraus. Jede der beiden zugewiesenen Fertigkeiten erlaubt die Herstellung seltener Tafeln. Mit einer sind bis zu drei explizite Modifikatoren möglich, mit beiden bis zu vier.",
+      "Alchemy can reroll an eligible magic Tablet into a rare, or upgrade a normal one. Three matching unwanted tablets can be reforged.": "Die Sphäre der Alchemie kann eine zulässige normale oder magische Tafel selten machen. Drei gleiche Tafeln von mindestens magischer Seltenheit kannst du umschmieden. Restnutzungen addieren sich bis zum Limit.",
       "Transmute + Aug. Keep two useful mods, then Regal + Exalt up to four with both rare-crafting Atlas nodes.": "Umwandlungs- und Aufwertungssphäre für zwei gute Mods. Danach Hoheitliche und Erhabene Sphäre bis zum Limit einsetzen.",
       "Alchemy a normal or magic spare; use the Reforging Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.": "Alchemie auf normaler oder magischer Ersatztafel. An der Umschmiedebank drei gleiche Tafeln, mindestens magisch. Restnutzungen addieren sich bis zum Limit.",
       "Use Alchemy on normal or magic Tablets once rare crafting is available. Reforge a bad rare Tablet with matching inputs. Check the in-game currency preview.": "Prüfe vor dem Verbrauch die Währungsvorschau. Für eine unbrauchbare seltene Tafel kommt das Umschmieden mit passenden Tafeln infrage.",
@@ -4207,7 +4482,7 @@
       "Place both fragments in the gate at the Burning Monolith. Defeat the Arbiter of Ash, inspect the Fourth Edict, take the lift and speak to Doryani.": "Setze beide Fragmente in das Tor am Brennenden Monolithen ein. Besiege den Richter der Asche, untersuche das Vierte Edikt und sprich nach der Aufzugfahrt mit Doryani.",
       "Aim for +50% while gearing and work towards 75%.": "Peile beim Ausrüsten +50 % an und arbeite auf 75 % hin.",
       "After the Arbiter of Ash, follow Doryani's quest to the Origin Tower. Be present for both boss kills and activate the Ancient Curiosity after each one to collect the Origin Spark in the Patriarch Halls and the Origin Cradle in the Matriarch Halls.": "Folge nach dem Richter der Asche Doryanis Aufgabe zum Turm des Ursprungs. Sei bei beiden Bosskämpfen bis zum Sieg anwesend und aktiviere danach jeweils die Uralte Kuriosität. Den Funken des Ursprungs findest du in den Hallen des Patriarchen, die Wiege des Ursprungs in den Hallen der Matriarchin.",
-      "Combine the two pieces at the reactor at the foot of the tower. Take the Origin Core up the lift and use it at the summit to fight the Arbiter of Divinity. The quest version advances the story and does not complete a Fortress section. A kill with a non-quest Origin Core completes the entire Precursor Fortress for the map owner.": "Kombiniere beide Teile am Reaktor am Fuß des Turms. Fahre mit dem Kern des Ursprungs nach oben und setze ihn auf der Spitze ein, um den Richter der Göttlichkeit zu bekämpfen. Mit dem Aufgabenkern setzt du die Geschichte fort. Ein Festungsabschnitt wird dadurch nicht abgeschlossen. Besiegst du den Richter mit einem gewöhnlichen Kern des Ursprungs, zählt die gesamte Festung für den Kartenbesitzer als abgeschlossen.",
+      "Combine the two pieces at the reactor at the foot of the tower. Take the Origin Core up the lift and use it at the summit to fight the Arbiter of Divinity. The quest version advances the story and does not complete a Fortress section. A kill with a non-quest Origin Core completes the entire Precursor Fortress for the map owner.": "Verbinde beide Teile im Wegbereiter-Reaktor am Fuß des Turms des Ursprungs. Fahre mit dem Kern des Ursprungs nach oben und setze ihn auf der Spitze ein, um den Richter der Göttlichkeit zu bekämpfen. Mit dem Aufgabenkern setzt du die Geschichte fort. Ein Festungsabschnitt wird dadurch nicht abgeschlossen. Besiegst du den Richter mit einem gewöhnlichen Kern des Ursprungs, zählt die gesamte Festung für den Kartenbesitzer als abgeschlossen.",
       "Irradiated Tablet": "Bestrahlte Tafel",
       "This helps with Waystone drops. It does not increase Tablet quantity. Check separate Atlas passives for that target.": "Dieser Wert hilft beim Nachschub an Wegsteinen. Für mehr Tafelfunde brauchst du eigene Atlasfertigkeiten, die deren Menge erhöhen.",
       "Ritual Tablet": "Ritual-Tafel",
@@ -4239,6 +4514,19 @@
       "The shared core is Whirling Slash in set 1 and Twister in set 2. For the full critical-strike support setup and boss rotation, open the Crit Swap variant in GuyThatDies’ linked endgame guide. Keep your previous cold setup until the switch works.": "Der gemeinsame Kern ist Wirbelnder Schlag in Set 1 und Wirbelwind in Set 2. Die vollständigen Unterstützungen für kritische Treffer und die Abfolge beim Boss stehen in der Variante „Crit Swap“ in GuyThatDies’ verlinktem Endspielguide. Behalte die bisherige Kälteausrüstung bis zum erfolgreichen Wechsel."
     },
     "hybrid": {
+      "Transmute and augment for two useful mods.": "Transmute und Augment für zwei gute Mods.",
+      "Regal and Exalt. One rare-crafting passive allows 3 mods, both allow 4.": "Regal und Exalt. Ein Rare Tablet Crafting Node erlaubt 3 Mods, beide erlauben 4.",
+      "Alchemy a spare. Reforge three matching Tablets of magic rarity or higher.": "Alchemy für ein Ersatz-Tablet. Drei gleiche Tablets ab Magic Rarity reforgen.",
+      "Prioritise Waystone drops on a safe rare.": "Waystone-Drops auf einem sicheren seltenen Waystone priorisieren.",
+      "Use Mountain Mastery or Propagating Secrets for Tablet drops.": "Für Tablet Drops Mountain Mastery oder Propagating Secrets nutzen.",
+      "Use Jado for Tablet effect and Doryani for Irradiation.": "Jado für Tablet-Effekt und Doryani für Irradiation nutzen.",
+      "Check Ocean and Island secondary biomes.": "Zweitbiome von Ocean- und Island-Nodes prüfen.",
+      "Prioritise pack size and magic monsters. Compare net XP/h.": "Pack Size und Magic Monsters priorisieren. Netto-XP/h vergleichen.",
+      "Check Waystones for stacked damage and recovery penalties.": "Waystones auf gestapelten Schaden und weniger Recovery prüfen.",
+      "Plan fast routes with Tower reveals.": "Mit Tower Reveals schnelle Routen planen.",
+      "Stack one mechanic. Save Tribute to defer valuable Ritual rewards.": "Eine Mechanik stapeln. Tribute für das Aufbewahren wertvoller Ritual Favours sparen.",
+      "Save heavy Delirium for dedicated maps.": "Starkes Delirium für separate Maps aufsparen.",
+      "Target extra rares with Breach, Abyss or Azmeri Spirits.": "Extra Rare Monsters über Breach, Abyss oder Azmeri Spirits suchen.",
       "Back": "Zurück",
       "Previous": "Zurück",
       "Next": "Weiter",
@@ -4405,8 +4693,8 @@
       "Tier 3–4 gives the Morphology Mechanism. It can replace up to two mods on an eligible corrupted Vaal Unique or exchange other eligible Uniques for a corrupted Unique of the same item class.": "Stufe 3–4 eröffnet den Morphology Mechanism. Er kann auf einem zulässigen verderbten Vaal-Unikat bis zu zwei Mods ersetzen oder andere geeignete Unikate gegen ein verderbtes Unikat der gleichen Gegenstandsklasse tauschen.",
       "T1 is the strongest natural tier for each listed base. iLvl is the base item level. Max Roll shows the upper unscaled value.": "Vergleich ausgewählter Mods und Gegenstandsstufen für Patch 0.5.5f. Prüfe in der Affix-Datenbank die tatsächliche Basis und den passenden Pool.",
       "Transmute a normal Tablet. Augment its open magic affix.": "Mache eine normale Tablet mit einer Orb of Transmutation magisch. Füge mit einer Orb of Augmentation einen zweiten Mod hinzu.",
-      "If both mods are useful, use a Regal when rare Tablet crafting is unlocked. Exalt until the permitted cap.": "Sind beide Mods gut und ist seltenes Crafting freigeschaltet, nutze eine Regal Orb. Mit einer Erhabenen Sphäre kannst du bis zum erlaubten Limit ergänzen.",
-      "Alchemy can reroll an eligible magic Tablet into a rare, or upgrade a normal one. Three matching unwanted tablets can be reforged.": "Die Orb of Alchemy kann eine zulässige normale oder magische Tablet selten machen. Drei gleiche Tablets von mindestens magischer Seltenheit kannst du umschmieden.",
+      "If both mods are useful, use a Regal when rare Tablet crafting is unlocked. Exalt until the permitted cap.": "Sind beide Mods gut und ist seltenes Crafting freigeschaltet, nutze eine Regal Orb. Mit einer Erhabenen Sphäre kannst du bis zum erlaubten Limit ergänzen. Für Reverse Transcription musst du den Burning Monolith abschließen. Für Partial Translation musst du den Pinnacle Boss der Precursor Fortress besiegen. Jeder belegte Node erlaubt Rare Tablet Crafting. Mit einem kannst du bis zu drei explizite Mods herstellen, mit beiden bis zu vier.",
+      "Alchemy can reroll an eligible magic Tablet into a rare, or upgrade a normal one. Three matching unwanted tablets can be reforged.": "Die Orb of Alchemy kann eine zulässige normale oder magische Tablet selten machen. Drei gleiche Tablets von mindestens magischer Seltenheit kannst du umschmieden. Restnutzungen addieren sich bis zum Limit.",
       "Transmute + Aug. Keep two useful mods, then Regal + Exalt up to four with both rare-crafting Atlas nodes.": "Umwandlungs- und Orb of Augmentation für zwei gute Mods. Danach Hoheitliche und Exalted Orb bis zum Limit einsetzen.",
       "Alchemy a normal or magic spare; use the Reforging Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.": "Alchemie auf normaler oder magischer Ersatztafel. An der Reforging Bench drei gleiche Tablets, mindestens magisch. Restnutzungen addieren sich bis zum Limit.",
       "Use Alchemy on normal or magic Tablets once rare crafting is available. Reforge a bad rare Tablet with matching inputs. Check the in-game currency preview.": "Prüfe vor dem Verbrauch die Währungsvorschau. Für eine unbrauchbare seltene Tablet kommt das Umschmieden mit passenden Tablets infrage.",
@@ -4460,7 +4748,7 @@
       "Place both fragments in the gate at the Burning Monolith. Defeat the Arbiter of Ash, inspect the Fourth Edict, take the lift and speak to Doryani.": "Setze beide Fragmente in das Tor am Burning Monolith ein. Besiege den Arbiter of Ash, untersuche das Fourth Edict und sprich nach der Aufzugfahrt mit Doryani.",
       "Aim for +50% while gearing and work towards 75%.": "Peile beim Gear-Ausbau +50 % an und arbeite auf 75 % hin.",
       "After the Arbiter of Ash, follow Doryani's quest to the Origin Tower. Be present for both boss kills and activate the Ancient Curiosity after each one to collect the Origin Spark in the Patriarch Halls and the Origin Cradle in the Matriarch Halls.": "Folge nach dem Arbiter of Ash Doryanis Quest zum Origin Tower. Sei bei beiden Bosskills anwesend und aktiviere danach jeweils die Ancient Curiosity. Der Origin Spark liegt in den Patriarch Halls und die Origin Cradle in den Matriarch Halls.",
-      "Combine the two pieces at the reactor at the foot of the tower. Take the Origin Core up the lift and use it at the summit to fight the Arbiter of Divinity. The quest version advances the story and does not complete a Fortress section. A kill with a non-quest Origin Core completes the entire Precursor Fortress for the map owner.": "Kombiniere beide Teile am Reactor am Fuß des Origin Tower. Nimm den Origin Core mit dem Lift zur Spitze und setze ihn dort für den Arbiter of Divinity ein. Mit dem Quest-Core setzt du die Story fort und schließt keinen Festungsabschnitt ab. Ein Kill mit einem regulären Origin Core schließt die gesamte Precursor Fortress für den Map Owner ab.",
+      "Combine the two pieces at the reactor at the foot of the tower. Take the Origin Core up the lift and use it at the summit to fight the Arbiter of Divinity. The quest version advances the story and does not complete a Fortress section. A kill with a non-quest Origin Core completes the entire Precursor Fortress for the map owner.": "Verbinde beide Teile im Precursor Reactor am Fuß des Origin Tower. Nimm den Origin Core mit dem Lift zur Spitze und setze ihn dort für den Arbiter of Divinity ein. Mit dem Quest-Core setzt du die Story fort und schließt keinen Festungsabschnitt ab. Ein Kill mit einem regulären Origin Core schließt die gesamte Precursor Fortress für den Map Owner ab.",
       "This helps with Waystone drops. It does not increase Tablet quantity. Check separate Atlas passives for that target.": "Dieser Mod hilft beim Waystone Sustain. Für mehr Tablet Drops brauchst du separate Atlas Passives mit Tablet Quantity.",
       "Using more than one Ritual Tablet adds an extra altar if the map has room. In party play, accompanying players cannot reroll their own reward selection.": "Mehr als ein Ritual Tablet fügt einen zusätzlichen Altar hinzu, wenn die Map Platz hat. Party-Mitglieder können ihre eigene Auswahl an Favours nicht rerollen.",
       "With the additional rare monsters modifier, stabilising the Breach spawns extra rare enemies. The pack size modifier serves a different purpose: larger Breach packs.": "Mit dem Mod für zusätzliche Rare Monsters spawnen diese beim Stabilisieren des Breach. Der Pack-Size-Mod vergrößert stattdessen die Breach-Packs.",
@@ -4482,9 +4770,26 @@
       "Once you allocate Kelari’s Deception, use the Command while the boss recovers. Use Ruzhan’s Trap for packs if your Ascendancy path grants it.": "Sobald du den Knoten Kelari’s Deception hast, setze den Command in einer Erholungsphase des Bosses ein. Für Clear kannst du Ruzhan’s Trap einsetzen, wenn dein Ascendancy-Pfad den Command freischaltet.",
       "The shared core is Whirling Slash in set 1 and Twister in set 2. For the full critical-strike support setup and boss rotation, open the Crit Swap variant in GuyThatDies’ linked endgame guide. Keep your previous cold setup until the switch works.": "Der gemeinsame Kern ist Whirling Slash in Set 1 und Twister in Set 2. Öffne für die vollständigen Crit-Supports und die Bossrotation die Variante „Crit Swap“ in GuyThatDies’ verlinktem Endgame-Guide. Behalte dein Kälte-Setup, bis die neue Variante funktioniert."
     },
-    "en": {}
+    "en": {
+      "Combine the two pieces at the reactor at the foot of the tower. Take the Origin Core up the lift and use it at the summit to fight the Arbiter of Divinity. The quest version advances the story and does not complete a Fortress section. A kill with a non-quest Origin Core completes the entire Precursor Fortress for the map owner.": "Combine both pieces in the Precursor Reactor at the foot of the Origin Tower. Take the Origin Core up the lift and use it at the summit to fight the Arbiter of Divinity. The quest version advances the story and does not complete a Fortress section. A kill with a non-quest Origin Core completes the entire Precursor Fortress for the map owner.",
+      "If both mods are useful, use a Regal when rare Tablet crafting is unlocked. Exalt until the permitted cap.": "If both mods are useful, use a Regal when rare Tablet crafting is unlocked. Exalt until the permitted cap. Reverse Transcription requires completing the Burning Monolith. Partial Translation requires defeating the Precursor Fortress pinnacle boss. Either allocated passive enables rare tablet crafting. With one you can craft up to three explicit modifiers; with both, up to four.",
+      "Alchemy can reroll an eligible magic Tablet into a rare, or upgrade a normal one. Three matching unwanted tablets can be reforged.": "Alchemy can reroll an eligible magic Tablet into a rare, or upgrade a normal one. Three matching unwanted tablets can be reforged. Reforge matching Tablets of magic rarity or higher. Their remaining uses combine up to the cap."
+    }
   },
   "checklist_keys": {
+    "Transmute and augment for two useful mods.": "Transmute + Aug. Keep two useful mods, then Regal + Exalt up to four with both rare-crafting Atlas nodes.",
+    "Regal and Exalt. One rare-crafting passive allows 3 mods, both allow 4.": "Reverse Transcription and Partial Translation each grant +1 max modifier and enable rare crafting when allocated. Defeat Ash on the way to those nodes.",
+    "Alchemy a spare. Reforge three matching Tablets of magic rarity or higher.": "Alchemy a normal or magic spare; use the Reforging Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.",
+    "Prioritise Waystone drops on a safe rare.": "3–4 Irradiated copies on a safe rare. Prioritise Waystones for the map pool and add Rares/Effectiveness only at stable clear speed.",
+    "Use Mountain Mastery or Propagating Secrets for Tablet drops.": "For actual Tablet sustain: Mountain Mastery (+50% in Mountains) and Propagating Secrets (+8% per affecting Tablet). Route to eligible Cities for slot four.",
+    "Use Jado for Tablet effect and Doryani for Irradiation.": "Use Jado's Partial Translations for 0–40% increased explicit Tablet effect. Doryani's Disengaged Safeties supplies Irradiation for a mixed setup.",
+    "Check Ocean and Island secondary biomes.": "Ocean and Island nodes can count as another biome. Check the node's secondary biome before choosing a route.",
+    "Prioritise pack size and magic monsters. Compare net XP/h.": "Prioritise pack size, magic monsters and XP. Add Effectiveness only if kill time and net XP/hour still improve.",
+    "Check Waystones for stacked damage and recovery penalties.": "Screen every Waystone for stacked damage, penetration, crit and recovery penalties. Leave additional random modifiers for farming.",
+    "Plan fast routes with Tower reveals.": "Use Tower reveals to plan a fast route. Tablet effects are applied per map in the device.",
+    "Stack one mechanic. Save Tribute to defer valuable Ritual rewards.": "Stack the selected mechanic on a reliable rare. Sequence Ritual rerolls with enough Tribute to defer a jackpot.",
+    "Save heavy Delirium for dedicated maps.": "Match Delirium mirrors to your route; save stacked fog and empowered bosses for dedicated runs.",
+    "Target extra rares with Breach, Abyss or Azmeri Spirits.": "Breach stabilisation is +1–2 rares in 0.5.5f. Abyss of Champions is +2–3 rares. Use eligible Overseer rolls for Azmeri Spirits.",
     "Industrial Improvements grants an additional tablet slot on City maps in level 75+ areas. The passive requires completing the Burning Monolith. With three regular slots you can use four tablets.": "Industrial Improvements grants a fourth slot on eligible City maps with three baseline slots.",
     "Pick the lowest safe tier that can drop your target base at the required item level. For example, a tier 15 map is area level 79. Irradiation adds one monster level and a unique boss drop adds two item levels, so the boss can drop item level 82 boots. That unlocks the 35% movement speed roll on eligible boots without guaranteeing it.": "Repeat fresh maps at the fastest safe tier that can drop the base you need. Check its item level before crafting. Reaching the threshold adds a possible roll.",
     "In the Ziggurat Refuge, ask Doryani for a Waystone. Identify it, read the modifiers and open a connected map. Defeat its boss to complete it.": "Reach The Ziggurat Refuge, speak to Doryani, and open your first map.",
@@ -4504,5 +4809,199 @@
     "For tablet drops, use Mountain Mastery on Mountains or Propagating Secrets for 8% per affecting tablet. Propagating Secrets requires the Burning Monolith and applies to level 75+ areas. For a fourth slot, look for a City map with Industrial Improvements active.": "For actual Tablet sustain: Mountain Mastery (+50% in Mountains) and Propagating Secrets (+8% per affecting Tablet). Route to eligible Cities for slot four.",
     "Start with pack size and magic monsters. Compare experience gained divided by time played across several maps of similar layouts. Include deaths and time spent between maps when comparing two setups.": "Start with pack size and magic monsters. Compare how quickly you finish maps before adding tougher monsters.",
     "Reverse Transcription requires completing the Burning Monolith. Partial Translation requires defeating the Precursor Fortress pinnacle boss. Either allocated passive enables rare tablet crafting. With one you can craft up to three explicit modifiers; with both, up to four.": "Reverse Transcription and Partial Translation each grant +1 max modifier and enable rare crafting when allocated. Defeat Ash on the way to those nodes."
+  },
+  "compact_farming": {
+    "rule": {
+      "de": "Niedrigste sichere Kartenstufe für die benötigte Basis. Beispiel: T15 mit Bestrahlung und Kartenboss → Stiefel der Gegenstandsstufe 82, 35 % Bewegungsgeschwindigkeit möglich.",
+      "hybrid": "Niedrigstes sicheres Tier für das nötige Base-iLvl. Beispiel: T15 mit Irradiation und Map Boss → iLvl 82 Boots, 35 % Movement Speed möglich.",
+      "en": "Run the lowest safe tier for your target base. Irradiated T15 boss → iLvl 82 boots, eligible for 35% Movement Speed."
+    },
+    "drop_note": {
+      "de": "Fundstufe: normal/magisch = Monsterstufe, selten +1, einzigartiger Boss +2. Bestrahlung: +1 Monsterstufe.",
+      "hybrid": "Drop-iLvl: normal/magic = Monster Level, rare +1, unique Boss +2. Irradiation: +1 Monster Level.",
+      "en": "Drop iLvl: normal/magic = monster level, rare +1, unique boss +2. Irradiation: +1 monster level."
+    },
+    "early_note": {
+      "de": "Gegenstandsstufe 41: +2 Kreaturen auf Helmen, +2 Nahkampf auf Handschuhen, +2 Zauber auf Foki. Mittlere Fertigkeitswürfe auf Waffen ab 55.",
+      "hybrid": "iLvl 41: +2 Minion auf Helm, +2 Melee auf Handschuhen, +2 Spell auf Focus. Mittlere +Skill-Rolls auf Waffen ab 55.",
+      "en": "iLvl 41: +2 Minion helmets, +2 Melee gloves, +2 Spell foci. Mid-tier weapon skill mods from iLvl 55."
+    }
+  },
+  "quest_step_compact": {
+    "atlas-precursors.start": {
+      "de": "Wegstein bei Doryani in der Zikkurat-Zuflucht holen → erreichbare Karte öffnen.",
+      "hybrid": "Waystone bei Doryani im Ziggurat Refuge holen → erreichbare Map öffnen.",
+      "en": "Doryani at Ziggurat Refuge → take a Waystone and open a connected map."
+    },
+    "atlas-precursors.tower": {
+      "de": "Ersten Wegbereiter-Turm abschließen → über die Uralte Pforte zum Brennenden Monolithen.",
+      "hybrid": "Ersten Precursor Tower abschließen → Ancient Gateway → Burning Monolith.",
+      "en": "Clear your first Precursor Tower → Ancient Gateway → Burning Monolith."
+    },
+    "atlas-precursors.western": {
+      "de": "Westroute → bei der Niederlage von Graf Geonor in der Westlichen Rätselkammer dabei sein → Uraltes Krisenfragment.",
+      "hybrid": "Westroute → bei Geonors Kill in der Western Enigma Chamber dabei sein → Ancient Crisis Fragment.",
+      "en": "West route → be present for Count Geonor’s defeat → collect the Ancient Crisis Fragment."
+    },
+    "atlas-precursors.eastern": {
+      "de": "Ostroute → bei Doryanis Niederlage in der Östlichen Rätselkammer dabei sein → Verwittertes Krisenfragment.",
+      "hybrid": "Ostroute → bei Doryanis Kill in der Eastern Enigma Chamber dabei sein → Weathered Crisis Fragment.",
+      "en": "East route → be present for Doryani’s defeat → collect the Weathered Crisis Fragment."
+    },
+    "atlas-precursors.ash": {
+      "de": "Monolith → beide Fragmente → Richter der Asche besiegen → Viertes Edikt → Aufzug zu Doryani.",
+      "hybrid": "Burning Monolith → beide Fragments → Arbiter of Ash → Fourth Edict → Aufzug zu Doryani.",
+      "en": "Both fragments at the Monolith → defeat the Arbiter of Ash → Fourth Edict → lift to Doryani."
+    },
+    "atlas-precursors.patriarch": {
+      "de": "Turm → Hallen des Patriarchen → Phyx besiegen → an der Uralten Kuriosität den Funken holen.",
+      "hybrid": "Origin Tower → Patriarch Halls → Phyx besiegen → Origin Spark an der Ancient Curiosity.",
+      "en": "Origin Tower → Patriarch Halls → defeat Phyx → Origin Spark at the Ancient Curiosity."
+    },
+    "atlas-precursors.matriarch": {
+      "de": "Turm → Hallen der Matriarchin → bei Phyas Niederlage dabei sein → Wiege des Ursprungs.",
+      "hybrid": "Origin Tower → Matriarch Halls → bei Phyas Kill dabei sein → Origin Cradle.",
+      "en": "Origin Tower → Matriarch Halls → be present for Phya’s defeat → Origin Cradle."
+    },
+    "atlas-precursors.divinity": {
+      "de": "Reaktor → Kern des Ursprungs herstellen → oben im Turm den Richter der Göttlichkeit besiegen.",
+      "hybrid": "Reactor → Origin Core herstellen → oben im Tower den Arbiter of Divinity besiegen.",
+      "en": "Combine both parts at the reactor → use the Origin Core atop the tower → defeat the Arbiter of Divinity."
+    },
+    "atlas-doryani.nexus": {
+      "de": "Verderbter Nexus → Quelle der Verderbtheit zerstören → bei Doryani die Meisterreihe starten.",
+      "hybrid": "Corrupted Nexus → Verderbnisquelle zerstören → Master-Pfad bei Doryani starten.",
+      "en": "Corrupted Nexus → destroy the source → speak to Doryani to start his Master quest."
+    },
+    "atlas-doryani.next": {
+      "de": "Zwei weitere Nexusgebiete → beide Quellen zerstören → zu Doryani zurück.",
+      "hybrid": "Zwei weitere Nexus-Maps → beide Quellen zerstören → zu Doryani zurück.",
+      "en": "Destroy the sources in two more Nexus areas → report to Doryani."
+    },
+    "atlas-doryani.fury": {
+      "de": "Markierte Energiequelle aufsuchen → Fleischgewordenen Zorn besiegen.",
+      "hybrid": "Markierte Energiequelle → Immured Fury besiegen.",
+      "en": "Reach the marked energy source → defeat the Immured Fury."
+    },
+    "atlas-hilda.camp": {
+      "de": "Hildas Lagerplatz südwestlich des Starts → Jagd bei Hilda annehmen.",
+      "hybrid": "Hilda’s Campsite südwestlich vom Start → Jagd annehmen.",
+      "en": "Hilda’s Campsite southwest of the start → accept her hunt."
+    },
+    "atlas-hilda.hunt": {
+      "de": "Vier Große Bestien nacheinander besiegen. Zwischen den Jagden mit Hilda sprechen.",
+      "hybrid": "Vier Great Beasts besiegen. Zwischen den Jagden zu Hilda zurück.",
+      "en": "Defeat four Great Beasts. Speak to Hilda between hunts."
+    },
+    "atlas-jado.vault": {
+      "de": "Versiegeltes Gewölbe nahe dem Start → Anomaliekarte abschließen → zu Jado.",
+      "hybrid": "Sealed Vault nahe dem Start → Anomaly Map abschließen → zu Jado.",
+      "en": "Sealed Vault near the start → clear the anomaly map → speak to Jado."
+    },
+    "atlas-jado.others": {
+      "de": "Jadeinseln, Heiliges Reservoir und Verfallenes Herrenhaus abschließen. Rest im Journal prüfen.",
+      "hybrid": "Jade Isles, Sacred Reservoir und Derelict Mansion abschließen. Rest im Questlog prüfen.",
+      "en": "Clear Jade Isles, Sacred Reservoir and Derelict Mansion. Check the journal for remaining objectives."
+    },
+    "atlas-delirium.madox": {
+      "de": "Ältesten Madox befreien → Deliriumspiegel überstehen → an der Verwelkten Weide den seltsamen Baum untersuchen → mit Madox sprechen.",
+      "hybrid": "Elder Madox befreien → Delirium Mirror überstehen → an der Withered Willow den Strange Tree untersuchen → mit Madox sprechen.",
+      "en": "Free Elder Madox → survive the Delirium Mirror → inspect the Strange Tree at The Withered Willow → speak to Madox."
+    },
+    "atlas-delirium.bosses": {
+      "de": "Delirium-Tafel bei Madox holen → fünf deliriöse Kartenbosse besiegen → zurück zu Madox.",
+      "hybrid": "Delirium Tablet holen → fünf Delirious Map Bosses → zurück zu Madox.",
+      "en": "Get Madox’s Delirium Tablet → defeat five Delirious map bosses → return."
+    },
+    "atlas-delirium.instill": {
+      "de": "Karaffe des Wahnsinns → Amulett und drei Flüssige Emotionen einsetzen → Rezept prüfen und weihen.",
+      "hybrid": "Decanter of Madness → Amulet und drei Liquid Emotions einsetzen → Rezept prüfen und Anoint bestätigen.",
+      "en": "Decanter of Madness → insert an eligible amulet and three Liquid Emotions → check and confirm the recipe."
+    },
+    "atlas-delirium.mirror": {
+      "de": "Großer Spiegel → Kartenboss und Spiegelbild besiegen → Nebelgebiet am Spiegel wählen.",
+      "hybrid": "Grand Mirror → Map Boss und Spiegelbild besiegen → Fog-Gebiet am Mirror wählen.",
+      "en": "Grand Mirror → defeat the map boss and its reflection → pick an Atlas area to shroud."
+    },
+    "atlas-delirium.raven": {
+      "de": "Nebelkarten → Simulakrum-Wellen überstehen → Reflexion des Rabens am Spiegel der Weide einsetzen → Rabenschwindler im Parakosmos.",
+      "hybrid": "Fog-Maps → Simulacrum-Waves überstehen → Raven’s Reflection am Mirror der Willow einsetzen → Raven Trickster im Paracosm.",
+      "en": "Run fog maps → survive Simulacrum waves → use Raven’s Reflection at the Willow’s mirror → fight the Raven Trickster."
+    },
+    "atlas-ritual.aoife": {
+      "de": "Aoife treffen → Kartenrituale abschließen → Caer Tarth westlich vom Start.",
+      "hybrid": "Aoife treffen → Map-Rituals abschließen → Caer Tarth westlich vom Start.",
+      "en": "Meet Aoife → finish a map’s rituals → Caer Tarth west of the start."
+    },
+    "atlas-ritual.king": {
+      "de": "Audienz mit dem König → Kern des Nichts aufdecken → König in den Nebeln besiegen → Kopf zum Abbild in Caer Tarth.",
+      "hybrid": "An Audience with the King → Crux of Nothingness → King in the Mists besiegen → Kopf zum Effigy in Caer Tarth.",
+      "en": "Earn An Audience with the King → Crux of Nothingness → defeat the King in the Mists → head to Caer Tarth’s effigy."
+    },
+    "atlas-ritual.effigy": {
+      "de": "Fünf Karten am Abbild wählen → Ritualteile sammeln und einsetzen → zum Bodach.",
+      "hybrid": "Fünf Maps am Effigy wählen → Teile aus Rituals einsetzen → zum Bodach.",
+      "en": "Choose five maps at the effigy → gather and return ritual pieces → reach the Bodach."
+    },
+    "atlas-breach.ailith": {
+      "de": "Riss mit Ailith stabilisieren und Gegner besiegen → Kloster der Hüter im Süden → Fruchtkeim am Genesisbaum.",
+      "hybrid": "Breach mit Ailith stabilisieren → Monastery of the Keepers im Süden → Wombgift am Genesis Tree.",
+      "en": "Stabilise Ailith’s Breach and defeat the enemies → Monastery of the Keepers south → Wombgift at the Genesis Tree."
+    },
+    "atlas-breach.stone": {
+      "de": "Fünf Risse stabilisieren → Ailiths Riss-Stein in die Riss-Stadt → Schwarmgeborene bekämpfen.",
+      "hybrid": "Fünf Breaches stabilisieren → mit Ailiths Breachstone zur Breach City → gegen Hiveborn kämpfen.",
+      "en": "Stabilise five Breaches → use Ailith’s Breachstone to reveal the Breach city → fight the Hiveborn."
+    },
+    "atlas-breach.cocoon": {
+      "de": "Schwarmfestung → Esh und Tul besiegen → Kokon zum Träumer → Xesht im Verzerrten Reich.",
+      "hybrid": "Hive Fortress → Esh und Tul besiegen → Breachlord Sac zum Dreamer → Xesht in der Twisted Domain.",
+      "en": "Hive Fortress → defeat Esh and Tul’s remnants → Sac to the Dreamer → Xesht in the Twisted Domain."
+    },
+    "atlas-abyss.well": {
+      "de": "Lauernde Kreatur → Brunnen der Seelen → nördliche Abgründige Wunden schließen → Dunkles Reich.",
+      "hybrid": "Lurking Creature → Well of Souls → nördliche Abyssal Wounds schließen → Dark Domain.",
+      "en": "Lurking Creature → Well of Souls → close northern Abyssal Wounds → Dark Domain."
+    },
+    "atlas-abyss.vandroth": {
+      "de": "Vandroth besiegen → zum Brunnen zurück → südliche und östliche Wunden schließen → Tasgul in der Lichtlosen Leere.",
+      "hybrid": "Vandroth besiegen → zum Well zurück → südliche und östliche Wounds schließen → Tasgul im Lightless Void.",
+      "en": "Defeat Vandroth → return to the Well → close south and east wounds → Tasgul in the Lightless Void."
+    },
+    "atlas-abyss.kulemak": {
+      "de": "Nach Tasgul Kulemaks Einladung mitnehmen → am Brunnen der Seelen zum Gefäß von Kulemak.",
+      "hybrid": "Nach Tasgul Kulemak’s Invitation mitnehmen → am Well of Souls zum Vessel of Kulemak.",
+      "en": "After Tasgul, take Kulemak’s Invitation → Well of Souls → Vessel of Kulemak."
+    },
+    "atlas-expedition.kingsmarch": {
+      "de": "Farrow in der Zikkurat-Zuflucht → Ruinen von Königsmark im Südosten → Makorus Logbuch.",
+      "hybrid": "Farrow im Ziggurat Refuge → Ruins of Kingsmarch im Südosten → Makoru’s Logbook.",
+      "en": "Farrow at Ziggurat Refuge → Ruins of Kingsmarch southeast of the start → Makoru’s Logbook."
+    },
+    "atlas-expedition.islands": {
+      "de": "Logbuch → Inselroute → Gwennen suchen. Bossfolge: Medved → Vorana → Uhtred → Olroth.",
+      "hybrid": "Logbook → Inselroute → Gwennen suchen. Bossfolge: Medved → Vorana → Uhtred → Olroth.",
+      "en": "Logbook → island route → find Gwennen. Bosses: Medved → Vorana → Uhtred → Olroth."
+    },
+    "atlas-expedition.meteor": {
+      "de": "Nach Olroth Triskelion bei Dannig richten → Barriere öffnen → Abnormität am Meteoriten besiegen → zurück zu Dannig.",
+      "hybrid": "Nach Olroth Shattered Triskelion bei Dannig richten → Barriere öffnen → Aberration am Meteoriten besiegen → zurück zu Dannig.",
+      "en": "After Olroth, have Dannig restore the Triskelion → remove barrier → defeat the meteor’s Aberration → return."
+    },
+    "atlas-temple.lira": {
+      "de": "Tempelreihe kann in der Kampagne starten. Im Atlas: Lira Vaal im Nordosten → Leuchtfeuer für die Tempelkonsole.",
+      "hybrid": "Tempelreihe kann in der Kampagne starten. Im Atlas: Lira Vaal im Nordosten → Beacons für die Temple Console.",
+      "en": "May start in campaign. In Atlas: Lira Vaal northeast → gather Vaal Beacon energy for the Temple Console."
+    },
+    "atlas-temple.architect": {
+      "de": "An der Konsole Route zu Xipocado planen → ihn im Tempel ab Gebietsstufe 75 besiegen → Königliches Vorzimmer platzieren.",
+      "hybrid": "An der Console Route zu Xipocado planen → im Temple ab Area Level 75 besiegen → Royal Access Chamber platzieren.",
+      "en": "Plan a route to Xipocado → defeat him in a level 75+ Temple → place the Royal Access Chamber at his console."
+    },
+    "atlas-temple.atziri": {
+      "de": "Königliches Vorzimmer → Atziris Kammer → Atziri folgen → Gewölbe mit Medaillon öffnen.",
+      "hybrid": "Royal Access Chamber → Atziri folgen → Vault mit Medallion öffnen.",
+      "en": "Royal Access Chamber → follow Atziri through the fight → open the vault with her medallion."
+    }
   }
 }

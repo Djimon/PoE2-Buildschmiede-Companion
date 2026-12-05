@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 from poe2_overlay_controls import ClickTargets, InputRegion
+from poe2_overlay_theme_art import status_color
 
 
 SEGMENT_LABELS = {
@@ -310,7 +311,7 @@ class SpeedrunHUD:
             diff = row["delta"]
             sign = "−" if diff is not None and diff < 0 else "+"
             diff_text = sign + duration(abs(diff)) if diff is not None else "–"
-            diff_color = ("#a0ee7d" if diff < 0 else "#ffbdb0") if diff else color
+            diff_color = status_color(theme, "#a0ee7d" if diff < 0 else "#ffbdb0") if diff else color
             delta.configure(text=diff_text, fg=diff_color, bg=background)
             best.configure(text=duration(row["best"]), fg=color, bg=background)
         totals = "Best segments" if english else "Beste Abschnitte"

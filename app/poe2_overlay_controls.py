@@ -58,6 +58,79 @@ class GuideAreaTitle(_GuidePointerTarget, tk.Button):
     pass
 
 
+def rounded_rect_points(left, top, right, bottom, radius):
+    r = min(radius, (right - left) / 2, (bottom - top) / 2)
+    return (left + r, top, right - r, top, right - r, top, right, top, right, top + r,
+            right, bottom - r, right, bottom - r, right, bottom, right - r, bottom,
+            left + r, bottom, left + r, bottom, left, bottom, left, bottom - r, left, top + r,
+            left, top + r, left, top, left + r, top)
+
+
+class RoundedSurface(tk.Canvas):
+    """Draw a rounded edge around ordinary Tk content and controls."""
+
+    def __init__(self, parent, *, bg, fill, border, radius=5, inset=3, border_inset=1):
+        minimum = 2 * inset + 2
+        super().__init__(parent, bg=bg, bd=0, highlightthickness=0, width=minimum, height=minimum, takefocus=False)
+        self.fill = fill
+        self.border = border
+        self.radius = radius
+        self.inset = inset
+        self.border_inset = border_inset
+        self.overlay_control = None
+        self.focus_color = None
+        self.focused = False
+        self.body = tk.Frame(self, bg=fill, bd=0, highlightthickness=0)
+        self.shape = self.create_polygon(0, 0, 0, 0, fill=fill, outline=border, smooth=True, splinesteps=16)
+        # Packing propagates the natural size even before this card becomes visible.
+        self.body.pack(fill="x", expand=True, padx=inset, pady=inset)
+        self.bind("<Configure>", self._layout)
+        if isinstance(parent, FlowRow):
+            self.body.bind("<Configure>", parent.reflow)
+
+    def set_colors(self, *, bg=None, fill=None, border=None):
+        if bg is not None:
+            self.configure(bg=bg)
+        if fill is not None:
+            self.fill = fill
+            self.body.configure(bg=fill)
+        if border is not None:
+            self.border = border
+        self._paint()
+
+    def set_inset(self, inset):
+        if inset != self.inset:
+            self.inset = inset
+            self.body.pack_configure(padx=inset, pady=inset)
+            self._layout()
+
+    def activate(self, button, *, focus_color=None):
+        self.overlay_control = button
+        self.focus_color = focus_color
+        self.configure(cursor="hand2")
+        button.bind("<FocusIn>", lambda _: self._focus(True), add="+")
+        button.bind("<FocusOut>", lambda _: self._focus(False), add="+")
+        self.bind("<ButtonRelease-1>", lambda event: button.invoke()
+                  if 0 <= event.x < self.winfo_width() and 0 <= event.y < self.winfo_height() else None)
+
+    def _focus(self, focused):
+        self.focused = focused
+        self._paint()
+
+    def _paint(self):
+        border = self.border
+        if self.focused and self.overlay_control:
+            border = self.focus_color or self.overlay_control.cget("highlightcolor")
+        self.itemconfigure(self.shape, fill=self.fill, outline=border)
+
+    def _layout(self, _event=None):
+        width, height = self.winfo_width(), self.winfo_height()
+        if width <= 2 * self.inset or height <= 2 * self.inset:
+            return
+        edge = self.border_inset
+        self.coords(self.shape, *rounded_rect_points(edge, edge, width - edge - 1, height - edge - 1, self.radius))
+
+
 class AutoHideScrollbar(ttk.Scrollbar):
     """A grid-managed scrollbar that only appears for overflowing content."""
 
@@ -289,6 +362,7 @@ class SettingsSearch(tk.Frame):
     def __init__(self, parent, pages, page_names, select_page, viewport, sheet, px, normalize, aliases):
         super().__init__(parent)
         self.pages, self.page_names = pages, page_names
+        self.page_actions = {}
         self.select_page = select_page
         self.viewport, self.sheet = viewport, sheet
         self.px, self.normalize = px, normalize
@@ -439,7 +513,10 @@ class SettingsSearch(tk.Frame):
         seen = set()
         for key, page in self.pages.items():
             name = self.page_names[key][self.english]
-            for title, group, label, target, choices in self._entries(page):
+            entries = list(self._entries(page))
+            if action := self.page_actions.get(key):
+                entries.insert(0, (self._label(action), "", action, action, ()))
+            for title, group, label, target, choices in entries:
                 if not title:
                     continue
                 entry = key, title, group
@@ -505,6 +582,9 @@ class SettingsSearch(tk.Frame):
         self.reveal_job = None
         self.update_idletasks()
         if not target.winfo_viewable():
+            return
+        if target in self.page_actions.values():
+            target.focus_set()
             return
         sheet_x, sheet_y = self.sheet.winfo_rootx(), self.sheet.winfo_rooty()
         pad = self.px(2)
@@ -626,10 +706,11 @@ class SearchCategories(tk.Frame):
 class FlowRow(tk.Frame):
     """Wrap controls within the width already assigned by the surrounding pane."""
 
-    def __init__(self, parent, *, bg, gap=4, distribute=False, max_columns=None):
+    def __init__(self, parent, *, bg, gap=4, distribute=False, max_columns=None, balance=False):
         super().__init__(parent, bg=bg, height=1)
         self.distribute = distribute
         self.max_columns = max_columns
+        self.balance = balance
         self.gap = gap
         self.pending = None
         self.bind("<Configure>", self.reflow)
@@ -648,6 +729,9 @@ class FlowRow(tk.Frame):
             minimum = max(child.winfo_reqwidth() for child in children)
             columns = max(1, min(len(children), self.max_columns or len(children),
                                  (available + self.gap) // (minimum + self.gap)))
+            if self.balance:
+                rows = (len(children) + columns - 1) // columns
+                columns = (len(children) + rows - 1) // rows
             height = max(child.winfo_reqheight() for child in children)
             for start in range(0, len(children), columns):
                 row = children[start:start+columns]
@@ -734,6 +818,9 @@ class AttributeGradientButton(ttk.Button):
 
 
 class ClickTargets:
+    ALPHA = 1
+    FILL = "#020202"  # Different from the Windows color key (#010101).
+
     def __init__(self, guide, *, locked_controls=()):
         self.guide = guide
         self.locked_controls = locked_controls
@@ -742,6 +829,8 @@ class ClickTargets:
         self.window.withdraw()
         self.window.overrideredirect(True)
         self.window.attributes("-topmost", True)
+        # Set Tk's opacity before the window can map or recreate its native wrapper.
+        self.window.attributes("-alpha", self.ALPHA / 255)
         self.canvas = tk.Canvas(self.window, bg=guide.hud_bg, bd=0, highlightthickness=0, cursor="hand2")
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<ButtonPress-1>", self._press)
@@ -796,6 +885,10 @@ class ClickTargets:
         rect = max(a, clip[0]), max(b, clip[1]), min(c, clip[2]), min(d, clip[3])
         if rect[0] >= rect[2] or rect[1] >= rect[3]:
             return
+        control = getattr(widget, "overlay_control", None)
+        if control is not None and control.winfo_ismapped() and str(control.cget("state")) != "disabled":
+            yield control, rect
+            return
         interactive = (isinstance(widget, (tk.Button, ttk.Button, ttk.Combobox))
                        or callable(getattr(widget, "invoke", None))
                        or callable(getattr(widget, "overlay_pointer", None)))
@@ -831,7 +924,7 @@ class ClickTargets:
         if handle != self.native_handle:
             # Apply the colour key and input style to the mapped wrapper. Tk
             # can recreate it after deiconify or when reconfiguring the HUD.
-            self.native.set_click_mode(self.window, False, no_activate=True, alpha=1, owner=self.guide.window)
+            self.native.set_click_mode(self.window, False, no_activate=True, alpha=self.ALPHA, owner=self.guide.window)
             self.native_handle = handle
             self.signature = None
         x, y, right, bottom = self._size(self.guide.window)
@@ -841,14 +934,21 @@ class ClickTargets:
         dialog = self.guide.lookup_dialog or self.guide.app.welcome or self.guide.app.settings
         mask = self._size(dialog) if dialog and dialog.winfo_ismapped() else None
         signature = x, y, right, bottom, rectangles, mask
-        if signature == self.signature:
+        previous = self.signature
+        if signature == previous:
             return
-        if self.signature is None or signature[:4] != self.signature[:4]:
+        if previous is not None and signature[:4] == previous[:4] and mask == previous[5] and (
+                tuple(rect for _, rect in rectangles) == tuple(rect for _, rect in previous[4])):
+            # A refreshed page can replace the widgets while keeping the same hit areas.
+            self.targets = dict(zip(self.targets, (widget for widget, _ in rectangles)))
+            self.signature = signature
+            return
+        if previous is None or signature[:4] != previous[:4]:
             self.native.place(handle, x, y, right - x, bottom - y)
         self.canvas.delete("all")
         self.targets.clear()
         for widget, (a, b, c, d) in rectangles:
-            item = self.canvas.create_rectangle(a-x, b-y, c-x, d-y, fill="white", outline="")
+            item = self.canvas.create_rectangle(a-x, b-y, c-x, d-y, fill=self.FILL, outline="")
             self.targets[item] = widget
         if mask:
             a, b, c, d = mask

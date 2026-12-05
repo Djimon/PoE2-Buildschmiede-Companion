@@ -157,9 +157,9 @@
             "atlas-precursors.ash"
           ],
           "text": {
-            "de": "Reise vom Turm des Ursprungs in die Hallen des Patriarchen. Besiege Phyx und hole den Funken des Ursprungs am uralten Objekt.",
-            "en": "From the Origin Tower, reach the Patriarch Halls. Defeat Phyx and collect the Origin Spark at the Ancient Curiosity.",
-            "hybrid": "Erreiche vom Origin Tower die Patriarch Halls. Besiege Phyx und nimm den Origin Spark an der Ancient Curiosity."
+            "de": "Reise vom Turm des Ursprungs in die Hallen des Patriarchen. Sei beim Sieg über Phyx dabei. Aktiviere die Uralte Kuriosität und nimm den Funken des Ursprungs.",
+            "en": "Enter the Patriarch Halls from the Origin Tower. Be present for Phyx’s defeat. Activate the Ancient Curiosity and take the Origin Spark.",
+            "hybrid": "Reise vom Origin Tower in die Patriarch Halls. Sei beim Sieg über Phyx dabei. Aktiviere die Ancient Curiosity und nimm den Origin Spark."
           },
           "sources": [
             "journal-atlas-precursors",
@@ -172,9 +172,9 @@
             "atlas-precursors.ash"
           ],
           "text": {
-            "de": "Suche vom Turm des Ursprungs die Hallen der Matriarchin auf. Sei beim Sieg über Phya dabei und hole die Wiege des Ursprungs.",
-            "en": "From the Origin Tower, reach the Matriarch Halls. Be present for Phya’s defeat and collect the Origin Cradle.",
-            "hybrid": "Erreiche vom Origin Tower die Matriarch Halls. Sei bei Phyas Kill dabei und sammle die Origin Cradle ein."
+            "de": "Reise vom Turm des Ursprungs in die Hallen der Matriarchin. Sei beim Sieg über Phya dabei. Aktiviere die Uralte Kuriosität und nimm die Wiege des Ursprungs.",
+            "en": "Enter the Matriarch Halls from the Origin Tower. Be present for Phya’s defeat. Activate the Ancient Curiosity and take the Origin Cradle.",
+            "hybrid": "Reise vom Origin Tower in die Matriarch Halls. Sei beim Sieg über Phya dabei. Aktiviere die Ancient Curiosity und nimm die Origin Cradle."
           },
           "sources": [
             "journal-atlas-precursors",
@@ -188,9 +188,9 @@
             "atlas-precursors.matriarch"
           ],
           "text": {
-            "de": "Erzeuge im Reaktor aus beiden Teilen den Kern des Ursprungs. Setze ihn oben im Turm ein und besiege den Richter der Göttlichkeit.",
-            "en": "Use both parts in the reactor to make the Origin Core. Use it at the top of the tower and defeat the Arbiter of Divinity.",
-            "hybrid": "Verbinde beide Teile im Reactor zum Origin Core. Setze ihn oben im Tower ein und besiege den Arbiter of Divinity."
+            "de": "Verbinde Funke und Wiege im Wegbereiter-Reaktor zum Kern des Ursprungs. Setze ihn oben im Turm ein und besiege den Richter der Göttlichkeit.",
+            "en": "Combine the Origin Spark and Origin Cradle in the Precursor Reactor. Place the resulting Origin Core at the top of the tower and defeat the Arbiter of Divinity.",
+            "hybrid": "Verbinde Origin Spark und Origin Cradle im Precursor Reactor zum Origin Core. Setze ihn oben im Tower ein und besiege den Arbiter of Divinity."
           },
           "sources": [
             "journal-atlas-precursors",
@@ -290,9 +290,9 @@
             "atlas-hilda.camp"
           ],
           "text": {
-            "de": "Folge Hildas Spuren zu vier Großen Bestien. Besiege sie nacheinander und sprich für die nächste Jagd wieder mit ihr.",
-            "en": "Track down Hilda’s four Great Beasts. Defeat each in turn and speak with Hilda between hunts.",
-            "hybrid": "Jage nacheinander Hildas vier Great Beasts. Sprich zwischen den Jagden wieder mit ihr."
+            "de": "Besiege nacheinander die vier Großen Bestien, die Hilda für dich markiert. Sprich nach jeder Jagd im Versteck oder in Hildas Lager mit ihr.",
+            "en": "Defeat Hilda’s four marked Great Beasts in turn. Speak to her in your hideout or at Hilda’s Campsite after each hunt.",
+            "hybrid": "Besiege nacheinander die vier Great Beasts, die Hilda für dich markiert. Sprich nach jeder Jagd im Hideout oder an Hilda’s Campsite mit ihr."
           },
           "sources": [
             "journal-atlas-hilda"
@@ -321,9 +321,9 @@
           "id": "atlas-jado.vault",
           "after": [],
           "text": {
-            "de": "Untersuche das Versiegelte Gewölbe in der Nähe des Atlasstarts. Schließe die Anomaliekarte ab und sprich mit Jado.",
-            "en": "Investigate the Sealed Vault near your Atlas start. Clear the anomaly map and speak to Jado.",
-            "hybrid": "Untersuche den Sealed Vault nahe dem Atlasstart. Schließe die Anomaly Map ab und sprich mit Jado."
+            "de": "Schließe das Versiegelte Gewölbe nahe dem Atlasstart ab. Sprich danach im Versteck mit Jado.",
+            "en": "Clear the Sealed Vault near the Atlas start. Then speak to Jado in your hideout.",
+            "hybrid": "Schließe den Sealed Vault nahe dem Atlasstart ab. Sprich danach im Hideout mit Jado."
           },
           "sources": [
             "journal-atlas-jado",
@@ -336,9 +336,9 @@
             "atlas-jado.vault"
           ],
           "text": {
-            "de": "Besuche die übrigen Anomalien. Zum Auftrag gehören die Jadeinseln, das Heilige Reservoir und das Verfallene Herrenhaus. Das Journal führt die noch offenen Ziele.",
-            "en": "Complete the other anomaly maps. The Jade Isles, Sacred Reservoir and Derelict Mansion are part of this mission. Check the journal for remaining objectives.",
-            "hybrid": "Schließe die übrigen Anomalien ab. Zu den Zielen gehören Jade Isles, Sacred Reservoir und Derelict Mansion. Das Questlog zeigt die offenen Ziele."
+            "de": "Schließe die laut Journal noch offenen Anomalie-Karten ab. Dazu gehören die Jadeinseln, das Heilige Reservoir und das Verfallene Herrenhaus. Melde dich zwischen den Etappen bei Jado im Versteck.",
+            "en": "Clear the Anomaly Maps still listed in your journal. These include The Jade Isles, Sacred Reservoir and Derelict Mansion. Report to Jado in your hideout between objectives.",
+            "hybrid": "Schließe die laut Questlog noch offenen Anomaly Maps ab. Dazu gehören The Jade Isles, Sacred Reservoir und Derelict Mansion. Melde dich zwischen den Etappen bei Jado im Hideout."
           },
           "sources": [
             "journal-atlas-jado"
@@ -365,6 +365,7 @@
         "Decanter of Madness",
         "Flüssige Emotionen",
         "Liquid Emotions",
+        "Verwelkte Weide",
         "Welke Weide",
         "Verwelkte Weide",
         "The Withered Willow",
@@ -376,9 +377,9 @@
           "id": "atlas-delirium.madox",
           "after": [],
           "text": {
-            "de": "Befreie den Ältesten Madox und überstehe die Begegnung am Deliriumspiegel. Suche die Welke Weide südwestlich des Atlasstarts auf. Untersuche den Baum und sprich mit Madox.",
-            "en": "Free Elder Madox and survive the Delirium Mirror encounter. Visit the Withered Willow southwest of the Atlas start, examine the tree and speak to Madox.",
-            "hybrid": "Befreie Elder Madox am Delirium Mirror. Suche The Withered Willow südwestlich des Atlasstarts auf, untersuche den Baum und sprich mit Madox."
+            "de": "Befreie den Ältesten Madox. Aktiviere den Deliriumspiegel und halte dem Angriff stand. Reise zur Verwelkten Weide, untersuche den seltsamen Baum und sprich mit Madox.",
+            "en": "Free Elder Madox. Activate the Delirium Mirror and survive the attack. Visit The Withered Willow, investigate the Strange Tree and speak to Madox.",
+            "hybrid": "Befreie Elder Madox. Aktiviere den Delirium Mirror und halte dem Angriff stand. Reise zur Withered Willow, untersuche den Strange Tree und sprich mit Madox."
           },
           "sources": [
             "journal-atlas-delirium",

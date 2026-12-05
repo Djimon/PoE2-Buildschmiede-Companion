@@ -101,11 +101,6 @@ TO_DREADNOUGHT = step(
     "Wähle den Dreadnought auf der Desert Map und steig aus.",
     "Select the Dreadnought on the Desert Map and leave the caravan.", to="The Dreadnought",
 )
-TO_VANGUARD = step(
-    "Folge den Stegen von Wagen zu Wagen bis zum Übergang in die Vorhut der Festungskarawane.",
-    "Folge den Stegen von Wagen zu Wagen bis zum Übergang in den Dreadnought Vanguard.",
-    "Cross the gangways from cart to cart until you reach the Dreadnought Vanguard.", to="Dreadnought Vanguard",
-)
 TO_MARSH = step(
     "Reise mit Asala in die Sandgetränkten Sümpfe.",
     "Reise mit Asala nach Sandswept Marsh.",
@@ -273,11 +268,11 @@ SPIRES_STEPS = (
     ),
     TO_CARAVAN,
 )
-VANGUARD_STEPS = (
+DREADNOUGHT_STEPS = (
     step(
-        "Besiege Jamanra, die Abscheulichkeit. Geh im Sandsturm hinter Asalas Schild und halte Abstand zu Blitzlinien und Portalen.",
-        "Besiege Jamanra, the Abomination. Geh im Sandsturm hinter Asalas Schild und halte Abstand zu Blitzlinien und Portalen.",
-        "Defeat Jamanra, the Abomination. Shelter behind Asala's shield in the sandstorm and give lightning lines and portals room.",
+        "Folge den Stegen bis zur Arena auf dem vordersten Wagen und besiege Jamanra. Geh im Sandsturm hinter Asalas Schild.",
+        "Folge den Stegen bis zur Arena auf dem vordersten Wagen und besiege Jamanra. Geh im Sandsturm hinter Asalas Schild.",
+        "Cross the gangways to the lead cart and defeat Jamanra. Shelter behind Asala's shield in the sandstorm.",
         check=JAMANRA,
     ),
     step(
@@ -628,7 +623,7 @@ def act_two_steps(zone, checked, recent):
     if zone in DREADNOUGHT_AREAS:
         if _any_checked(checked, ACT_THREE_UNLOCK, ARENA_ASALA):
             return (TO_CARAVAN,)
-        return (TO_VANGUARD,) if zone == "dreadnought" else VANGUARD_STEPS
+        return DREADNOUGHT_STEPS
     if zone == "skull of the titan" and checked.get("run:a2-skull-unlock"):
         return (TO_CARAVAN,)
     if zone == "lightless passage":

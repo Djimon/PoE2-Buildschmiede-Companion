@@ -3,16 +3,17 @@
 from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_FLOOR
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR
 from functools import lru_cache
 import gzip
 from http.client import HTTPSConnection, HTTPException
 import json
+from math import isfinite
 from pathlib import Path
 import re
 from threading import Lock, Thread
 from time import monotonic
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 from poe2_build_items import (NUMBERS, RANGE, RARITY_HEADER, RUNE_LINE, SECTIONS, SOCKET_LINE,
                               _gear_data, _items, _parsed_source, _socketed_lines, canonical_base, imported_runes,
@@ -25,6 +26,12 @@ from poe2_overlay_version import BUILD_LABEL
 TRADE_HOST = "www.pathofexile.com"
 TRADE_SITE = f"https://{TRADE_HOST}/trade2/search/poe2"
 TRADE_LEAGUE_PATH = "/api/trade2/data/leagues"
+MARKET_HOST = "buildschmiede.de"
+MARKET_OFFER_PATH = "/buildschmiede/v1/market-offers"
+MARKET_PRICE_UNITS = ("exalted", "divine", "chaos", "annul")
+MAX_OFFER_BYTES = 2_000_000
+OFFER_PAGE_SIZE = 10
+OFFER_CURSOR = re.compile(r"[a-zA-Z0-9]+:[1-9][0-9]{0,4}")
 OFFLINE_TRADE_LEAGUES = ("Forbidden Rites", "HC Forbidden Rites", "Runes of Aldur", "HC Runes of Aldur",
                          "Standard", "Hardcore")
 TRADE_STATS = Path(__file__).with_name("poe2_trade_stats.json.gz")
@@ -32,6 +39,7 @@ RARITIES = {"normal": "Normal", "magic": "Magic", "rare": "Rare", "unique": "Uni
 GAME_TAG = re.compile(r" (?P<tag>\((?:implicit|enchant|rune|fractured|crafted|desecrated|mutated)\))$")
 NUMERIC = re.compile(r"[+-]?\d+(?:\.\d+)?")
 LOCAL_NUMBER = re.compile(r"[+-]?\d+(?:[.,]\d+)?")
+ADVANCED_ROLL = re.compile(r"(?<=\d)" + RANGE.pattern)
 TRADE_CATEGORY = {
     "Amulet": "accessory.amulet", "Belt": "accessory.belt", "Ring": "accessory.ring",
     "Body Armour": "armour.chest", "Helmet": "armour.helmet", "Gloves": "armour.gloves",
@@ -43,6 +51,26 @@ TRADE_CATEGORY = {
     "Warstaff": "weapon.warstaff", "Wand": "weapon.wand", "Sceptre": "weapon.sceptre",
     "One Hand Sword": "weapon.onesword", "One Hand Axe": "weapon.oneaxe", "One Hand Mace": "weapon.onemace",
     "Two Hand Sword": "weapon.twosword", "Two Hand Axe": "weapon.twoaxe", "Two Hand Mace": "weapon.twomace",
+    "Charm": "flask.charm", "Life Flask": "flask.life", "Mana Flask": "flask.mana", "Jewel": "jewel",
+}
+MARKET_CLASS_NAMES = {
+    "accessory.amulet": ("Amulette", "amulets"), "accessory.belt": ("Gürtel", "belts"),
+    "accessory.ring": ("Ringe", "rings"), "armour.chest": ("Körperrüstungen", "body armours"),
+    "armour.helmet": ("Helme", "helmets"), "armour.gloves": ("Handschuhe", "gloves"),
+    "armour.boots": ("Stiefel", "boots"), "armour.shield": ("Schilde", "shields"),
+    "armour.focus": ("Fokusse", "foci"), "armour.buckler": ("Faustschilde", "bucklers"),
+    "armour.quiver": ("Köcher", "quivers"), "weapon.bow": ("Bögen", "bows"),
+    "weapon.crossbow": ("Armbrüste", "crossbows"), "weapon.claw": ("Klauen", "claws"),
+    "weapon.dagger": ("Dolche", "daggers"), "weapon.spear": ("Speere", "spears"),
+    "weapon.flail": ("Flegel", "flails"), "weapon.talisman": ("Talismane", "talismans"),
+    "weapon.staff": ("Stäbe", "staves"), "weapon.warstaff": ("Kampfstäbe", "quarterstaves"),
+    "weapon.wand": ("Zauberstäbe", "wands"), "weapon.sceptre": ("Zepter", "sceptres"),
+    "weapon.onesword": ("Einhandschwerter", "one hand swords"), "weapon.oneaxe": ("Einhandäxte", "one hand axes"),
+    "weapon.onemace": ("Einhandstreitkolben", "one hand maces"),
+    "weapon.twosword": ("Zweihandschwerter", "two hand swords"), "weapon.twoaxe": ("Zweihandäxte", "two hand axes"),
+    "weapon.twomace": ("Zweihandstreitkolben", "two hand maces"), "flask.charm": ("Phiolen", "charms"),
+    "flask.life": ("Lebensfläschchen", "life flasks"), "flask.mana": ("Manafläschchen", "mana flasks"),
+    "jewel": ("Juwelen", "jewels"),
 }
 EQUIPMENT_FILTERS = {"Armour": "ar", "Evasion Rating": "ev", "Evasion": "ev", "Energy Shield": "es",
                      "Spirit": "spirit", "Block Chance": "block"}
@@ -329,6 +357,8 @@ class TradeFilter:
     value: str = ""
     group: str = "stat"
     selected: bool = False
+    alternatives: tuple[str, ...] = ()
+    inverted: bool = False
 
 
 @dataclass(frozen=True)
@@ -340,6 +370,15 @@ class TradeItem:
     filters: tuple[TradeFilter, ...]
     unmatched: int
     league: str
+    market_modifiers: tuple[tuple[str, str], ...] | None = None
+
+
+def _trade_category(base):
+    base_record = _items().get(base, {}).get("item", {})
+    kind = base_record.get("type") or _gear_data()["bases"].get(base, {}).get("type")
+    if kind == "Staff" and base_record.get("subType") == "Warstaff":
+        kind = "Warstaff"
+    return TRADE_CATEGORY.get(kind, "")
 
 
 def trade_item(gear):
@@ -347,11 +386,7 @@ def trade_item(gear):
     base = canonical_base(card.base or card.title)
     if not base or (base not in _gear_data()["bases"] and base not in _items()):
         return None
-    base_record = _items().get(base, {}).get("item", {})
-    kind = base_record.get("type") or _gear_data()["bases"].get(base, {}).get("type")
-    if kind == "Staff" and base_record.get("subType") == "Warstaff":
-        kind = "Warstaff"
-    category = TRADE_CATEGORY.get(kind, "")
+    category = _trade_category(base)
     unique = card.title if card.rarity in ("unique", "relic") else ""
     if unique and card.title not in _gear_data()["uniques"] and _items().get(card.title, {}).get("kind") != "unique":
         unique = ""
@@ -371,10 +406,12 @@ def trade_item(gear):
     unmatched = 0
     pseudo_totals = defaultdict(Decimal)
     matched = []
+    market_modifiers = []
     for group in ("explicit", "implicit", "enchant", "rune", "desecrated", "crafted", "fractured", "mutated"):
         for line in groups.get(group, ()):
             if RUNE_LINE.match(line):
                 continue
+            market_modifiers.append((group, line))
             if RANGE.search(line):
                 unmatched += 1
                 continue
@@ -412,7 +449,7 @@ def trade_item(gear):
 
     league = re.search(r"^League: ([^\r\n]+)", _raw_item(gear), re.M)
     return TradeItem(card.title, base, category, unique, tuple(filters), unmatched,
-                     league[1].strip() if league else "")
+                     league[1].strip() if league else "", tuple(market_modifiers))
 
 
 def minimum_roll(value, percentage):
@@ -459,3 +496,305 @@ def trade_url(item, league, selected, percentage=80, *, exact_base=True):
         query["filters"]["equipment_filters"] = {"filters": equipment}
     payload = {"query": query, "sort": {"price": "asc"}}
     return f"{TRADE_SITE}/{quote(league, safe='')}?{urlencode({'q': json.dumps(payload, separators=(',', ':'))})}"
+
+
+def _market_base_name(name):
+    plain = re.sub(r" \([^()]+\)$", "", name)
+    if plain != name and plain in _gear_data()["bases"] and _trade_category(plain) == _trade_category(name):
+        return plain
+    return name
+
+
+@lru_cache(maxsize=128)
+def market_trade_bases(item, language):
+    """Return selectable Trade bases and their display labels for the item's class."""
+    names = _gear_data()["deNames"] if language == "de" else {}
+    def label(base):
+        return names.get(base) or (_items().get(base, {}).get("de") if language == "de" else "") or base
+
+    if not item.category or item.unique:
+        return ((item.base, label(item.base)),)
+    bases = {_market_base_name(base) for base, record in _gear_data()["bases"].items()
+             if record.get("release") != "unreleased" and _trade_category(base) == item.category}
+    bases.add(_market_base_name(item.base))
+    labels = sorted(((base, label(base)) for base in bases), key=lambda option: (option[1].casefold(), option[0]))
+    german, english = MARKET_CLASS_NAMES[item.category]
+    return (("", f"Alle {german}" if language != "en" else f"All {english}"), *labels)
+
+
+@lru_cache(maxsize=1)
+def _market_stat_patterns():
+    index = defaultdict(list)
+    for row in _gear_data().get("marketStatPatterns", ()):
+        english, german, references, option, inverted = row
+        for spelling in dict.fromkeys((english, german)):
+            if spelling:
+                index[_stat_template(spelling)].append((spelling, references, option, bool(inverted)))
+    return index
+
+
+def _market_roll_text(line):
+    return ADVANCED_ROLL.sub("", line.replace("−", "-"))
+
+
+def _market_modifier(group, printed, category):
+    line = RANGE.sub("1", _market_roll_text(printed))
+    key = _stat_template(line)
+    group = "explicit" if group == "mutated" else group
+    text = _comparison_text(line)
+    direct = {ident for ident, pattern in _trade_stats().get(key, {}).get(group, ())
+              if _trade_matcher(pattern).fullmatch(text)}
+    curated = {(refs[group], option, inverted) for pattern, refs, option, inverted in _market_stat_patterns().get(key, ())
+               if group in refs and _trade_matcher(pattern).fullmatch(text)}
+    if category == "weapon.sceptre" and key in ("#% increased spirit", "#% erhöhter wille"):
+        candidates = direct | {ident for ident, _, _ in curated}
+        if len(candidates) > 1:
+            ids = tuple(sorted(candidates))
+            return TradeFilter(ids[0], printed, selected=True, alternatives=ids)
+    if len(direct) == 1:
+        ident = next(iter(direct))
+        curated = {row for row in curated if row[0] == ident}
+        if not curated:
+            return TradeFilter(ident, printed, selected=True)
+    if len(curated) != 1:
+        return None
+    ident, option, inverted = next(iter(curated))
+    key = f"{ident}|{option}" if option is not None else ident
+    return TradeFilter(key, printed, selected=True, inverted=inverted)
+
+
+@lru_cache(maxsize=128)
+def market_trade_filters(item):
+    """Expose the actual item modifiers supported by the marketplace proxy."""
+    if item.market_modifiers is None:
+        return tuple(TradeFilter(row.id, row.text, row.value, row.group, True)
+                     for row in item.filters if row.group == "stat" and not row.id.startswith("pseudo."))
+    filters = {}
+    for group, line in item.market_modifiers:
+        if row := _market_modifier(group, line, item.category):
+            filters.setdefault(row.id, row)
+    return tuple(filters.values())
+
+
+def market_trade_unmatched(item):
+    return (len(item.market_modifiers) - len(market_trade_filters(item))
+            if item.market_modifiers is not None else item.unmatched)
+
+
+def _market_number(value):
+    if value is None or value == "":
+        return None
+    try:
+        number = Decimal(str(value).replace(",", "."))
+        if not number.is_finite() or not isfinite(float(number)):
+            raise ValueError("invalid_value")
+    except (InvalidOperation, OverflowError) as error:
+        raise ValueError("invalid_value") from error
+    return number
+
+
+def _market_json_number(value):
+    return int(value) if value == value.to_integral_value() else float(value)
+
+
+def market_trade_bounds(row, tolerance=10):
+    """Apply the website's symmetric tolerance, rounded inward to the displayed precision."""
+    if "|" in row.id:
+        return None, None
+    percent = _market_number(tolerance)
+    if percent is None or not 0 <= percent <= 100:
+        raise ValueError("invalid_percentage")
+    # Advanced clipboard text can attach the tier bounds to an already rolled value.
+    printed = _market_roll_text(row.text)
+    ranges = RANGE.findall(printed)
+    if len(ranges) == 1:
+        lower, upper = map(Decimal, ranges[0])
+        if row.inverted:
+            lower, upper = -upper, -lower
+        return _market_json_number(lower), _market_json_number(upper)
+    numbers = NUMERIC.findall(printed)
+    if ranges or not numbers:
+        return None, None
+    roll = sum(map(Decimal, numbers)) / len(numbers)
+    if row.inverted:
+        roll = -roll
+    places = 2 if len(numbers) > 1 else len(numbers[0].partition(".")[2])
+    precision = Decimal(1).scaleb(-places)
+    delta = abs(roll) * percent / 100
+    minimum = (roll - delta).quantize(precision, rounding=ROUND_CEILING)
+    maximum = (roll + delta).quantize(precision, rounding=ROUND_FLOOR)
+    return _market_json_number(minimum), _market_json_number(maximum)
+
+
+def _market_bounds(minimum, maximum):
+    lower, upper = _market_number(minimum), _market_number(maximum)
+    if lower is not None and upper is not None and lower > upper:
+        raise ValueError("invalid_bounds")
+    return {key: _market_json_number(value) for key, value in (("min", lower), ("max", upper)) if value is not None}
+
+
+def market_search_payload(item, selected, tolerance=10, *, base=None, status="any", bounds=None,
+                          currency="", minimum=None, maximum=None, sort="asc"):
+    """Build the same trade query for marketplace results and the official Trade link."""
+    if status not in ("any", "online") or sort not in ("asc", "desc"):
+        raise ValueError("invalid_search")
+    percent = _market_number(tolerance)
+    if percent is None or not 0 <= percent <= 100:
+        raise ValueError("invalid_percentage")
+    query = {"status": {"option": status}, "stats": [{"type": "and", "filters": []}]}
+    names = dict(market_trade_bases(item, "en"))
+    exact = next(iter(names)) if base is None else base
+    if exact not in names:
+        raise ValueError("invalid_base")
+    if exact:
+        query["type"] = _market_base_name(exact)
+    if item.unique:
+        query["name"] = item.unique
+    filters = {}
+    if item.category and not item.unique:
+        filters["type_filters"] = {"filters": {"category": {"option": item.category}}}
+    if currency:
+        if currency not in MARKET_PRICE_UNITS:
+            raise ValueError("invalid_currency")
+        price = _market_bounds(minimum, maximum)
+        if any(value < 0 for value in price.values()):
+            raise ValueError("invalid_price")
+        filters["trade_filters"] = {"filters": {"price": {"option": currency, **price}}}
+    if filters:
+        query["filters"] = filters
+    for row in market_trade_filters(item):
+        if row.id not in selected:
+            continue
+        ident, separator, option = row.id.partition("|")
+        if separator:
+            value = {"option": int(option) if option.isdecimal() else option}
+        else:
+            override = bounds.get(row.id) if bounds else None
+            limits = override if override is not None else market_trade_bounds(row, percent)
+            value = _market_bounds(*limits)
+        if row.alternatives:
+            query["stats"].append({"type": "count", "value": {"min": 1}, "filters": [
+                {"id": alternative, **({"value": value} if value else {})} for alternative in row.alternatives
+            ]})
+        else:
+            query["stats"][0]["filters"].append({"id": ident, **({"value": value} if value else {})})
+    return {"query": query, "sort": {"price": sort}}
+
+
+def _market_league(value):
+    name = trade_league_name(value)
+    if not name or len(name.encode("utf-8")) > 90 or "/" in name or "\\" in name:
+        raise ValueError("invalid_league")
+    return name
+
+
+def market_trade_url(league, payload):
+    query = urlencode({"q": json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))})
+    return f"{TRADE_SITE}/{quote(_market_league(league), safe='')}?{query}"
+
+
+@dataclass(frozen=True)
+class TradeOffer:
+    id: str
+    text: str
+    sockets: tuple[str | None, ...]
+    amount: float
+    currency: str
+    online: bool
+    trade_url: str
+
+
+@dataclass(frozen=True)
+class TradeOfferPage:
+    offers: tuple[TradeOffer, ...]
+    next_cursor: str | None
+
+
+class TradeOfferError(ValueError):
+    """Service error suitable for a localized message at the existing Trade button."""
+
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+def _offer_label(value, limit):
+    return isinstance(value, str) and 0 < len(value) <= limit and value.isprintable()
+
+
+def _offer_trade_url(value, league):
+    if not _offer_label(value, 16_000):
+        return ""
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        return ""
+    base = f"/trade2/search/poe2/{quote(league, safe='')}"
+    if url.scheme == "https" and url.netloc == TRADE_HOST:
+        is_listing = url.path.startswith(base + "/") and re.fullmatch(r"[a-zA-Z0-9]+", url.path[len(base) + 1:])
+        if is_listing or url.path == base and url.query.startswith("q="):
+            return value
+    return ""
+
+
+def _offer_record(record, league):
+    if not isinstance(record, dict):
+        return None
+    ident, text, price = record.get("id"), record.get("text"), record.get("price")
+    if not (_offer_label(ident, 128) and isinstance(text, str) and 0 < len(text) <= 32_000
+            and RARITY_HEADER.search(text) and isinstance(price, dict)):
+        return None
+    amount, currency = price.get("amount"), price.get("currency")
+    if type(amount) not in (int, float) or not 0 < amount < float("inf") or not _offer_label(currency, 128):
+        return None
+    sockets = record.get("sockets")
+    sockets = tuple(name if _offer_label(name, 180) else None for name in sockets[:5]) if isinstance(sockets, list) else ()
+    return TradeOffer(ident, text, sockets, amount, currency, record.get("online") is True,
+                      _offer_trade_url(record.get("tradeUrl"), league))
+
+
+def fetch_trade_offers(league, payload, cursor=None):
+    """Read an offer page from the same first-party service used by the site."""
+    league = _market_league(league)
+    body = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    if (len(body.encode("utf-8")) > 16_000
+            or cursor is not None and (not isinstance(cursor, str) or not OFFER_CURSOR.fullmatch(cursor))):
+        raise TradeOfferError("query")
+    params = {"rest_route": MARKET_OFFER_PATH, "league": league, "q": body}
+    if cursor:
+        params["cursor"] = cursor
+    status_errors = {400: "query", 403: "disabled", 404: "disabled", 410: "expired", 429: "busy"}
+    try:
+        with closing(HTTPSConnection(MARKET_HOST, timeout=15)) as connection:
+            connection.request("GET", "/?" + urlencode(params), headers={
+                "Accept": "application/json", "User-Agent": f"Buildschmiede Runbook/{BUILD_LABEL}",
+            })
+            response = connection.getresponse()
+            status = response.status
+            raw = response.read(MAX_OFFER_BYTES + 1)
+        if status != 200:
+            error = status_errors.get(status, "source_unavailable")
+            if status == 503 and len(raw) <= MAX_OFFER_BYTES:
+                details = json.loads(raw)
+                if isinstance(details, dict) and details.get("code") == "bs_market_source_access":
+                    error = "source_access"
+            raise TradeOfferError(error)
+        if len(raw) > MAX_OFFER_BYTES:
+            raise TradeOfferError("source_unavailable")
+        data = json.loads(raw)
+    except TradeOfferError:
+        raise
+    except (OSError, HTTPException, ValueError, RecursionError) as error:
+        raise TradeOfferError("source_unavailable") from error
+    if not isinstance(data, dict) or data.get("league") != league:
+        raise TradeOfferError("source_unavailable")
+    records = data.get("offers")
+    if not isinstance(records, list) or len(records) > OFFER_PAGE_SIZE:
+        raise TradeOfferError("source_unavailable")
+    next_cursor = data.get("nextCursor")
+    if next_cursor is not None and (not isinstance(next_cursor, str) or not OFFER_CURSOR.fullmatch(next_cursor)):
+        raise TradeOfferError("source_unavailable")
+    offers = tuple(offer for record in records if (offer := _offer_record(record, league)))
+    if records and not offers:
+        raise TradeOfferError("source_unavailable")
+    return TradeOfferPage(offers, next_cursor)

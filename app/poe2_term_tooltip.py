@@ -210,14 +210,17 @@ class TermTooltips:
         return None
 
     def spans(self, text, term_refs=None):
+        return [(start, end) for start, end, _ in self.term_entries(text, term_refs)]
+
+    def term_entries(self, text, term_refs=None):
+        """Return matched character ranges with their published glossary records."""
         index = self._entries()
-        if not term_refs:
-            return tooltip_spans(text, index, self.exact)
-        authored = {key: article for key, ident in term_refs.items() if (article := self._article_by_id(ident))}
         inferred = tooltip_spans(text, index, self.exact)
-        bound = [(start, end) for start, end, _ in term_matches(text, authored)]
-        return sorted([*bound, *(span for span in inferred
-                                 if all(span[1] <= start or span[0] >= end for start, end in bound))])
+        authored = {key: article for key, ident in (term_refs or {}).items() if (article := self._article_by_id(ident))}
+        bound = [(start, end, self.lexicon[article[2]]) for start, end, article in term_matches(text, authored)]
+        ordinary = [(start, end, self.lexicon[index[term_key(text[start:end])][2]]) for start, end in inferred
+                    if all(end <= left or start >= right for left, right, _ in bound)]
+        return sorted(bound + ordinary, key=lambda match: match[0])
 
     def _article_by_id(self, ident):
         if entry := (self.lexicon or {}).get(ident):
@@ -339,8 +342,9 @@ class TermTooltips:
             boxes = getattr(canvas, "term_boxes", ())
             links = getattr(canvas, "link_boxes", ())
             resolver = getattr(canvas, "term_at_point", None)
+            lexicon_link = getattr(canvas, "lexicon_at_point", None)
             details = getattr(canvas, "detail_at_point", None)
-            if ((not boxes and not links and not resolver and not details) or not canvas.winfo_viewable()
+            if ((not boxes and not links and not resolver and not lexicon_link and not details) or not canvas.winfo_viewable()
                     or canvas.winfo_toplevel() is not guide.window):
                 continue
             cx, cy = x - canvas.winfo_rootx(), y - canvas.winfo_rooty()
@@ -364,6 +368,14 @@ class TermTooltips:
                         if target not in canvas.link_previews:
                             canvas.link_previews[target] = self.link_entry(guide, target, with_art=True)
                         return canvas, target, canvas.link_previews[target], anchor
+                if lexicon_link and (link := lexicon_link(cx, cy)):
+                    ident, left, bottom = link
+                    self._entries()
+                    if article := self._article_by_id(ident):
+                        title, summary, _ = article
+                        target = ("term", ident)
+                        anchor = (canvas.winfo_rootx() + left, canvas.winfo_rooty() + bottom)
+                        return canvas, target, (title, summary, target), anchor
                 phrase = resolver(cx, cy) if resolver else term_at(boxes, cx, cy)
                 if phrase:
                     entry = self.campaign_entry(phrase, getattr(canvas, "term_refs", {}))

@@ -7,7 +7,7 @@ import webbrowser
 
 from poe2_hud_icons import hud_icon
 from poe2_overlay_controls import GuideSearchEntry
-from poe2_overlay_lookup import QUERY_LIMIT, editorial_entries, search_text
+from poe2_overlay_lookup import FAQ_TOPICS, QUERY_LIMIT, editorial_entries, search_text
 from poe2_overlay_theme_art import mix_color
 from poe2_r18_features import BASE_DIR, read_json
 
@@ -22,21 +22,21 @@ def render_game_settings(window, parent, entry):
                           window=window, entry=entry)
 
 
-def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, entry=None):
-    """Show a categorized overview in the tutorial or the searchable guide in the HUD."""
+def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, entry=None, on_navigate=None):
+    """Show the same searchable recommendations in the HUD, tutorial, and Options."""
     english = language == "en"
     label_lang = "de" if language == "de" else "en"
     prose_lang = "en" if english else "de"
     guide = game_settings_catalog()
     categories = guide.get("categories", ())
     faq = guide.get("faq", {})
-    surface = window.hud_bg if window else theme.control
+    surface = window.hud_bg if window else parent.cget("bg")
     line = theme.edge if window else mix_color(surface, theme.text, .12)
-    muted = mix_color(theme.text, theme.control, .32)
-    gold = theme.accent if window else mix_color(theme.accent, surface, .23)
+    muted = mix_color(theme.text, surface, .32)
+    gold = FAQ_TOPICS["basics"][2]
+    if window:
+        gold = window.section_color(gold)
     panel = tk.Frame(parent, bg=surface)
-    if not window:
-        panel.configure(padx=px(12), pady=px(9))
     panel.pack(fill="x")
     expanded = window.game_settings_expanded if window else set()
     icons = {"grafik": "modifier", "spiel": "settings", "benutzeroberflaeche": "compact",
@@ -58,8 +58,10 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
     intro_text = "Recommended PC settings" if english else "Empfohlene PC-Startwerte"
     if patch := guide.get("patch"):
         intro_text += f" · PoE 2 {patch}"
-    if window:
-        title = label(panel, entry.title, color=theme.accent, font=window.title_font(11, "bold"), bottom=3)
+    title = label(panel, entry.title if entry else "", color=gold,
+                  font=window.title_font(11, "bold") if window else ui_font(11, "bold"), bottom=3)
+    if not window:
+        title.pack_forget()
     intro = label(panel, intro_text, color=muted, points=9, bottom=8)
     if not categories:
         intro.configure(text="The guide is currently unavailable." if english else
@@ -68,43 +70,38 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
 
     results = tk.Frame(panel, bg=surface)
 
-    row_color = window.lookup_badge_color(entry) if window else None
-
     def row(container, text, command, *, marker="", icon="settings", value=""):
         if window:
-            item, badge = window.lookup_row(container, text, command, icon, row_color, badge=value or marker)
+            item, badge = window.lookup_row(container, text, command, icon, gold, badge=value or marker)
             return item, None if value else badge
 
         item = tk.Frame(container, bg=surface)
         item.pack(fill="x")
+        item.columnconfigure(0, weight=1)
         button = tk.Button(item, text=text, command=command, cursor="hand2", width=1, anchor="w", justify="left",
-                           font=ui_font(10, "bold" if value else "normal"),
+                           font=ui_font(10),
                            bg=surface, activebackground=theme.active, activeforeground=theme.text, fg=theme.text,
                            relief="flat", overrelief="flat", bd=0, highlightthickness=1,
-                           highlightbackground=surface, highlightcolor=gold, padx=px(5), pady=px(4 if value else 5))
-        button.pack(fill="x")
-        indicator = tk.Label(button, text=marker, bg=surface, fg=muted, font=ui_font(12), bd=0)
-        indicator.place(relx=1, rely=.5, x=-px(6), anchor="e")
-        indicator.bind("<ButtonRelease-1>", lambda _: button.invoke())
+                           highlightbackground=surface, highlightcolor=gold, padx=px(5), pady=px(6))
+        button.image = hud_icon(button, icon, px(16), gold)
+        button.configure(image=button.image, compound="left")
+        button.grid(row=0, column=0, sticky="nsew")
 
-        def bind_wrap(control, inset):
-            def wrap(event):
-                width = max(1, event.width - px(inset))
-                if control.winfo_pixels(control.cget("wraplength")) != width:
-                    control.configure(wraplength=width)
-
-            control.bind("<Configure>", wrap)
-
-        bind_wrap(button, 23)
+        indicator = None
+        button.bind("<Configure>", lambda event: button.configure(wraplength=max(1, event.width - px(28))))
         if value:
-            value_button = tk.Button(item, text=value, command=command, width=1, anchor="w", justify="left",
-                                     font=ui_font(10), bg=surface, fg=gold,
-                                     activebackground=theme.active, activeforeground=theme.accent,
+            value_button = tk.Button(item, text=value, command=command, justify="left", wraplength=px(144),
+                                     font=ui_font(9, "bold"), bg=mix_color(surface, gold, .13), fg=gold,
+                                     activebackground=theme.active, activeforeground=theme.text,
                                      cursor="hand2", relief="flat", bd=0, highlightthickness=0, takefocus=False,
-                                     padx=px(6), pady=0)
-            value_button.pack(fill="x", pady=(0, px(5)))
-            bind_wrap(value_button, 12)
-        tk.Frame(item, bg=line, height=px(1)).pack(fill="x")
+                                     padx=px(6), pady=px(3))
+            value_button.grid(row=0, column=1, sticky="ew", padx=(px(4), px(2)))
+        elif marker:
+            indicator = tk.Label(item, text=marker, bg=surface, fg=gold, font=ui_font(12), bd=0,
+                                 padx=px(6), cursor="hand2")
+            indicator.grid(row=0, column=1)
+            indicator.bind("<ButtonRelease-1>", lambda _: button.invoke())
+        tk.Frame(item, bg=line, height=px(1)).grid(row=1, column=0, columnspan=2, sticky="ew")
         return item, indicator
 
     def disclosure(key, text, render, *, value="", icon="settings"):
@@ -115,13 +112,13 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
                 render(body)
             body.pack(fill="x", after=item)
             if indicator is not None:
-                indicator.configure(text="-", fg=row_color if window else gold)
+                indicator.configure(text="-", fg=gold)
 
         def toggle():
             if body.winfo_manager():
                 body.pack_forget()
                 if indicator is not None:
-                    indicator.configure(text="+", fg=row_color if window else muted)
+                    indicator.configure(text="+", fg=gold)
                 expanded.discard(key)
             else:
                 expanded.add(key)
@@ -155,18 +152,7 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
                    icon=icons.get(category["id"], "settings"),
                    value=recommendations.get(language) or recommendations.get(prose_lang, ""))
 
-    if not window:
-        results.pack(fill="x")
-        heading_color = mix_color(surface, theme.accent, .10)
-        for category in categories:
-            heading = label(results, category["label"][label_lang], color=theme.accent, font=ui_font(13, "bold"))
-            heading.configure(bg=heading_color, padx=px(6), pady=px(4))
-            heading.pack_configure(pady=(px(8), px(4)))
-            for setting in category["settings"]:
-                setting_row(category, setting)
-        return
-
-    category_id, query = window.game_settings_filter
+    category_id, query = window.game_settings_filter if window else ("", "")
     search_value = tk.StringVar(panel, query)
     search_box = tk.Frame(panel, bg=theme.field_color, highlightthickness=1, highlightbackground=line)
     search_box.pack(fill="x", pady=(0, px(8)))
@@ -182,7 +168,7 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
 
     search_icon = tk.Button(search_box, command=search_focus, bg=theme.field_color, activebackground=theme.field_color,
                             cursor="hand2", bd=0, highlightthickness=0, takefocus=False, padx=px(6))
-    search_icon.image = hud_icon(search_icon, "lookup", px(14), muted)
+    search_icon.image = hud_icon(search_icon, "lookup", px(14), gold)
     search_icon.configure(image=search_icon.image)
     search_icon.grid(row=0, column=0, sticky="ns")
     prompt = tk.Button(search_box, text="Search settings" if english else "Einstellungen suchen",
@@ -208,13 +194,14 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
         else:
             clear.grid_remove()
         search_box.configure(highlightbackground=gold if focused else line)
-        window._schedule_targets()
+        if window:
+            window._schedule_targets()
 
     def faq_steps(body, item):
         for index, step in enumerate(item["steps"][prose_lang], 1):
             step_row = tk.Frame(body, bg=surface)
             step_row.pack(fill="x", pady=(0, px(5)))
-            tk.Label(step_row, text=f"{index}.", bg=surface, fg=theme.accent, font=ui_font(10, "bold"),
+            tk.Label(step_row, text=f"{index}.", bg=surface, fg=gold, font=ui_font(10, "bold"),
                      bd=0, padx=0, pady=0).pack(side="left", anchor="n", padx=(0, px(6)))
             label(step_row, step)
 
@@ -232,7 +219,7 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
         if not ranked:
             return False
         if terms:
-            label(results, faq["label"][prose_lang], color=theme.accent, font=ui_font(12, "bold"), bottom=4)
+            label(results, faq["label"][prose_lang], color=gold, font=ui_font(12, "bold"), bottom=4)
         label(results, faq["intro"][prose_lang], bottom=8)
         for _, item in sorted(ranked, key=lambda match: -match[0]):
             disclosure(("faq", item["id"]), item["label"][prose_lang],
@@ -244,8 +231,19 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
             search_value.set("")
         elif category_id:
             select("")
-        else:
+        elif window:
             window._lookup_back()
+
+    if not window:
+        def overview():
+            nonlocal category_id
+            category_id = ""
+            search_value.set("")
+
+        previous = tk.Button(panel, text="‹ All categories" if english else "‹ Zur Übersicht", command=overview,
+                             bg=surface, fg=gold, activebackground=theme.active, activeforeground=theme.text,
+                             font=ui_font(10), bd=0, highlightthickness=1, highlightbackground=surface,
+                             highlightcolor=gold, relief="flat", cursor="hand2", padx=px(3), pady=px(4))
 
     def select(ident):
         nonlocal category_id
@@ -254,17 +252,31 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
 
     def draw(*_):
         query = search_value.get()[:QUERY_LIMIT]
-        window.game_settings_filter = category_id, query
         terms = search_text(query).split()
         active = next((category for category in categories if category["id"] == category_id), None)
         in_faq = bool(faq) and category_id == "faq" and not terms
-        title.configure(text=faq["label"][prose_lang] if in_faq else
-                        active["label"][label_lang] if active and not terms else entry.title)
+        caption = entry.title if entry else ""
+        if in_faq:
+            caption = faq["label"][prose_lang]
+        elif active and not terms:
+            caption = active["label"][label_lang]
+        title.configure(text=caption)
+        if window:
+            window.game_settings_filter = category_id, query
+            window.lookup_back.configure(command=back)
+        elif active or in_faq:
+            previous.pack(before=intro if intro.winfo_manager() else search_box, anchor="w", pady=(0, px(4)))
+            if not terms:
+                title.pack(after=previous, fill="x", pady=(0, px(3)))
+            else:
+                title.pack_forget()
+        else:
+            previous.pack_forget()
+            title.pack_forget()
         if in_faq:
             intro.pack_forget()
         elif not intro.winfo_manager():
-            intro.pack(after=title, fill="x", pady=(0, px(8)))
-        window.lookup_back.configure(command=back)
+            intro.pack(before=search_box, fill="x", pady=(0, px(8)))
         for child in results.winfo_children():
             child.destroy()
 
@@ -300,7 +312,10 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
             if not matched:
                 label(results, "No matching settings." if english else "Keine passende Einstellung gefunden.", color=muted)
         sync_search()
-        window.route_canvas.yview_moveto(0)
+        if window:
+            window.route_canvas.yview_moveto(0)
+        elif on_navigate:
+            on_navigate()
 
     field.bind("<FocusIn>", sync_search)
     field.bind("<FocusOut>", sync_search)

@@ -10,7 +10,7 @@ from xml.etree import ElementTree as ET
 import zipfile
 import zlib
 
-from poe2_build_items import RARITIES, RARITY_HEADER, canonical_base
+from poe2_build_items import RARITIES, RARITY_HEADER, copied_item_base
 from poe2_build_import_interface import FILE_LIMIT, new_plan
 from poe2_game_build import game_plan, gem_id, interchange_ids
 from poe2_lexicon import catalogue
@@ -120,15 +120,17 @@ def _pob_skills(element):
 
 def _pob_item(element):
     raw = element.text or ""
-    lines = [line.strip() for line in raw.splitlines() if line.strip()]
+    lines = [line.strip() for line in raw.lstrip("\ufeff").splitlines() if line.strip()]
     start = next((i for i, line in enumerate(lines) if RARITY_HEADER.match(line)), None)
     if start is None or start + 1 >= len(lines):
         return {"sourceName": lines[0], "sourceText": raw} if lines else {}
     declared = lines[start].partition(":")[2].strip().casefold()
     rarity = next((key for key, (de, en, _) in RARITIES.items() if declared in (de.casefold(), en.casefold())), declared)
     name = lines[start + 1]
-    base = lines[start + 2] if rarity in ("unique", "rare", "relic") and start + 2 < len(lines) else name
-    gear = {"sourceName": name, "base": canonical_base(base), "sourceText": raw, "rarity": rarity}
+    next_line = lines[start + 2] if start + 2 < len(lines) else ""
+    # Unidentified rare items only have the base name above the first separator.
+    base = next_line if rarity in ("unique", "rare", "relic") and next_line and next_line.strip("-") else name
+    gear = {"sourceName": name, "base": copied_item_base(base, rarity), "sourceText": raw, "rarity": rarity}
     if rarity in ("unique", "relic"):
         gear["unique"] = name
     return gear
