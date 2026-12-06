@@ -1,4 +1,4 @@
-"""One search text for the in-game stash and vendor search (Ctrl+F) from a build phase's planned items.
+r"""One search text for the in-game stash and vendor search (Ctrl+F) from a build phase's planned items.
 
 Every searchable modifier of every planned item in the phase is joined with "or": at the vendor or in the stash,
 anything with at least one of them lights up. Only the modifiers count, so each one is reduced to the shortest
@@ -163,7 +163,7 @@ def _grouped(pieces):
 
 
 def at_least(number, ceiling=None):
-    """A regex for whole numbers >= number: 71 -> (\d{3,}|7[1-9]|[89]\d). A longer number always counts, so a
+    r"""A regex for whole numbers >= number: 71 -> (\d{3,}|7[1-9]|[89]\d). A longer number always counts, so a
     match inside a bigger number (71 in 171) is no false hit. ceiling: the highest value the modifier can roll;
     below 10, 100 … the longer numbers are left out (resistances never reach 100)."""
     digits = str(int(number))
@@ -182,7 +182,7 @@ def at_least(number, ceiling=None):
 
 
 def _with_minimum(piece, text, number, ceiling=None):
-    """The piece, and the modifier's (first) number at least `number`, on the same line: the number pattern goes
+    r"""The piece, and the modifier's (first) number at least `number`, on the same line: the number pattern goes
     where the number stands in the text, before, between or after the piece's parts ("^verb.*keit$" with the
     number in the middle becomes "^verb.*(8|9|\d{2,}).*keit$")."""
     pattern = at_least(number, ceiling)
