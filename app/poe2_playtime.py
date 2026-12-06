@@ -39,12 +39,12 @@ SPECIAL_MAPS = ("MapUnique", "MapMothersoul", "MapPrecursorTower", "MapVaalVault
 LEAGUE_AREAS = {"Abyss_": "Abyss", "BreachDomain": "Breach", "ChayulaLeague": "Breach", "Delirium_": "Delirium",
                 "Expedition": "Expedition", "Incursion": "Temple", "RitualLeague": "Ritual", "Sanctum_": "Sekhemas",
                 "G3_10": "Trial of Chaos"}
-# Mechanics inside maps that are no league of their own (like strongboxes or shrines, which the log does not show).
-MAP_MECHANICS = ("Azmeri-Geist",)
+# Mechanics inside maps that are no league of their own (strongboxes, shrines ...): none the log shows reliably.
+MAP_MECHANICS = ()
 
 
 def mechanic_group(name):
-    """"league" (Abyss, Breach ...), "map" (Azmeri spirits) or "quest"."""
+    """Group of a mechanic: league (Abyss, Breach ...), map (none the log shows yet) or quest."""
     return "quest" if name == "Quest" else "map" if name in MAP_MECHANICS else "league"
 
 
@@ -52,7 +52,7 @@ RUN_KINDS = {"map": ("Maps", "Maps"), "special": ("Sondermaps", "Special maps"),
              "boss": ("Boss-Arenen", "Boss arenas"), "league": ("Liga-Gebiete", "League areas")}
 # League NPCs and bosses that speak when their mechanic is in the area.
 MECHANIC_SPEAKERS = {
-    "Delwyn": "Azmeri-Geist", "Ailith": "Breach", "Xesht, We That Are One": "Breach", "It That Was Tul": "Breach",
+    "Ailith": "Breach", "Xesht, We That Are One": "Breach", "It That Was Tul": "Breach",
     "It That Was Esh": "Breach", "The Raven": "Delirium", "Strange Voice": "Delirium", "Elder Madox": "Delirium",
     "Kulemak": "Abyss", "Lurking Creature": "Abyss", "Lord of the Pit": "Abyss", "Alva": "Temple", "Atziri": "Temple",
     "Xipocado, Royal Architect": "Temple", "Aoife": "Ritual", "The Goddess": "Ritual", "The Mhacha": "Ritual",
