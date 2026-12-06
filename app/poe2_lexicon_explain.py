@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from poe2_lexicon import GERMAN_ITEM_TYPES, catalogue, league_guides, lexicon_practice, lexicon_prose
+from poe2_lexicon import GERMAN_ITEM_TYPES, catalogue, is_unique_effect, league_guides, lexicon_practice, lexicon_prose
 
 
 # Whole phrases only: translate game vocabulary while leaving the German sentence intact.
@@ -354,6 +354,10 @@ def item_copy(row, facet, language):
         tip = ("Prüfe beim Einlegen, welche Begegnung und welche Modifikatoren für die Karte angezeigt werden. Wähle eine Kombination, die dein Build sicher abschließen kann.",
                "When inserting it, inspect the encounter and modifiers shown for the map. Choose a combination your build can reliably finish.")
     elif facet == "unique":
+        note = lexicon_practice().get("items", {}).get(row["name"], {})
+        if authored := localized_copy(note.get("summary"), language):
+            return authored, tuple(filter(None, (localized_copy(paragraph, language)
+                                                 for paragraph in note.get("article", ()))))
         summary = ("Ein einzigartiger Gegenstand mit eigenem Satz an Modifikatoren.",
                    "A unique item with its own set of modifiers.")
         tip = ("Vergleiche den besonderen Effekt und seine Auslöser mit deiner tatsächlichen Rotation. Prüfe beim Wechsel, welche Werte dein seltener Gegenstand bisher abgedeckt hat.",
@@ -389,10 +393,15 @@ def modifier_copy(target, language):
         practice = ("Prüfe die Gegenstandsstufe der gewünschten Variante. Das Rollgewicht hilft beim Vergleich innerhalb desselben Pools. Die Werte sind keine unmittelbaren Prozentchancen.",
                     "Check the item level of the desired variant. Roll weights help compare entries in the same pool. These numbers are not direct percentages.")
     else:
-        minimum = min(row["level"] for row in rows)
         side = target["facet"]
-        summary = ({"Prefix": "Präfix", "Suffix": "Suffix"}.get(side, "Modifikator") + f" mit erfassten Varianten ab Gegenstandsstufe {minimum}.",
-                   (side if side != "Other" else "Modifier") + f" with recorded variants from item level {minimum}.")
+        levels = [row["level"] for row in rows if not is_unique_effect(row)]
+        if levels:
+            minimum = min(levels)
+            summary = ({"Prefix": "Präfix", "Suffix": "Suffix"}.get(side, "Modifikator") + f" mit erfassten Varianten ab Gegenstandsstufe {minimum}.",
+                       (side if side != "Other" else "Modifier") + f" with recorded variants from item level {minimum}.")
+        else:
+            summary = ("Effekte auf einzigartigen Gegenständen. Die Gegenstände haben jeweils eigene Anforderungen.",
+                       "Effects on unique items. Each item has its own requirements.")
         practice = ("Prüfe am Ziel den passenden freien Platz und ob die Stufe für deinen gewünschten Wurf reicht. Zwei Zahlenzeilen können zu demselben Affix gehören.",
                     "Check for the relevant open slot and whether the item level is high enough for the roll you want. Two stat lines can belong to one affix.") if side != "Other" else (
                     "Prüfe den angegebenen Ursprung. Ein impliziter, einzigartiger oder Begegnungsmodifikator kann besondere Bedingungen haben und ist nicht automatisch ein normaler Crafting-Wurf.",

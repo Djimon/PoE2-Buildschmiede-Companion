@@ -253,7 +253,7 @@ def _loadout(setup, original):
     return result
 
 
-def _guide_text(stage, phase):
+def _guide_text(stage, phase, *, website_guide=False):
     plain = plain_guide_text
 
     for key in ("next", "quick"):
@@ -262,16 +262,24 @@ def _guide_text(stage, phase):
     for key in ("skills", "craft", "passives", "nextSteps", "playstyle", "why", "quests"):
         if key in stage:
             stage[key] = [plain(line) for line in stage[key]]
-    lines = [line.strip() for line in plain(phase.get("note")).splitlines() if line.strip()]
+    lines = [line.strip() for line in _string(phase.get("note")).splitlines() if plain(line)]
+    if not website_guide:
+        lines = [plain(line) for line in lines]
     if len(lines) > 1:
         stage.setdefault("quick", lines[0])
     if lines and not (stage.get("next") or stage.get("nextSteps") or
                       any(stage.get("editorial", {}).get("next", {}).values())):
-        stage["next"] = stage["reference_next"] = "\n".join(lines[1:] or lines)
+        if website_guide and len(lines) > 1:
+            stage["nextSteps"] = lines[1:]
+        else:
+            stage["next"] = stage["reference_next"] = "\n".join(lines[1:] or lines)
+            if website_guide:
+                stage["nowNote"] = lines[0]
     hints = _ref(phase.get("guideHints"))
     for group, field in (("gems", "skills"), ("gear", "craft"), ("tree", "passives")):
         if isinstance(hints.get(group), list):
-            stage.setdefault(field, []).extend(plain(line) for line in hints[group] if isinstance(line, str) and line.strip())
+            stage.setdefault(field, []).extend(line.strip() if website_guide else plain(line)
+                                              for line in hints[group] if plain(line))
     text = _ref(phase.get("guideText"))
     blocks = text.get("blocks")
     placements = {"gems": "skills", "gemPriority": "skills", "rotation": "skills", "gear": "craft", "itemPriority": "craft",
@@ -290,8 +298,28 @@ def _guide_text(stage, phase):
                 stage.setdefault("notes", []).append(body)
 
 
+def _gem_references(phase):
+    refs = phase.get("gemReferences")
+    if not isinstance(refs, list):
+        return []
+    result = []
+    for row in refs:
+        if not isinstance(row, dict) or not (ident := _string(row.get("id")).strip()):
+            continue
+        ref = {"id": ident}
+        if row.get("kind") in ("skill", "support"):
+            ref["kind"] = row["kind"]
+        if name := _string(row.get("name")).strip():
+            ref["name"] = name
+        if label := _string(row.get("label")).strip():
+            ref["note"] = label
+        result.append(ref)
+    return result
+
+
 def guide_build(key, build):
     stages = []
+    website_guide = build.get("isGuide") is True or bool(_ref(build.get("officialGuide")))
     for index, phase in enumerate(build.get("phases") or [{"id": "setup", "name": build["name"], "setup": build}]):
         original = deepcopy(_ref(phase.get("overlayStage")))
         stage = {k: original[k] for k in ("quick", "next") if isinstance(original.get(k), str)}
@@ -319,10 +347,16 @@ def guide_build(key, build):
             stage["editorial"] = deepcopy(phase["editorial"])
         # Only the internal HUD projection carries the editor's imported rolls and socketed items.
         # Keep the published read-only build catalogue's references in their original format.
-        stage["plannerGear"] = _ref(phase["setup"].get("gear"))
-        stage["passiveSetup"] = {key: phase["setup"][key] for key in ("className", "ascendancy", "treeOptions")
-                                 if key in phase["setup"]}
-        _guide_text(stage, phase)
+        setup = phase["setup"]
+        stage["plannerGear"] = _ref(setup.get("gear"))
+        stage["plannerGems"] = setup.get("gems", [])
+        stage["passiveSetup"] = {field: setup[field] for field in ("className", "ascendancy", "treeOptions")
+                                 if field in setup}
+        if assessment := _ref(phase.get("assessment")):
+            stage["assessment"] = deepcopy(assessment)
+        if references := _gem_references(phase):
+            stage["gemReferences"] = references
+        _guide_text(stage, phase, website_guide=website_guide or bool(stage.get("assessment")) or bool(references))
         if index == 0 and (intro := _string(build.get("guideIntro"))):
             stage.setdefault("quick", intro)
         if notes := stage.pop("notes", []):
@@ -335,9 +369,11 @@ def guide_build(key, build):
     return {"id": key, "name": build["name"], "author": author,
             "className": _string(build.get("className")) or LEGACY_BUILD_CLASSES.get(key, ""),
             "origin": "build-import",
+            **({"website_guide": True} if website_guide else {}),
             "sources": [f"{key}:{ref}" for ref in build.get("sources", []) if isinstance(ref, str)]
             if isinstance(build.get("sources"), list) else [],
             "glossary": {key: value for key, value in _ref(build.get("glossary")).items() if isinstance(value, str)},
-            **{field: deepcopy(build[field]) for field in ("editorial", *WEBSITE_FIELDS) if field in build},
+            **{field: deepcopy(build[field]) for field in
+               ("editorial", *WEBSITE_FIELDS, "buildTags", "toolRecommendations") if field in build},
             **({"websiteGuide": guide_url} if guide_url else {}),
             "stages": stages}

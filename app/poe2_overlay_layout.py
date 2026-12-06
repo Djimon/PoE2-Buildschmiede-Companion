@@ -28,6 +28,7 @@ class OverlayLayout:
         self.fonts = {}
         self.gesture = None
         self.scale = 100
+        self.detailed_zoom_initialized = False
         self.dpi = 96
         self.x, self.y = 26, 26
         self.width, self.height = HUD_SIZE
@@ -43,12 +44,15 @@ class OverlayLayout:
         self.unrestricted_preview = False
         self._classic_geometry = None
         self._desktop_geometry = None
+        # Called with the new height when the bottom edge HUD resizes; keeps content resting on that edge in place.
+        self.edge_follower = None
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
             if isinstance(saved, dict):
                 for key in ("x", "y", "width", "height", "scale"):
                     if type(saved.get(key)) is int:
                         setattr(self, key, saved[key])
+                self.detailed_zoom_initialized = saved.get("detailed_zoom_initialized") is True
                 self.has_geometry = all(type(saved.get(key)) is int for key in ("x", "y", "width", "height"))
                 for dimension in ("width", "height"):
                     value = saved.get(f"top_bar_{dimension}")
@@ -387,9 +391,19 @@ class OverlayLayout:
 
     def _apply_geometry(self):
         if self.native:
+            follow = self.edge_follower if self.top_bar and self.top_bar_edge == "bottom" else None
+            # Windows keeps a resized window's pixels at its top edge. Move the content first when the
+            # window shrinks and afterwards when it grows, so it never leaves the bottom edge.
+            shrinking = follow is not None and self.height < self.window.winfo_height()
+            if shrinking:
+                follow(self.height)
             self.native.place(self.native.hwnd(self.window), self.x, self.y, self.width, self.height)
+            if follow is not None and not shrinking:
+                follow(self.height)
         else:
             self.window.geometry(f"{self.width}x{self.height}+{self.x}+{self.y}")
+            if self.edge_follower is not None and self.top_bar and self.top_bar_edge == "bottom":
+                self.edge_follower(self.height)
 
     def enforce_width(self):
         if self.top_bar or self.second_monitor:
@@ -466,7 +480,8 @@ class OverlayLayout:
             x, y, width, height = self.x, self.y, self.width, self.height
             if self.collapsed_height is not None:
                 height = self.expanded_height
-        geometry = {"x": x, "y": y, "width": width, "height": height, "scale": self.scale}
+        geometry = {"x": x, "y": y, "width": width, "height": height, "scale": self.scale,
+                    "detailed_zoom_initialized": self.detailed_zoom_initialized}
         if self._desktop_geometry is not None:
             geometry.update(dict(zip(("second_monitor_x", "second_monitor_y", "second_monitor_width",
                                       "second_monitor_height"), self._desktop_geometry)))

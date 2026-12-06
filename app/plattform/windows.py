@@ -9,16 +9,23 @@ import os
 import socket
 import struct
 import time
+import zlib
 from threading import Event, Thread
 
-from plattform import game_boss_header_region, game_panel_header_height, is_poe2_window, panel_bitmap
+from plattform import (CLIPBOARD_IMAGE_MAX_BYTES, CLIPBOARD_IMAGE_MAX_PIXELS, PNG_SIGNATURE, clipboard_image_files,
+                        clipboard_image_png, game_boss_header_region, game_panel_header_height, is_poe2_window,
+                        is_poe_executable, panel_bitmap)
 from .windows_panel_ocr import WindowsPanelOCR
 from poe2_hotkeys import HUD_HOTKEYS, timer_bindings  # noqa: F401  (re-exported for older imports)
-from poe2_hotkeys import HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY
+from poe2_hotkeys import (HIDEOUT_ACTION, HIDEOUT_COMMAND, ITEM_CHECK_ACTION, ITEM_COPY_ACTION, HideoutHotkey,
+                         HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY)
 from poe2_overlay_version import APP_NAME, BUILD, BUILD_LABEL, LEGACY_WINDOW_TITLES, running_guide_build
 
 
 WM_MOUSEWHEEL = 0x020A
+CF_DIB = 8
+CF_HDROP = 15
+CF_DIBV5 = 17
 GUIDE_WINDOWS = LEGACY_WINDOW_TITLES | {APP_NAME, f"{APP_NAME} – Kampagne", f"{APP_NAME} – Endgame & Atlas"}
 
 
@@ -27,6 +34,46 @@ def _bind(dll, name, result, *args):
     function.restype = result
     function.argtypes = args
     return function
+
+
+def _dib_to_png(data):
+    """Encode the padded BGR/BGRX rows used by Win32 screenshots."""
+    if len(data) < 40:
+        raise ValueError("Incomplete clipboard bitmap")
+    header, width, height, planes, depth, compression = struct.unpack_from("<IiiHHI", data)
+    if (header < 40 or header > len(data) or width <= 0 or not height or planes != 1
+            or depth not in (24, 32) or compression not in (0, 3)):
+        raise ValueError("Unsupported clipboard bitmap")
+    rows = abs(height)
+    if width * rows > CLIPBOARD_IMAGE_MAX_PIXELS:
+        raise ValueError("Clipboard bitmap is too large")
+    start = header
+    if compression == 3:  # BI_BITFIELDS, with masks inside V4/V5 or after BITMAPINFOHEADER
+        if len(data) < 52 or struct.unpack_from("<III", data, 40) != (0xFF0000, 0xFF00, 0xFF):
+            raise ValueError("Unsupported clipboard bitmap colors")
+        start = max(start, 52)
+    stride = ((width * depth + 31) // 32) * 4
+    if start + stride * rows > len(data):
+        raise ValueError("Incomplete clipboard bitmap")
+    step = depth // 8
+    compressor = zlib.compressobj(3)
+    compressed = bytearray()
+    indices = range(rows - 1, -1, -1) if height > 0 else range(rows)
+    for row in indices:
+        offset = start + stride * row
+        pixels = data[offset:offset + width * step]
+        scanline = bytearray(width * 3 + 1)
+        scanline[1::3] = pixels[2::step]
+        scanline[2::3] = pixels[1::step]
+        scanline[3::3] = pixels[::step]
+        compressed.extend(compressor.compress(scanline))
+    compressed.extend(compressor.flush())
+
+    def chunk(kind, content):
+        return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", zlib.crc32(content, zlib.crc32(kind)))
+
+    info = struct.pack(">IIBBBBB", width, rows, 8, 2, 0, 0, 0)
+    return PNG_SIGNATURE + chunk(b"IHDR", info) + chunk(b"IDAT", compressed) + chunk(b"IEND", b"")
 
 
 def register_private_fonts(paths) -> None:
@@ -61,6 +108,17 @@ class MouseEvent(c.Structure):
     ]
 
 
+class KeyInput(c.Structure):
+    _fields_ = [("key", w.WORD), ("scan", w.WORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra_info", c.c_size_t)]
+
+
+class InputEvent(c.Structure):
+    class Payload(c.Union):
+        _fields_ = [("key", KeyInput), ("mouse", MouseEvent)]
+
+    _fields_ = [("kind", w.DWORD), ("payload", Payload)]
+
+
 class WindowsOverlay:
     color_key = True  # the HUD's TRANSPARENT colour is invisible and lets clicks through
     COLOR_KEY = 0x00010101
@@ -74,6 +132,7 @@ class WindowsOverlay:
     game_panel_detection = True
     boss_fight_detection = True
     controller_panel_detection = True
+    game_chat_hotkey = True
 
     def __init__(self):
         user = c.WinDLL("user32", use_last_error=True)
@@ -107,6 +166,8 @@ class WindowsOverlay:
         self.scan_key = _bind(user, "VkKeyScanExW", w.SHORT, w.WCHAR, w.HANDLE)
         self.peek = _bind(user, "PeekMessageW", w.BOOL, c.POINTER(Message), w.HWND, w.UINT, w.UINT, w.UINT)
         self.key_state = _bind(user, "GetAsyncKeyState", w.SHORT, c.c_int)
+        self.send_input = _bind(user, "SendInput", w.UINT, w.UINT, c.POINTER(InputEvent), c.c_int)
+        self.clipboard_number = _bind(user, "GetClipboardSequenceNumber", w.DWORD)
         self.mouse_proc = c.WINFUNCTYPE(c.c_ssize_t, c.c_int, w.WPARAM, w.LPARAM)
         self.hook_mouse = _bind(user, "SetWindowsHookExW", w.HANDLE,
                                 c.c_int, self.mouse_proc, w.HMODULE, w.DWORD)
@@ -119,6 +180,9 @@ class WindowsOverlay:
         self.window_enum_proc = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
         self.enum_windows = _bind(user, "EnumWindows", w.BOOL, self.window_enum_proc, w.LPARAM)
         self.window_pid = _bind(user, "GetWindowThreadProcessId", w.DWORD, w.HWND, c.POINTER(w.DWORD))
+        self.open_process = _bind(kernel, "OpenProcess", w.HANDLE, w.DWORD, w.BOOL, w.DWORD)
+        self.process_image = _bind(kernel, "QueryFullProcessImageNameW", w.BOOL, w.HANDLE, w.DWORD, w.LPWSTR,
+                                   c.POINTER(w.DWORD))
         self.window_title = _bind(user, "GetWindowTextW", c.c_int, w.HWND, w.LPWSTR, c.c_int)
         self.foreground_window = _bind(user, "GetForegroundWindow", w.HWND)
         self.client_rect = _bind(user, "GetClientRect", w.BOOL, w.HWND, c.POINTER(w.RECT))
@@ -129,11 +193,24 @@ class WindowsOverlay:
         self.signal = _bind(kernel, "SetEvent", w.BOOL, w.HANDLE)
         self.wait = _bind(kernel, "WaitForSingleObject", w.DWORD, w.HANDLE, w.DWORD)
         self.close_handle = _bind(kernel, "CloseHandle", w.BOOL, w.HANDLE)
+        shell = c.WinDLL("shell32", use_last_error=True)
+        self._drag_query_file = _bind(shell, "DragQueryFileW", w.UINT, w.HANDLE, w.UINT, w.LPWSTR, w.UINT)
+        self._open_clipboard = _bind(user, "OpenClipboard", w.BOOL, w.HWND)
+        self._close_clipboard = _bind(user, "CloseClipboard", w.BOOL)
+        self._get_clipboard_data = _bind(user, "GetClipboardData", w.HANDLE, w.UINT)
+        self._global_size = _bind(kernel, "GlobalSize", c.c_size_t, w.HANDLE)
+        self._global_lock = _bind(kernel, "GlobalLock", c.c_void_p, w.HANDLE)
+        self._global_unlock = _bind(kernel, "GlobalUnlock", w.BOOL, w.HANDLE)
+        register_format = _bind(user, "RegisterClipboardFormatW", w.UINT, w.LPCWSTR)
+        self._clipboard_image_formats = tuple(
+            ident for name in ("PNG", "image/png", "JPEG", "JFIF", "image/jpeg")
+            if (ident := register_format(name)))
         self.event = None
         self.worker = None
         self.stop = Event()
         self.extra_hotkeys = {}
         self.hotkey_updates = HotkeyUpdates()
+        self.item_copy_ready = Event()
         self.wheel_target = None
 
     def claim(self):
@@ -235,6 +312,45 @@ class WindowsOverlay:
         child = window.winfo_id()
         return self.ancestor(child, 2) or child  # GA_ROOT
 
+    def _clipboard_memory(self, handle):
+        size = self._global_size(handle)
+        if not size or size > CLIPBOARD_IMAGE_MAX_BYTES:
+            raise ValueError("Invalid clipboard image size")
+        address = self._global_lock(handle)
+        if not address:
+            raise OSError("Could not read the clipboard image")
+        try:
+            return c.string_at(address, size)
+        finally:
+            self._global_unlock(handle)
+
+    def _clipboard_image_data(self, window):
+        if not self._open_clipboard(self.hwnd(window)):
+            return None, None
+        try:
+            for kind in (*self._clipboard_image_formats, CF_DIBV5, CF_DIB):
+                if handle := self._get_clipboard_data(kind):
+                    return kind, self._clipboard_memory(handle)
+            if handle := self._get_clipboard_data(CF_HDROP):
+                paths = []
+                for index in range(self._drag_query_file(handle, 0xFFFFFFFF, None, 0)):
+                    size = self._drag_query_file(handle, index, None, 0)
+                    buffer = c.create_unicode_buffer(size + 1)
+                    if self._drag_query_file(handle, index, buffer, len(buffer)):
+                        paths.append(buffer.value)
+                return CF_HDROP, paths
+            return None, None
+        finally:
+            self._close_clipboard()
+
+    def clipboard_images(self, window):
+        kind, data = self._clipboard_image_data(window)
+        if kind == CF_HDROP:
+            return clipboard_image_files(data)
+        if kind in (CF_DIB, CF_DIBV5):
+            return (_dib_to_png(data),)
+        return (clipboard_image_png(data),) if kind is not None else ()
+
     def work_area(self, *, rect=None, point=None, full_monitor=False):
         if point is not None:
             monitor = self.monitor_from_point(w.POINT(*point), 2)
@@ -287,6 +403,68 @@ class WindowsOverlay:
         if width < 640 or height < 360:
             return None
         return hwnd, point.x, point.y, width, height
+
+    def _focused_game_chat(self):
+        view = self.game_panel_view()
+        if not view:
+            return None
+        hwnd = view[0]
+        pid = w.DWORD()
+        self.window_pid(hwnd, c.byref(pid))
+        handle = self.open_process(0x1000, False, pid.value) if pid.value else None  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return None
+        try:
+            name = c.create_unicode_buffer(1024)
+            length = w.DWORD(len(name))
+            if self.process_image(handle, 0, name, c.byref(length)) and is_poe_executable(name.value):
+                return hwnd
+            return None
+        finally:
+            self.close_handle(handle)
+
+    def _send_hideout(self, target, registered):
+        if self.foreground_window() != target:
+            return
+        # Unicode input keeps the slash independent of the keyboard layout and the clipboard.
+        keys = [(0x0D, 0, 0), *((0, ord(char), 4) for char in HIDEOUT_COMMAND), (0x0D, 0, 0)]
+        events = (InputEvent * (2 * len(keys)))()
+        for index, (key, scan, flags) in enumerate(keys):
+            events[2 * index] = InputEvent(1, InputEvent.Payload(key=KeyInput(key, scan, flags)))
+            events[2 * index + 1] = InputEvent(1, InputEvent.Payload(key=KeyInput(key, scan, flags | 2)))
+        # A registered bare Enter would intercept our own chat opener and submit.
+        skipped = [ident for ident, (_, binding) in registered.items()
+                   if binding == (0, 0x0D) and self.unregister(None, ident)]
+        try:
+            if self.foreground_window() == target:
+                self.send_input(len(events), events, c.sizeof(InputEvent))
+        finally:
+            for ident in skipped:
+                self.register(None, ident, 0x4000, 0x0D)  # MOD_NOREPEAT
+
+    def allow_item_copy(self):
+        self.item_copy_ready.set()
+
+    def clipboard_sequence(self):
+        return int(self.clipboard_number())
+
+    def _copy_game_item(self, target, registered):
+        if self.foreground_window() != target:
+            return
+        # The game copies the item under the mouse on Ctrl+C.
+        keys = ((0x11, 0), (0x43, 0), (0x43, 2), (0x11, 2))
+        events = (InputEvent * len(keys))()
+        for index, (key, flags) in enumerate(keys):
+            events[index] = InputEvent(1, InputEvent.Payload(key=KeyInput(key, 0, flags)))
+        # A Runbook shortcut on Ctrl+C would intercept the copy.
+        skipped = [ident for ident, (_, binding) in registered.items()
+                   if binding == (2, 0x43) and self.unregister(None, ident)]
+        try:
+            if self.foreground_window() == target:
+                self.send_input(len(events), events, c.sizeof(InputEvent))
+        finally:
+            for ident in skipped:
+                self.register(None, ident, 0x4000 | 2, 0x43)  # MOD_NOREPEAT | MOD_CONTROL
 
     def capture_game_panel_headers(self, view):
         _, _, _, width, height = view
@@ -383,6 +561,10 @@ class WindowsOverlay:
         if not self.window_pos(hwnd, None, x, y, width, height, 0x0004 | 0x0010):
             raise c.WinError(c.get_last_error())
 
+    def move_child(self, widget, x, y):
+        """Move a Tk child window now; Tk applies the same position on its next layout pass."""
+        self.window_pos(widget.winfo_id(), None, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010)  # NOSIZE | NOZORDER | NOACTIVATE
+
     def set_input_region(self, window, rectangles):
         """Not needed on Windows: the colour key and the click-target window route the input."""
 
@@ -399,6 +581,9 @@ class WindowsOverlay:
         if self.cursor_pos(c.byref(point)):
             return point.x, point.y
         return None
+
+    def mouse_button_held(self):
+        return any(self.key_state(key) & 0x8000 for key in (0x01, 0x02))  # VK_LBUTTON, VK_RBUTTON
 
     def _style(self, hwnd):
         c.set_last_error(0)
@@ -555,6 +740,20 @@ class WindowsOverlay:
         hook = None
         wheel_active = False
         bindings, registered, fallback, down = {}, {}, {}, {}
+        hideout = HideoutHotkey(self._focused_game_chat, self._chat_keys_released,
+                               lambda target: self._send_hideout(target, registered))
+        item_copy = HideoutHotkey(self._focused_game_chat, self._chat_keys_released,
+                                  lambda target: self._copy_game_item(target, registered), self.item_copy_ready)
+
+        def notify(action, key):
+            if action == HIDEOUT_ACTION:
+                hideout.press(key)
+            elif action == ITEM_CHECK_ACTION and item_copy.press(key):
+                # In game the item under the mouse comes along: the guide notes the clipboard, then the game copies.
+                queue.put(ITEM_COPY_ACTION)
+            else:
+                queue.put(action)
+
         try:
             while not self.stop.is_set():
                 wanted_wheel = self.wheel_target is not None
@@ -586,12 +785,20 @@ class WindowsOverlay:
                 for ident, (mods, key) in fallback.items():
                     held = bool(self.key_state(key) & 0x8000)
                     if held and not down[ident] and self._modifiers() == mods:
-                        queue.put(ident)
+                        notify(ident, key)
                     down[ident] = held
                 while self.peek(c.byref(message), None, 0x0312, 0x0312, 1):  # WM_HOTKEY, PM_REMOVE
                     binding = registered.get(int(message.wParam))
                     if binding:
-                        queue.put(binding[0])
+                        notify(binding[0], binding[1][1])
+                if HIDEOUT_ACTION in bindings:
+                    hideout.poll()
+                else:
+                    hideout.pending = None
+                if ITEM_CHECK_ACTION in bindings:
+                    item_copy.poll()
+                else:
+                    item_copy.pending = None
                 if hook:
                     # Wake on sent mouse events rather than delaying them by the polling interval.
                     self.wait_input(0, None, 20, 0x0040 | 0x0080, 0x0004)
@@ -606,6 +813,9 @@ class WindowsOverlay:
     def _modifiers(self):
         flags = sum(mask for key, mask in ((0x12, 1), (0x11, 2), (0x10, 4)) if self.key_state(key) & 0x8000)
         return flags | (8 if (self.key_state(0x5B) | self.key_state(0x5C)) & 0x8000 else 0)
+
+    def _chat_keys_released(self, key):
+        return not (self.key_state(key) & 0x8000 or self._modifiers())
 
     def close(self):
         self.stop.set()

@@ -26,6 +26,39 @@ EXTRA_KINDS = {
     "other": ("Weitere", "Weitere", "Other"),
 }
 KINDS = ("keystone", "notable", "socket", "attribute", "small", "root", "other")
+# Tk redraws every canvas item on each pan step. Far out, unallocated nodes would be a dense
+# speckle of several thousand items, so only the connecting lines remain.
+BACKGROUND_NODE_LIMIT = 700
+EDGE_STYLES = (("#414840", 1), ("#8b774c", 1), ("#dbbd7e", 2))
+# Without the node dots the plain lines carry the tree's outline.
+OUTLINE_EDGE = "#59645c"
+
+
+def _edge_chains(edges, allowed, style):
+    """Join edges of one style into polylines: one canvas item per chain instead of per edge."""
+    adjacency = defaultdict(lambda: defaultdict(list))
+    for index, (first, second) in enumerate(edges):
+        if first in allowed and second in allowed:
+            links = adjacency[style(first, second)]
+            links[first].append((second, index))
+            links[second].append((first, index))
+    chains = []
+    for kind, links in sorted(adjacency.items()):
+        used = set()
+        # Starting at odd-degree nodes leaves fewer, longer chains.
+        for start in sorted(links, key=lambda node: len(links[node]) % 2 == 0):
+            while True:
+                step = next(((other, index) for other, index in links[start] if index not in used), None)
+                if step is None:
+                    break
+                chain = [start]
+                while step is not None:
+                    other, index = step
+                    used.add(index)
+                    chain.append(other)
+                    step = next(((node, edge) for node, edge in links[other] if edge not in used), None)
+                chains.append((kind, tuple(chain)))
+    return chains
 
 
 @lru_cache(maxsize=1)
@@ -181,6 +214,10 @@ class _PassiveTree:
         self.gesture = None
         self.redraw_job = None
         self.drag_delta = (0, 0)
+        # Pan offset since the last full draw; hit positions are stored at draw time.
+        self.shift = (0, 0)
+        self.culled = True
+        self.chains = {}
         self.path_buttons = {}
         self.viewport = window.body if window.desktop_mode else None
         bg = parent.guide_card_color
@@ -290,8 +327,9 @@ class _PassiveTree:
 
     def _nearest(self, x, y):
         candidates = self.canvas.find_overlapping(x - self.px(4), y - self.px(4), x + self.px(4), y + self.px(4))
+        shift_x, shift_y = self.shift
         return min((self.hits[item] for item in candidates if item in self.hits),
-                   key=lambda hit: (hit[1] - x) ** 2 + (hit[2] - y) ** 2, default=(None,))[0]
+                   key=lambda hit: (hit[1] + shift_x - x) ** 2 + (hit[2] + shift_y - y) ** 2, default=(None,))[0]
 
     def _hover(self, x, y):
         if self.gesture is None and (ident := self._nearest(x, y)):
@@ -331,10 +369,12 @@ class _PassiveTree:
             cx, cy = self.center
             self.center = cx - dx / self.scale, cy - dy / self.scale
             canvas.move("all", dx, dy)
+            self.shift = self.shift[0] + dx, self.shift[1] + dy
             self.drag_delta = self.drag_delta[0] + dx, self.drag_delta[1] + dy
             self.gesture = (x0, y0, x, y, True)
-            # Shift existing Tk objects immediately. Refill the overscan after larger moves.
-            if max(map(abs, self.drag_delta)) > self.px(35) and self.redraw_job is None:
+            # Shift existing Tk objects immediately. Refill the overscan only when parts were left out.
+            if (self.culled and max(map(abs, self.drag_delta)) > self._overscan() // 2
+                    and self.redraw_job is None):
                 self.redraw_job = canvas.after(45, self.draw)
         if phase == "release":
             self.gesture = None
@@ -346,7 +386,8 @@ class _PassiveTree:
                         self.inspected = None
                         break
                 self._update_selection()
-            self.draw()
+            if not dragged or self.culled:
+                self.draw()
 
     def _update_selection(self):
         theme = self.window.theme
@@ -367,9 +408,26 @@ class _PassiveTree:
         self.caption.configure(text=f"{status} · {name}\n{summary}")
         self.window._schedule_targets()
 
+    def _overscan(self):
+        # Content beyond the edge lets a pan run without a redraw.
+        return max(self.px(40), min(self.canvas.winfo_width(), self.canvas.winfo_height()) // 2)
+
+    def _path_chains(self, picked, shared, allowed):
+        key = self.path_key
+        if key not in self.chains:
+            def style(first, second):
+                if first in picked and second in picked:
+                    return 2
+                if (first in shared or first in picked) and (second in shared or second in picked):
+                    return 1
+                return 0
+            self.chains[key] = _edge_chains(self.edges, allowed, style)
+        return self.chains[key]
+
     def draw(self, event=None):
         self._cancel_redraw()
         self.drag_delta = (0, 0)
+        self.shift = (0, 0)
         canvas = self.canvas
         width, height = canvas.winfo_width(), canvas.winfo_height()
         if width <= 1 or height <= 1:
@@ -395,27 +453,39 @@ class _PassiveTree:
         canvas.delete("all")
         self.hits.clear()
         self.images.clear()
-        pad = self.px(40)
-        for first, second in self.edges:
-            p1, p2 = positions.get(first), positions.get(second)
-            if not p1 or not p2:
-                continue
-            x1, y1 = p1
-            x2, y2 = p2
-            if max(x1, x2) < -pad or min(x1, x2) > width + pad or max(y1, y2) < -pad or min(y1, y2) > height + pad:
-                continue
-            active = first in picked and second in picked
-            inherited = (first in shared or first in picked) and (second in shared or second in picked)
-            colour = "#dbbd7e" if active else "#8b774c" if inherited else "#414840"
-            canvas.create_line(x1, y1, x2, y2, fill=colour, width=2 if active else 1)
+        pad = self._overscan()
+        left, top, right, bottom = -pad, -pad, width + pad, height + pad
         detailed = self.zoom >= 2 and scale * 120 >= self.px(14)
-        for ident, (x, y) in positions.items():
-            if not (-pad <= x <= width + pad and -pad <= y <= height + pad):
+        inside = [(ident, x, y) for ident, (x, y) in positions.items() if left <= x <= right and top <= y <= bottom]
+        culled = len(inside) < len(positions)
+        visible_background = sum(1 for ident, x, y in inside if ident not in picked and ident not in shared
+                                 and 0 <= x <= width and 0 <= y <= height)
+        show_background = detailed or visible_background <= BACKGROUND_NODE_LIMIT
+        # Node dots need less margin than lines; a pan redraws before reaching their edge.
+        dot_pad = pad // 2 + self.px(20)
+        for kind, chain in self._path_chains(picked, shared, positions):
+            coords = []
+            visible = False
+            for ident in chain:
+                x, y = positions[ident]
+                coords += (x, y)
+                visible = visible or (left <= x <= right and top <= y <= bottom)
+            if not visible:
+                culled = True
                 continue
+            colour, line_width = EDGE_STYLES[kind]
+            if kind == 0 and not show_background:
+                colour = OUTLINE_EDGE
+            canvas.create_line(*coords, fill=colour, width=line_width, joinstyle="round")
+        self.culled = culled
+        for ident, x, y in inside:
             if ident in picked:
                 radius, fill, outline = self.px(4), "#e8cc8b", "#9b7943"
             elif ident in shared:
                 radius, fill, outline = self.px(3), "#a18151", "#615036"
+            elif not show_background or not (-dot_pad <= x <= width + dot_pad and -dot_pad <= y <= height + dot_pad):
+                self.culled = self.culled or show_background
+                continue
             else:
                 radius, fill, outline = self.px(2), "#627269", TREE_SURFACE
             image = None

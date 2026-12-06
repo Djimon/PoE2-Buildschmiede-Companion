@@ -10,9 +10,9 @@ APP_NAME = "Buildschmiede Runbook"
 LEGACY_APP_NAME = "PoE2 Ingame Guide"
 LEGACY_WINDOW_TITLES = {"Buildschmiede Companion (PoE2)",
                         f"{LEGACY_APP_NAME} – Kampagne", f"{LEGACY_APP_NAME} – Endgame & Atlas"}
-BUILD = 240
+BUILD = 242
 INSTALLED_BUILD = getattr(sys, "frozen", False)
-VERSION = "0.4"
+VERSION = "0.5"
 BUILD_LABEL = f"v.{VERSION}"
 SERVER_NAME = "PoE2RaceControl/1.0"
 

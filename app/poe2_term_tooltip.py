@@ -19,7 +19,7 @@ from poe2_build_terms import gem_color, gem_entry, gem_record, gem_spans
 from poe2_language import CATALOG, display_label
 from poe2_lexicon import NODE_KINDS, catalogue, display_stats, lexicon_prose, public_name
 from poe2_lexicon_explain import currencies, currency_names, node_copy, term_summary
-from poe2_overlay_lookup import make, published_terms
+from poe2_overlay_lookup import catalogue_entries, faq_entry, make, published_terms
 from poe2_r18_features import PALETTE, TERM_CATALOG, term_key, term_labels, term_matches
 from poe2_website_content import LANGUAGES, localized_text
 
@@ -212,12 +212,16 @@ class TermTooltips:
     def spans(self, text, term_refs=None):
         return [(start, end) for start, end, _ in self.term_entries(text, term_refs)]
 
-    def term_entries(self, text, term_refs=None):
+    def term_entries(self, text, term_refs=None, *, prefer_longer_inferred=False):
         """Return matched character ranges with their published glossary records."""
         index = self._entries()
         inferred = tooltip_spans(text, index, self.exact)
         authored = {key: article for key, ident in (term_refs or {}).items() if (article := self._article_by_id(ident))}
         bound = [(start, end, self.lexicon[article[2]]) for start, end, article in term_matches(text, authored)]
+        if prefer_longer_inferred:
+            bound = [(start, end, entry) for start, end, entry in bound
+                     if not any(left <= start and end <= right and (start, end) != (left, right)
+                                for left, right in inferred)]
         ordinary = [(start, end, self.lexicon[index[term_key(text[start:end])][2]]) for start, end in inferred
                     if all(end <= left or start >= right for left, right, _ in bound)]
         return sorted(bound + ordinary, key=lambda match: match[0])
@@ -270,7 +274,14 @@ class TermTooltips:
         language = self.app.language
         if kind == "term":
             row = (self.app.website_lexicon() or {}).get(ident)
-            return next(published_terms(language, {ident: row}), None) if row else None
+            if not row:
+                return None
+            if item_name := row.get("catalogueItem"):
+                item = next((entry for entry in catalogue_entries(language, "items")
+                             if entry.target["row"].get("name") == item_name), None)
+                if item:
+                    return item
+            return next(published_terms(language, {ident: row}), None)
         if kind == "gem" and (row := gem_record(ident)):
             facet = "support" if ident in catalogue()["supports"] else "skill"
         elif kind == "node" and (row := catalogue()["nodes"].get(ident)):
@@ -388,6 +399,10 @@ class TermTooltips:
         """Article preview or the destination of a campaign navigation link."""
         english = self.app.language == "en"
         language = self.app.language
+        if target[0] == "faq":
+            entry = faq_entry(language, target[1])
+            if entry:
+                return entry.title, "Open FAQ" if english else "FAQ öffnen", target
         if target[0] == "item":
             key, phase, slot = target[1]
             stage = next((s for build in guide.companion.data.get("builds", ()) if build["id"] == key

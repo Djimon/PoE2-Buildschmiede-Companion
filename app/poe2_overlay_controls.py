@@ -894,7 +894,7 @@ class ClickTargets:
                        or callable(getattr(widget, "overlay_pointer", None)))
         if interactive and str(widget.cget("state")) != "disabled":
             yield widget, rect
-        elif getattr(widget, "build_links", False):
+        elif getattr(widget, "inline_links", False):
             for left, top, right, bottom, _ in getattr(widget, "link_boxes", ()):
                 area = (max(rect[0], a + int(left)), max(rect[1], b + int(top)),
                         min(rect[2], a + int(right)), min(rect[3], b + int(bottom)))
@@ -990,7 +990,7 @@ class ClickTargets:
         if widget is not None and widget.winfo_exists() and hasattr(widget, "overlay_pointer"):
             widget.overlay_pointer("release", event)
         elif widget is not None and widget == self._at(event) and widget.winfo_exists():
-            if getattr(widget, "build_links", False):
+            if getattr(widget, "inline_links", False):
                 widget.event_generate("<ButtonRelease-1>", x=event.x_root - widget.winfo_rootx(),
                                       y=event.y_root - widget.winfo_rooty())
             elif isinstance(widget, ttk.Combobox):

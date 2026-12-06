@@ -17,6 +17,10 @@ PANEL_NAMES = {
     "interaction": ("Weitere Spielfenster", "Other game panels"),
 }
 CONTROLLER_PANEL = "controller"
+# Markers name the open game view. They never collapse the HUD themselves; the
+# build guide uses them to stay visible beside the matching game panel.
+SKILL_VIEW = "skill_view"
+PASSIVE_VIEW = "passive_view"
 CONTROLLER_PANEL_NAME = ("Controller-Menü", "Controller menu")
 BOSS_FIGHT = "boss_fight"
 
@@ -60,6 +64,11 @@ CONTROLLER_TITLES = {
     "passives", "passiveskilltree", "quests", "skills", "skilltree", "weltkarte", "worldmap",
 }
 
+CONTROLLER_SKILL_TITLES = {"fertigkeiten", "skills"}
+CONTROLLER_PASSIVE_TITLES = {"fertigkeitenbaum", "passivbaum", "passive", "passives", "passiveskilltree", "skilltree"}
+PASSIVE_HEADINGS = {"passiveskilltree", "passivefertigkeiten", "passiverfertigkeitenbaum", "passiverfertigkeitsbaum",
+                    "passivbaum", "passivefertigkeitspunkte", "passiveskillpoints"}
+
 GEM_CAPACITY = re.compile(
     r"\b(?:(?:support|equipped)\s*gems?\s*capacity|\w*gemmen\s*kapazit(?:at|aet)"
     r"|kapazit(?:at|aet)\s+(?:der\s+)?(?:ausgerustet(?:er|en)\s+)?\w*gemmen)\b"
@@ -80,8 +89,12 @@ def compact_heading(heading):
 def active_panels(text):
     titles, _, extra = text.partition("\f")
     footer, _, controller = extra.partition("\f")
-    if CONTROLLER_TITLES.intersection(compact_heading(panel_words(line)) for line in controller.splitlines()):
-        return frozenset({CONTROLLER_PANEL})
+    controller_titles = CONTROLLER_TITLES.intersection(
+        compact_heading(panel_words(line)) for line in controller.splitlines())
+    if controller_titles:
+        views = ({SKILL_VIEW} if controller_titles & CONTROLLER_SKILL_TITLES else set()) | (
+            {PASSIVE_VIEW} if controller_titles & CONTROLLER_PASSIVE_TITLES else set())
+        return frozenset({CONTROLLER_PANEL, *views})
     headings = set()
     normalized = []
     for line in re.split(r"\r?\n|[^\S\r\n]{2,}|[|│]", titles):
@@ -89,6 +102,8 @@ def active_panels(text):
         normalized.append(heading)
         headings.add(compact_heading(heading))
     matched = {key for key, labels in COMPACT_HEADINGS.items() if labels & headings}
+    if PASSIVE_HEADINGS & headings:
+        matched.add(PASSIVE_VIEW)
     if any(heading.startswith(("trade with ", "handeln mit ")) for heading in normalized):
         matched.add("interaction")
     # In controller layout the stash header is named after the selected tab.

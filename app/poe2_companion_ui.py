@@ -14,12 +14,12 @@ import webbrowser
 from poe2_boss_clips import clip_id
 from poe2_build_art import build_icon
 from poe2_build_editorial import (
-    BUILD_TOPICS, PHASE_TOPICS, editorial_lines, guide_facts, phase_label, plain_guide_text, stage_view,
+    BUILD_TOPICS, LANG_ORDER, PHASE_TOPICS, editorial_lines, guide_facts, phase_label, plain_guide_text, stage_view,
 )
 from poe2_build_import_interface import CLASS_DE
-from poe2_build_loadout import slot_label, stage_loadout
-from poe2_build_loadout_ui import render_gems, render_items, render_tree_link
-from poe2_build_terms import equipped_gem_ids
+from poe2_build_loadout import resolve_asset, slot_label, stage_loadout
+from poe2_build_loadout_ui import render_gem_references, render_gems, render_items, render_tree_link
+from poe2_build_terms import phase_gem_ids
 from poe2_build_tree_ui import render_passive_list, render_passive_tree
 from poe2_clip_player import ClipPreview
 from poe2_gif import AnimatedGif
@@ -53,8 +53,26 @@ BUILD_TILE_SHORT_LABELS = {
     "quests": ("Questwahl", "Questwahl", "Quests"),
     "why": ("Erklärung", "Erklärung", "Why"),
     "glossary": ("Begriffe", "Begriffe", "Glossary"),
+    "phase-profile": ("Phasengraph", "Phasengraph", "Phase ratings"),
     "web": ("Build-Planer", "Build-Planer", "Web planner"),
 }
+PHASE_RATINGS = (
+    ("tempo", "Tempo", "Pace"), ("clear", "Gebietskampf", "Area clear"),
+    ("boss", "Bosskampf", "Bossing"), ("defense", "Defensive", "Defence"),
+    ("comfort", "Spielkomfort", "Ease of play"),
+)
+PHASE_TAGS = {
+    "cold": ("Kälte", "Cold"), "fire": ("Feuer", "Fire"), "lightning": ("Blitz", "Lightning"),
+    "melee": ("Nahkampf", "Melee"), "ranged": ("Fernkampf", "Ranged"), "projectile": ("Projektil", "Projectile"),
+    "minion": ("Kreatur", "Minion"), "spell": ("Zauber", "Spell"), "mapper": ("Kartenspezialist", "Mapper"),
+    "bosser": ("Bossspezialist", "Bosser"),
+}
+
+
+def _profile_strings(values):
+    if not isinstance(values, (list, tuple)):
+        return ()
+    return tuple(value for value in values if isinstance(value, str) and value.strip())
 
 
 def build_classes(language):
@@ -149,9 +167,9 @@ class CompanionPanel:
         available = [code for code in sources if code in self.data.get("sources", {})]
         if available:
             body = self._card(parent, context, "sources", "Quellen", tone="gameplay_title", closed=True)
-            self._render_boss_sources(body, available)
+            self._render_source_links(body, available)
 
-    def _render_boss_sources(self, body, sources):
+    def _render_source_links(self, body, sources):
         footer = FlowRow(body, bg=body.guide_card_color)
         footer.pack(fill="x")
         self._sources(footer, sources)
@@ -588,9 +606,12 @@ class CompanionPanel:
         parts = {key: editorial_lines(build, key, language) for key in BUILD_TOPICS}
         facts = guide_facts(build, language)
         author = build.get("author")
+        recommendations = build.get("toolRecommendations")
+        recommendations = ([tip for tip in recommendations if isinstance(tip, dict)]
+                           if isinstance(recommendations, list) else [])
         if author:
             self._row(body, author, points=10, lead="Author" if english else "Autor")
-        if not (author or facts or any(parts.values())):
+        if not (author or facts or any(parts.values()) or recommendations):
             self._row(body, "No build description saved." if english else "Keine Build-Beschreibung hinterlegt.",
                       tone="muted")
         for line in parts["overview"]:
@@ -613,6 +634,8 @@ class CompanionPanel:
                      font=self.overlay.ui_font(11, "bold"), padx=0).pack(fill="x")
             for line in parts[key]:
                 self._row(content, line)
+        if recommendations:
+            self._build_recommendations(body, build["id"], recommendations, language)
 
     def open_planner_website(self, url=BUILD_PLANNER_URL):
         window = self.overlay
@@ -623,6 +646,56 @@ class CompanionPanel:
             pass
         window.flash("Could not open the browser." if window.app.language == "en"
                      else "Der Browser konnte nicht geöffnet werden.")
+
+    def _build_recommendations(self, body, build_id, recommendations, language):
+        from poe2_build_editorial import LANG_ORDER
+        from poe2_regex import LIMIT, available, fresh, query_length, search_query, type_names
+        from poe2_regex_ui import copy_regex
+        from poe2_shared_content import CAMPAIGN, SHARED
+
+        english = language == "en"
+        client = "de" if language == "de" else "en"
+        campaign = SHARED.current(CAMPAIGN)
+        locations = {row["id"]: area_label(row["zones"][0], language) for row in campaign["pages"] if row["zones"]}
+        locations.update({"atlas-entry": "First maps" if english else "Erste Karten",
+                          "atlas": "Tablet farming" if english else "Tablet-Farming"})
+        visits = {"first": ("Beim ersten Besuch", "On your first visit"),
+                  "return": ("Beim nächsten Händlerbesuch", "On a return visit"),
+                  "any": ("Bei jedem Besuch", "On any visit")}
+        label = "Gear recommendations" if english else "Ausrüstungsempfehlungen"
+        content = self._card(body, ("build", build_id), "recommendations", label, tone="build")
+        bases = type_names("Vendor", client)
+        for tip in recommendations:
+            where = plain_guide_text(tip.get("where"))
+            title = locations.get(where, "")
+            when = visits.get(plain_guide_text(tip.get("when")))
+            if when and where not in {"atlas", "atlas-entry"}:
+                title = " · ".join(filter(None, (title, when[english])))
+            texts = tip.get("text")
+            if isinstance(texts, dict):
+                text = next((line for lang in LANG_ORDER[language] if (line := plain_guide_text(texts.get(lang)))), "")
+            else:
+                text = plain_guide_text(texts)
+            self._row(content, text, lead=title)
+
+            base, mods = tip.get("base"), tip.get("mods")
+            if not isinstance(base, str) or base not in bases or not isinstance(mods, list) or not mods:
+                continue
+            profile = fresh()
+            profile["types"] = [base]
+            known = {mod["id"]: mod for mod in available(profile).values()}
+            selected = [known[mod] for mod in mods if isinstance(mod, str) and mod in known]
+            if len(selected) != len(mods):
+                continue
+            self._row(content, " · ".join([bases[base], *(mod[client] for mod in selected)]), points=10, tone="muted")
+            if not all(mod.get(client + "Pattern") for mod in selected):
+                continue
+            profile["rules"] = [{"key": mod["en"], "use": "want", "min": 0} for mod in selected]
+            query = search_query(profile, client)
+            if query_length(query) <= LIMIT:
+                button = self.overlay.small_button(content, "Copy regex" if english else "Regex kopieren",
+                                                   partial(copy_regex, self.overlay, query, language))
+                button.pack(anchor="w", padx=self.overlay.layout.px(4), pady=(0, self.overlay.layout.px(4)))
 
     @staticmethod
     def _wrap_build_button(button, inset, *, fonts=()):
@@ -770,7 +843,7 @@ class CompanionPanel:
         selected = self.stage_for_level(build, level, campaign_section)
         stage = stage_view(selected, language, keep_references=True)
         self.overlay.build_reference_context = (build["id"], stage["id"])
-        self.overlay.build_gem_ids = equipped_gem_ids(stage)
+        self.overlay.build_gem_ids = phase_gem_ids(stage)
         context = ("build", build["id"], stage["id"])
         upgrades = [row for row in GUIDE.get("upgrades", [])
                     if row["scope"] == build["id"] and row.get("stage") == stage["id"]]
@@ -796,7 +869,7 @@ class CompanionPanel:
             render(self._card(parent, context, self.build_topic, title, tone="build", pinned=True,
                               header_action=back))
             return
-        self._build_now(parent, tasks, english)
+        self._build_now(parent, tasks, english, note=stage.get("nowNote", ""))
         self._render_build_tiles(parent, tiles, build_planner_url(build, language))
 
     def _build_phase_picker(self, parent, stages, selected, automatic, selection_mode, language):
@@ -897,7 +970,7 @@ class CompanionPanel:
                       for index, row in enumerate(upgrades)],
         }
 
-    def _build_now(self, parent, groups, english):
+    def _build_now(self, parent, groups, english, *, note=""):
         window = self.overlay
         checks = window.app.checklist["checked"] if window.app.checklist_enabled else {}
         tasks = [task for group in groups.values() for task in group]
@@ -908,8 +981,11 @@ class CompanionPanel:
             progress = f"{count} phase tasks done" if english else f"{count} Aufgaben dieser Phase erledigt"
         body, _ = window.guide_now_card(parent, "Now" if english else "Jetzt", tone="build", progress=progress)
         if not tasks:
-            label = "This phase has no written tasks." if english else "Für diese Phase sind keine Aufgaben hinterlegt."
-            self._row(body, label, tone="muted")
+            if note:
+                self._row(body, note, points=13, font=window.build_guide_font(13, "bold"))
+            else:
+                label = "This phase has no written tasks." if english else "Für diese Phase sind keine Aufgaben hinterlegt."
+                self._row(body, label, tone="muted")
             return
         if not remaining:
             label = "All phase tasks checked off." if english else "Alle Aufgaben dieser Phase sind abgehakt."
@@ -925,6 +1001,94 @@ class CompanionPanel:
                     window.refresh_guide()
 
             window.guide_now_actions(body, english, confirm)
+
+    def _build_phase_profile(self, build, stage_id, language, body):
+        window = self.overlay
+        theme = window.theme
+        px = window.layout.px
+        english = language == "en"
+        phases = build["stages"]
+        unrated = "Not rated" if english else "Nicht bewertet"
+
+        def score_text(score):
+            number = f"{score:.1f}"
+            return (number if english else number.replace(".", ",")) + "/5"
+
+        def select_with_keyboard(event):
+            event.widget.invoke()
+            self._phase_graph_focus.focus_set()
+            return "break"
+
+        self._row(body, "Strength across phases" if english else "Stärke im Phasenverlauf", tone="gold")
+        chart = FlowRow(body, bg=body.guide_card_color, gap=px(3), distribute=True)
+        chart.pack(fill="x", pady=(px(3), px(6)))
+        track, filled = window._card_surface(theme.field_color), theme.accent
+        width, height = px(10), px(34)
+        for index, phase in enumerate(phases, 1):
+            assessment = phase.get("assessment")
+            if not isinstance(assessment, dict):
+                assessment = {}
+            scores = []
+            for key, _, _ in PHASE_RATINGS:
+                value = assessment.get(key)
+                scores.append(value if type(value) is int and 1 <= value <= 5 else None)
+            total = sum(scores) / len(scores) if None not in scores else None
+            rating = score_text(total) if total is not None else unrated
+            selected = phase["id"] == stage_id
+            button = window.small_button(chart, str(index), partial(self._pick_stage, phase["id"]))
+            bar = tk.PhotoImage(master=button, width=width, height=height)
+            bar.put(track, to=(0, 0, width, height))
+            if total is not None:
+                bar.put(filled, to=(0, height - round(height * total / 5), width, height))
+            button.phase_graph_bar = bar
+            button.configure(image=bar, compound="top", padx=px(2), pady=px(2), bd=0, relief="flat",
+                             bg=body.guide_card_color, fg=filled if selected else theme.text,
+                             highlightthickness=px(1), highlightcolor=theme.text,
+                             highlightbackground=filled if selected else track)
+            button.bind("<Return>", select_with_keyboard)
+            button.bind("<KP_Enter>", select_with_keyboard)
+            button.bind("<space>", select_with_keyboard)
+            label = phase_label(phase, language)
+            if tips := getattr(window.app, "term_tips", None):
+                button.detail_at_point = lambda _x, _y, key=phase["id"], label=label, rating=rating: (
+                    key, (label, rating))
+                tips.register(button)
+            if selected:
+                self._phase_graph_focus = button
+                active = assessment, scores, rating, f"{index} / {len(phases)} · {label}"
+
+        assessment, scores, rating, caption = active
+        self._row(body, caption, lead="Phase", points=10)
+        self._row(body, rating, lead="Overall" if english else "Gesamt", points=11)
+        meters = tk.Frame(body, bg=body.guide_card_color)
+        meters.pack(fill="x", pady=(px(2), px(4)))
+        meters.columnconfigure(1, weight=1)
+        for index, ((_, german, english_label), score) in enumerate(zip(PHASE_RATINGS, scores)):
+            label = tk.Label(meters, text=english_label if english else german, anchor="w", padx=0,
+                             bg=body.guide_card_color, fg=theme.text, font=window.ui_font(10))
+            label.grid(row=index, column=0, sticky="w", padx=(0, px(6)))
+            meter = tk.Frame(meters, bg=track, height=px(5))
+            meter.grid(row=index, column=1, sticky="ew")
+            if score is not None:
+                tk.Frame(meter, bg=filled).place(relwidth=score / 5, relheight=1)
+            tk.Label(meters, text=f"{score}/5" if score is not None else "–", padx=0, fg=theme.text,
+                     bg=body.guide_card_color, font=window.ui_font(10)).grid(row=index, column=2, padx=(px(6), 0))
+
+        for values, labels in ((build.get("buildTags"), ("Merkmale des Builds", "Build tags")),
+                               (assessment.get("tags"), ("Merkmale dieser Phase", "Phase tags"))):
+            if tags := _profile_strings(values):
+                tags = [PHASE_TAGS.get(tag, (tag, tag))[language != "de"] for tag in tags]
+                self._row(body, ", ".join(tags), lead=labels[english], points=10)
+        for key, labels in (("strengths", ("Stärken", "Strengths")), ("weaknesses", ("Schwächen", "Weaknesses"))):
+            notes = assessment.get(key)
+            if not isinstance(notes, dict):
+                continue
+            options = (_profile_strings(notes.get(lang)) for lang in LANG_ORDER[language])
+            lines = next(filter(None, options), ())
+            if lines:
+                self._row(body, labels[english], tone="gold", points=10)
+                for line in lines:
+                    self._row(body, line)
 
     def searchable_build_sections(self, language):
         builds = tuple(self.available_builds())
@@ -961,6 +1125,20 @@ class CompanionPanel:
                 [line for line, _ in tasks["next"]])
 
         loadout = stage_loadout(stage, language)
+        assigned_gems = tuple(gem for group in loadout.gems for gem in (group.skill, *group.sockets))
+        equipped = {(gem.kind, gem.id or gem.name.casefold()) for gem in assigned_gems}
+        references = {}
+        for ref in stage.get("gemReferences") or ():
+            if not isinstance(ref, dict):
+                continue
+            kind = "support" if ref.get("kind") == "support" else "skill"
+            gem = resolve_asset(kind, ref, language)
+            if gem is None:
+                continue
+            key = gem.kind, gem.id or gem.name.casefold()
+            if gem.note or key not in equipped:
+                references.setdefault((*key, gem.note), gem)
+        references = tuple(references.values())
         playstyle = [line for line in stage["playstyle"] if line != stage["next"]]
         if note := stage.get("reference_next"):
             playstyle.append(note)
@@ -974,8 +1152,7 @@ class CompanionPanel:
             return (asset.name, record.get("name", ""), record.get("de", ""), asset.note)
 
         loadout_terms = {
-            "skills": [text for group in loadout.gems for gem in (group.skill, *group.sockets)
-                       for text in asset_names(gem)],
+            "skills": [text for gem in (*assigned_gems, *references) for text in asset_names(gem)],
             "craft": [text for item in loadout.items for text in (
                 slot_label(item.slot, language), *(asset_names(item.item) if item.item else ()),
                 item.goal, item.base, item.mod)],
@@ -992,9 +1169,10 @@ class CompanionPanel:
             tree_url = loadout.tree_url if key == "passives" else ""
             if key == "craft":
                 lines = [line for line in lines if line != stage["next"]]
-            if lines or structured or tree_url or (key == "craft" and upgrades):
+            gem_references = references if key == "skills" else ()
+            if lines or structured or tree_url or gem_references or (key == "craft" and upgrades):
                 render = partial(self._build_loadout_body, context, key, structured, tree_url, stage.get("passiveSetup"),
-                                 lines, upgrades, tasks["craft"], language)
+                                 lines, upgrades, tasks["craft"], language, gem_references=gem_references)
                 terms = [*labels, *lines, *loadout_terms.get(key, ())]
                 if key == "craft":
                     terms.extend(line for line, _ in tasks["craft"])
@@ -1005,10 +1183,21 @@ class CompanionPanel:
                 partial(self._build_task_rows, tasks["quests"]), [line for line, _ in tasks["quests"]])
         if stage["why"]:
             add("why", PHASE_TOPICS["why"][english], "detailed", partial(self._build_rows, stage["why"]), stage["why"])
+        if _profile_strings(build.get("buildTags")) or any(
+                isinstance(assessment := phase.get("assessment"), dict) and assessment for phase in build["stages"]):
+            title = "Build strength by phase" if english else "Build-Stärke je Phase"
+            add("phase-profile", title, "detailed", partial(self._build_phase_profile, build, stage["id"], language),
+                [title, "Phasengraph", "Phase ratings", *(row[2 if english else 1] for row in PHASE_RATINGS)])
         if build.get("glossary"):
             title = ui_text("Begriffe erklären", language)
             add("glossary", title, "learn", partial(self._build_glossary, build["glossary"]),
                 [text for pair in build["glossary"].items() for text in pair])
+        sources = self.data.get("sources", {})
+        cited = tuple(dict.fromkeys(code for code in (*stage.get("sources", ()), *build.get("sources", ()))
+                                    if code in sources))
+        if cited and (build.get("website_guide") or stage.get("assessment")):
+            add("sources", "Sources" if english else "Quellen", "external",
+                partial(self._render_source_links, sources=cited), [sources[code]["label"] for code in cited])
         return tiles
 
     def _render_build_tiles(self, parent, tiles, planner_url):
@@ -1043,10 +1232,11 @@ class CompanionPanel:
             self._row(body, meaning)
 
     def _build_loadout_body(self, context, key, structured, tree_url, passive_setup, lines, upgrades, upgrade_tasks,
-                            language, body):
+                            language, body, *, gem_references=()):
         window = self.overlay
         if key == "skills":
             render_gems(window, body, structured)
+            render_gem_references(window, body, gem_references)
         elif key == "craft":
             def select(slot):
                 self.gear_selection[context] = slot

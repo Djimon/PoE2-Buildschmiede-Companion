@@ -21,8 +21,8 @@ INFLECTIONS = {
 }
 
 
-def equipped_gem_ids(stage):
-    ids = set()
+def phase_gem_ids(stage):
+    ids = {ref["id"] for ref in stage.get("gemReferences", ()) if isinstance(ref, dict) and ref.get("id")}
     for group in stage.get("loadout", {}).get("gems", ()):
         for ref in (group.get("skill"), *group.get("sockets", group.get("supports", ()))):
             if isinstance(ref, dict) and ref.get("id"):

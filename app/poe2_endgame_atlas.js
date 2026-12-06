@@ -92,6 +92,7 @@ class AtlasGuide {
       this.slot = data.crafting.slots[0].id;
       this.layer = data.crafting.special_layers[0].id;
       this.tabletType = data.tablets.types[0].id;
+      data.tablets.presets = data.tablets.presets.filter(item => !item.experimental);
       this.preset = data.tablets.presets[0].id;
       this.data = data;
     } catch (_) {

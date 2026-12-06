@@ -33,6 +33,10 @@ from typing import Protocol
 IS_WINDOWS = os.name == "nt"
 IS_LINUX = sys.platform.startswith("linux")
 APP_USER_MODEL_ID = "Bildschmiede.PoE2Companion"
+CLIPBOARD_IMAGE_MAX_PIXELS = 40_000_000
+CLIPBOARD_IMAGE_MAX_BYTES = 160 * 1024 * 1024
+CLIPBOARD_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 class NativeOverlay(Protocol):
@@ -46,22 +50,30 @@ class NativeOverlay(Protocol):
     def hwnd(self, window): ...  # opaque handle, only passed back to this backend
     def dpi_for_window(self, hwnd) -> int: ...  # 0: let Tk decide
     def pointer(self) -> tuple[int, int] | None: ...
+    def mouse_button_held(self) -> bool: ...  # left or right button, also over window frames
     def set_click_mode(self, window, enabled, *, no_activate=False, alpha=255, owner=None) -> None: ...
     def set_desktop_mode(self, window) -> None: ...
     def set_input_region(self, window, rectangles) -> None: ...  # None: whole window takes input
     # Optional (Linux): transparent_background, mirror_update(window, alpha), mirror_hide(window)
     # and mirror_close(window, alpha) show the HUD see-through via an ARGB mirror window;
     # see poe2_overlay_controls.BackgroundMirror.
+    # Optional (Linux): show_tray_icon(root, image, activate, menu) docks a tray icon with show and quit,
+    # since the guide has no taskbar entry there.
     def set_opacity(self, window, alpha) -> None: ...
+    def clipboard_images(self, window) -> tuple[bytes, ...]: ...  # PNG payloads, () for ordinary text
     def stack_below(self, window, target, rect) -> None: ...
     def set_wheel_target(self, owner, rect, exclude=None, *, hover_window=None) -> None: ...
     def start_hotkeys(self, queue) -> None: ...
     def configure_hotkeys(self, bindings, *, strict=False) -> None: ...
+    game_chat_hotkey: bool  # keys can be sent to the focused game (/hideout, item copy)
+    def allow_item_copy(self) -> None: ...  # the guide noted the clipboard: send the game's Ctrl+C now
+    def clipboard_sequence(self) -> int | None: ...  # changes with every copy, None: compare the text
     def style_dialog(self, window, *, palette=None) -> None: ...
     def display_bounds(self, window) -> tuple[int, int, int, int]: ...
     def work_area(self, *, rect=None, point=None, full_monitor=False): ...
     def positioned_at(self, hwnd): ...
     def place(self, hwnd, x, y, width, height) -> None: ...
+    def move_child(self, widget, x, y) -> None: ...  # at once, ahead of Tk's next layout pass
     game_panel_detection: bool
     def game_panel_view(self): ...
     def capture_game_panel_headers(self, view) -> bytes | tuple[bytes, int] | None: ...
@@ -70,6 +82,52 @@ class NativeOverlay(Protocol):
     def capture_game_boss_header(self, view) -> tuple[int, int, bytes] | None: ...
     def read_game_boss_header(self, bitmap: bytes) -> str: ...
     def stop_game_panel_reader(self) -> None: ...
+
+
+def clipboard_image_png(data):
+    """Return PNG for a clipboard image, checking its size before Tk decodes it."""
+    if len(data) > CLIPBOARD_IMAGE_MAX_BYTES:
+        raise ValueError("Clipboard image is too large")
+    if data.startswith(b"\xff\xd8\xff"):
+        from .clipboard_jpeg import jpeg_to_png
+        data = jpeg_to_png(data, CLIPBOARD_IMAGE_MAX_PIXELS)
+    if len(data) < 33 or not data.startswith(PNG_SIGNATURE + b"\x00\x00\x00\x0dIHDR"):
+        raise ValueError("Unsupported clipboard image")
+    width, height = struct.unpack_from(">II", data, 16)
+    if not width or not height or width * height > CLIPBOARD_IMAGE_MAX_PIXELS:
+        raise ValueError("Invalid clipboard image dimensions")
+    offset = len(PNG_SIGNATURE)
+    while offset + 12 <= len(data):
+        length, kind = struct.unpack_from(">I4s", data, offset)
+        offset += length + 12
+        if offset > len(data):
+            break
+        if kind == b"IEND" and length == 0:
+            return data[:offset]
+    raise ValueError("Incomplete clipboard PNG")
+
+
+def clipboard_image_files(paths):
+    images = []
+    remaining = CLIPBOARD_IMAGE_MAX_BYTES
+    for path in map(Path, paths):
+        if path.suffix.casefold() not in CLIPBOARD_IMAGE_SUFFIXES:
+            continue
+        if not path.is_file():
+            raise ValueError("Clipboard image file is unavailable")
+        size = path.stat().st_size
+        if size > remaining:
+            raise ValueError("Clipboard images are too large")
+        with path.open("rb") as source:
+            data = source.read(size + 1)
+        if len(data) != size:
+            raise ValueError("Clipboard image file changed while reading")
+        png = clipboard_image_png(data)
+        remaining -= max(len(data), len(png))
+        if remaining < 0:
+            raise ValueError("Clipboard images are too large")
+        images.append(png)
+    return tuple(images)
 
 
 def game_panel_header_height(height, *, include_secondary_line=False):
@@ -87,6 +145,14 @@ def is_poe2_window(title):
     title = title.strip().casefold()
     return title == "path of exile 2" or title.startswith(
         ("path of exile 2 - ", "path of exile 2 – ", "path of exile 2 [", "path of exile 2 ("))
+
+
+def is_poe_executable(name):
+    executable = name.replace("\\", "/").rsplit("/", 1)[-1].casefold()
+    return executable.removesuffix(".exe") in {
+        "pathofexile", "pathofexile_steam", "pathofexilesteam", "pathofexile_x64", "pathofexile_x64steam",
+        "pathofexile2", "pathofexile2_steam", "pathofexile2steam", "pathofexile2_x64", "pathofexile2_x64steam",
+    }
 
 
 def panel_bitmap(width, height, pixels):

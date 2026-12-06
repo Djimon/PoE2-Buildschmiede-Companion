@@ -31,10 +31,45 @@ import subprocess
 import tempfile
 from threading import Event, Thread
 import time
+from tkinter import TclError
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
-from plattform import game_boss_header_region, game_panel_header_height, is_poe2_window, panel_bitmap
-from poe2_hotkeys import HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY
+from plattform import (CLIPBOARD_IMAGE_MAX_BYTES, clipboard_image_files, clipboard_image_png, game_boss_header_region,
+                        game_panel_header_height, is_poe2_window, is_poe_executable, panel_bitmap)
+from poe2_hotkeys import (HIDEOUT_ACTION, HIDEOUT_COMMAND, ITEM_CHECK_ACTION, ITEM_COPY_ACTION, HideoutHotkey,
+                         HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY)
 from poe2_overlay_version import BUILD, BUILD_LABEL, running_guide_build
+
+IMAGE_MIME_TYPES = ("image/png", "image/jpeg", "image/jpg")
+FILE_CLIPBOARD_TYPES = ("text/uri-list", "x-special/gnome-copied-files")
+
+
+def _clipboard_output(command, limit):
+    # Binary data can contain NULs, so do not pass it through Tk's text selection reader.
+    with tempfile.TemporaryFile() as output:
+        try:
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL,
+                                    timeout=1.5, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if result.returncode:
+            return None
+        if output.tell() > limit:
+            raise ValueError("Clipboard image is too large")
+        output.seek(0)
+        return output.read()
+
+
+def _clipboard_file_paths(value):
+    for line in value.splitlines():
+        try:
+            uri = urlsplit(line.strip())
+        except ValueError:
+            continue
+        if uri.scheme == "file" and uri.netloc in ("", "localhost") and uri.path.startswith("/"):
+            yield url2pathname(uri.path)
+
 
 # X11 modifier masks
 SHIFT_MASK, LOCK_MASK, CONTROL_MASK, MOD1_MASK, MOD2_MASK, MOD3_MASK, MOD4_MASK, MOD5_MASK = (1, 2, 4, 8, 16, 32, 64, 128)
@@ -168,8 +203,51 @@ class XKeyEvent(c.Structure):
     ]
 
 
+class XButtonEvent(c.Structure):
+    _fields_ = [
+        ("type", c.c_int), ("serial", c.c_ulong), ("send_event", c.c_int), ("display", c.c_void_p),
+        ("window", c.c_ulong), ("root", c.c_ulong), ("subwindow", c.c_ulong), ("time", c.c_ulong),
+        ("x", c.c_int), ("y", c.c_int), ("x_root", c.c_int), ("y_root", c.c_int),
+        ("state", c.c_uint), ("button", c.c_uint), ("same_screen", c.c_int),
+    ]
+
+
+class XExposeEvent(c.Structure):
+    _fields_ = [
+        ("type", c.c_int), ("serial", c.c_ulong), ("send_event", c.c_int), ("display", c.c_void_p),
+        ("window", c.c_ulong), ("x", c.c_int), ("y", c.c_int), ("width", c.c_int), ("height", c.c_int),
+        ("count", c.c_int),
+    ]
+
+
+class XConfigureEvent(c.Structure):
+    _fields_ = [
+        ("type", c.c_int), ("serial", c.c_ulong), ("send_event", c.c_int), ("display", c.c_void_p),
+        ("event", c.c_ulong), ("window", c.c_ulong), ("x", c.c_int), ("y", c.c_int),
+        ("width", c.c_int), ("height", c.c_int), ("border_width", c.c_int), ("above", c.c_ulong),
+        ("override_redirect", c.c_int),
+    ]
+
+
+class XReparentEvent(c.Structure):
+    _fields_ = [
+        ("type", c.c_int), ("serial", c.c_ulong), ("send_event", c.c_int), ("display", c.c_void_p),
+        ("event", c.c_ulong), ("window", c.c_ulong), ("parent", c.c_ulong), ("x", c.c_int), ("y", c.c_int),
+        ("override_redirect", c.c_int),
+    ]
+
+
+class XClientMessageEvent(c.Structure):
+    _fields_ = [
+        ("type", c.c_int), ("serial", c.c_ulong), ("send_event", c.c_int), ("display", c.c_void_p),
+        ("window", c.c_ulong), ("message_type", c.c_ulong), ("format", c.c_int), ("data", c.c_long * 5),
+    ]
+
+
 class XEvent(c.Union):
-    _fields_ = [("type", c.c_int), ("xkey", XKeyEvent), ("pad", c.c_long * 24)]
+    _fields_ = [("type", c.c_int), ("xkey", XKeyEvent), ("xbutton", XButtonEvent), ("xexpose", XExposeEvent),
+                ("xconfigure", XConfigureEvent), ("xreparent", XReparentEvent), ("xclient", XClientMessageEvent),
+                ("pad", c.c_long * 24)]
 
 
 class XkbState(c.Structure):
@@ -231,6 +309,63 @@ ZPIXMAP, TRUE_COLOR, ALL_PLANES = 2, 4, 0xFFFFFFFF
 CW_BACK_PIXEL, CW_BORDER_PIXEL, CW_OVERRIDE_REDIRECT, CW_COLORMAP = 1 << 1, 1 << 3, 1 << 9, 1 << 13
 XA_CARDINAL = 6
 MIRROR_HIDDEN_ALPHA = 1  # the Tk window stays mapped and clickable, but practically invisible
+# System tray (freedesktop System Tray Protocol with XEmbed)
+BUTTON_PRESS, EXPOSE, REPARENT_NOTIFY, CONFIGURE_NOTIFY, CLIENT_MESSAGE = 4, 12, 21, 22, 33
+BUTTON_PRESS_MASK, EXPOSURE_MASK, STRUCTURE_NOTIFY_MASK = 1 << 2, 1 << 15, 1 << 17
+CW_BACK_PIXMAP, CW_EVENT_MASK, PARENT_RELATIVE = 1 << 0, 1 << 11, 1
+SHAPE_BOUNDING, SYSTEM_TRAY_REQUEST_DOCK, XEMBED_MAPPED = 0, 0, 1
+TRAY_ICON_SOURCE = 64  # pixels of the square picture the tray icon is scaled from
+TRAY_POLL_MS, TRAY_CHECK_S = 120, 3.0
+
+
+def scale_icon(rgba, source, size):
+    """Box-filter square RGBA pixels (source x source) to size x size, weighting colours by alpha."""
+    result = bytearray(size * size * 4)
+    for y in range(size):
+        top = y * source // size
+        bottom = max(top + 1, (y + 1) * source // size)
+        for x in range(size):
+            left = x * source // size
+            right = max(left + 1, (x + 1) * source // size)
+            red = green = blue = alpha = 0
+            for row in range(top, bottom):
+                for index in range((row * source + left) * 4, (row * source + right) * 4, 4):
+                    weight = rgba[index + 3]
+                    red += rgba[index] * weight
+                    green += rgba[index + 1] * weight
+                    blue += rgba[index + 2] * weight
+                    alpha += weight
+            if alpha:
+                count = (bottom - top) * (right - left)
+                result[(y * size + x) * 4:(y * size + x + 1) * 4] = (
+                    red // alpha, green // alpha, blue // alpha, alpha // count)
+    return result
+
+
+def icon_pixels(rgba, alpha_index, premultiplied):
+    """RGBA -> 32-bit ZPixmap pixels: B, G, R, A for LSBFirst (alpha_index 3), A, R, G, B for MSBFirst."""
+    pixels = bytearray(len(rgba))
+    for index in range(0, len(rgba), 4):
+        red, green, blue, alpha = rgba[index:index + 4]
+        if premultiplied:
+            red, green, blue = red * alpha // 255, green * alpha // 255, blue * alpha // 255
+        pixels[index:index + 4] = (blue, green, red, alpha) if alpha_index == 3 else (alpha, red, green, blue)
+    return pixels
+
+
+def opaque_rows(rgba, size, offset=(0, 0)):
+    """Rectangles (left, top, right, bottom) covering the mostly opaque pixels, row by row."""
+    rectangles = []
+    for y in range(size):
+        start = None
+        for x in range(size + 1):
+            opaque = x < size and rgba[(y * size + x) * 4 + 3] >= 128
+            if opaque and start is None:
+                start = x
+            elif not opaque and start is not None:
+                rectangles.append((offset[0] + start, offset[1] + y, offset[0] + x, offset[1] + y + 1))
+                start = None
+    return rectangles
 
 
 def _pixel(rgb, alpha, alpha_index):
@@ -306,6 +441,7 @@ class Xlib:
         self.keysym_to_modifiers = _bind(x11, "XkbKeysymToModifiers", ui, p, ul)
         self.display_keycodes = _bind(x11, "XDisplayKeycodes", i, p, c.POINTER(i), c.POINTER(i))
         self.keyboard_state = _bind(x11, "XkbGetState", i, p, ui, c.POINTER(XkbState))
+        self.query_keymap = _bind(x11, "XQueryKeymap", i, p, c.POINTER(c.c_ubyte))
         self.grab_key = _bind(x11, "XGrabKey", i, p, i, ui, ul, i, i, i)
         self.ungrab_key = _bind(x11, "XUngrabKey", i, p, i, ui, ul)
         self.pending = _bind(x11, "XPending", i, p)
@@ -314,6 +450,11 @@ class Xlib:
         self.flush = _bind(x11, "XFlush", i, p)
         self.set_error_handler = _bind(x11, "XSetErrorHandler", p, ERROR_HANDLER)
         self.detectable_repeat = _bind(x11, "XkbSetDetectableAutoRepeat", i, p, i, c.POINTER(i))
+        self.grab_server = _bind(x11, "XGrabServer", i, p)
+        self.ungrab_server = _bind(x11, "XUngrabServer", i, p)
+        xtst = _library("Xtst", required=False)
+        self.test_extension = xtst and _bind(xtst, "XTestQueryExtension", i, p, *(c.POINTER(i),) * 4)
+        self.fake_key = xtst and _bind(xtst, "XTestFakeKeyEvent", i, p, ui, i, ul)
         self.query_pointer = _bind(x11, "XQueryPointer", i, p, ul, c.POINTER(ul), c.POINTER(ul),
                                    c.POINTER(i), c.POINTER(i), c.POINTER(i), c.POINTER(i), c.POINTER(ui))
         self.intern_atom = _bind(x11, "XInternAtom", ul, p, c.c_char_p, i)
@@ -338,6 +479,12 @@ class Xlib:
         self.create_image = _bind(x11, "XCreateImage", c.POINTER(XImage), p, p, ui, i, i, c.c_char_p, ui, ui, i, i)
         self.put_image = _bind(x11, "XPutImage", i, p, ul, p, c.POINTER(XImage), i, i, i, i, ui, ui)
         self.change_property = _bind(x11, "XChangeProperty", i, p, ul, ul, ul, i, i, c.c_void_p, i)
+        # System tray icon (see LinuxOverlay.show_tray_icon)
+        self.selection_owner = _bind(x11, "XGetSelectionOwner", ul, p, ul)
+        self.send_event = _bind(x11, "XSendEvent", i, p, ul, i, c.c_long, c.POINTER(XEvent))
+        self.default_visual = _bind(x11, "XDefaultVisual", p, p, i)
+        self.default_depth = _bind(x11, "XDefaultDepth", i, p, i)
+        self.image_byte_order = _bind(x11, "XImageByteOrder", i, p)
         xext = _library("Xext", required=False)
         self.shape_rectangles = xext and _bind(xext, "XShapeCombineRectangles", None,
                                                p, ul, i, i, i, c.POINTER(XRectangle), i, i, i)
@@ -361,10 +508,14 @@ class LinuxOverlay:
         if not self.display:
             raise OSError("X-Display nicht erreichbar (DISPLAY=%s)" % os.environ.get("DISPLAY", ""))
         self.root = self.x.default_root(self.display)
+        probe = (c.c_int(), c.c_int(), c.c_int(), c.c_int())
+        self.game_chat_hotkey = bool(self.x.test_extension and
+                                     self.x.test_extension(self.display, *(c.byref(value) for value in probe)))
         self.stop = Event()
         self.worker = None
         self.queue = None
         self.extra_hotkeys = {}
+        self.item_copy_ready = Event()
         self.hotkey_updates = HotkeyUpdates()
         self.wheel_target = None
         self.lock = None
@@ -374,6 +525,7 @@ class LinuxOverlay:
         self._shape_warned = False
         self._argb = None  # XVisualInfo of a 32-bit ARGB visual, False if none
         self.mirrors = {}  # Tk window path -> ARGB mirror window state
+        self.tray = None  # system tray icon state, see show_tray_icon
         self._panel_ocr = which("tesseract")
         self.game_panel_detection = bool(self._panel_ocr)
         self.boss_fight_detection = True
@@ -457,6 +609,44 @@ class LinuxOverlay:
         # The Tk toplevel itself serves as handle: geometry stays in Tk's hands.
         return window
 
+    def clipboard_images(self, window):
+        image_offered = False
+        if os.environ.get("WAYLAND_DISPLAY") and (wayland := which("wl-paste")):
+            types = (_clipboard_output([wayland, "--list-types"], 65536) or b"").split()
+            for kind in IMAGE_MIME_TYPES:
+                if kind.encode("ascii") in types:
+                    image_offered = True
+                    if data := _clipboard_output([wayland, "--no-newline", "--type", kind], CLIPBOARD_IMAGE_MAX_BYTES):
+                        return (clipboard_image_png(data),)
+            for kind in FILE_CLIPBOARD_TYPES:
+                if kind.encode("ascii") in types:
+                    if data := _clipboard_output([wayland, "--no-newline", "--type", kind], 1024 * 1024):
+                        if images := clipboard_image_files(_clipboard_file_paths(data.decode("utf-8"))):
+                            return images
+
+        try:
+            targets = set(window.tk.splitlist(window.clipboard_get(type="TARGETS")))
+        except TclError:
+            targets = set()
+        for kind in IMAGE_MIME_TYPES:
+            if kind in targets:
+                image_offered = True
+                if xclip := which("xclip"):
+                    cmd = [xclip, "-selection", "clipboard", "-out", "-target", kind]
+                    if data := _clipboard_output(cmd, CLIPBOARD_IMAGE_MAX_BYTES):
+                        return (clipboard_image_png(data),)
+        for kind in FILE_CLIPBOARD_TYPES:
+            if kind in targets:
+                try:
+                    content = window.clipboard_get(type=kind)
+                except TclError:
+                    continue
+                if images := clipboard_image_files(_clipboard_file_paths(content)):
+                    return images
+        if image_offered:
+            raise OSError("Could not read the binary clipboard image")
+        return ()
+
     @staticmethod
     def _xid(window):
         window.update_idletasks()
@@ -476,6 +666,14 @@ class LinuxOverlay:
                                 c.byref(x), c.byref(y), c.byref(wx), c.byref(wy), c.byref(mask)):
             return x.value, y.value
         return None
+
+    def mouse_button_held(self):
+        root, child = c.c_ulong(), c.c_ulong()
+        x, y, wx, wy, mask = c.c_int(), c.c_int(), c.c_int(), c.c_int(), c.c_uint()
+        if self.x.query_pointer(self.display, self.root, c.byref(root), c.byref(child),
+                                c.byref(x), c.byref(y), c.byref(wx), c.byref(wy), c.byref(mask)):
+            return bool(mask.value & (1 << 8 | 1 << 10))  # Button1Mask, Button3Mask
+        return False
 
     def _monitors(self):
         monitors = []
@@ -526,12 +724,13 @@ class LinuxOverlay:
         hwnd.update_idletasks()
         return hwnd.winfo_rootx(), hwnd.winfo_rooty(), hwnd.winfo_width(), hwnd.winfo_height()
 
-    def _panel_property(self, window, name, format_bits):
-        atom = self.x.intern_atom(self.display, name, 1)
+    def _panel_property(self, window, name, format_bits, *, display=None):
+        display = self.display if display is None else display
+        atom = self.x.intern_atom(display, name, 1)
         if not atom:
             return None
         kind, fmt, count, after, data = c.c_ulong(), c.c_int(), c.c_ulong(), c.c_ulong(), c.c_void_p()
-        status = self.x.get_property(self.display, window, atom, 0, 64, 0, 0, c.byref(kind), c.byref(fmt),
+        status = self.x.get_property(display, window, atom, 0, 64, 0, 0, c.byref(kind), c.byref(fmt),
                                      c.byref(count), c.byref(after), c.byref(data))
         try:
             if status or not data or fmt.value != format_bits or not count.value:
@@ -558,6 +757,91 @@ class LinuxOverlay:
         if not (640 <= width.value <= 7680 and height.value >= 360):
             return None
         return window, width.value, height.value
+
+    def _focused_game_chat(self):
+        view = self.game_panel_view()
+        if not view:
+            return None
+        window = view[0]
+        classes = self._panel_property(window, b"WM_CLASS", 8) or ""
+        if any(name.casefold() == "steam_app_2694490" or is_poe_executable(name) for name in classes.split("\0")):
+            return window
+        return None
+
+    def _chat_keys_released(self, key):
+        keys = (c.c_ubyte * 32)()
+        self.x.query_keymap(self.display, keys)
+        state = XkbState()
+        failed = self.x.keyboard_state(self.display, XKB_CORE_KEYBOARD, c.byref(state))
+        return not (failed or keys[key // 8] & (1 << (key % 8)) or state.mods & RELEVANT_MASK)
+
+    def _chat_sequence(self, display):
+        enter = self.x.keysym_to_keycode(display, NAMED_KEYSYMS[0x0D])
+        shift = self.x.keysym_to_keycode(display, 0xFFE1)
+        if not (enter and shift):
+            return ()
+        state = XkbState()
+        self.x.keyboard_state(display, XKB_CORE_KEYBOARD, c.byref(state))
+        keys = [(enter, 0)]
+        for char in HIDEOUT_COMMAND:
+            binding = self._resolve_hotkey(display, 0, SYMBOL_KEY + ord(char))
+            if binding is None or binding[1] & ~SHIFT_MASK:
+                return ()
+            key, mask = binding
+            if char.isalpha() and state.locked_mods & LOCK_MASK:
+                mask ^= SHIFT_MASK
+            keys.append((key, shift if mask else 0))
+        keys.append((enter, 0))
+        return keys
+
+    def _send_hideout(self, target, display, root, grabbed):
+        sequence = self._chat_sequence(display)
+        if not sequence:
+            return
+        events = []
+        for key, shift in sequence:
+            events.extend(((shift, True),) if shift else ())
+            events.extend(((key, True), (key, False)))
+            events.extend(((shift, False),) if shift else ())
+        self._fake_keys(target, display, root, grabbed, {(key, SHIFT_MASK if shift else 0) for key, shift in sequence},
+                        events)
+
+    def allow_item_copy(self):
+        self.item_copy_ready.set()
+
+    def clipboard_sequence(self):
+        return None  # X11 has no copy counter: the guide compares the copied text instead
+
+    def _copy_game_item(self, target, display, root, grabbed):
+        control = self.x.keysym_to_keycode(display, 0xFFE3)  # Control_L
+        letter = self.x.keysym_to_keycode(display, 0x63)  # c
+        if control and letter:
+            # The game copies the item under the mouse on Ctrl+C.
+            self._fake_keys(target, display, root, grabbed, {(letter, CONTROL_MASK)},
+                            ((control, True), (letter, True), (letter, False), (control, False)))
+
+    def _fake_keys(self, target, display, root, grabbed, used, events):
+        # Some user bindings can match the keys we're generating. Keep them out of the
+        # event sequence and restore the same passive grabs before releasing the X server.
+        suspended = {ident: binding for ident, binding in grabbed.items() if binding in used}
+        self.x.grab_server(display)
+        released = False
+        try:
+            # Use the connection holding the grab, since all other X clients are blocked here.
+            if self._panel_property(root, b"_NET_ACTIVE_WINDOW", 32, display=display) != target:
+                return
+            if suspended:
+                self._ungrab(display, root, suspended)
+                released = True
+            for key, down in events:
+                self.x.fake_key(display, key, down, 0)
+        finally:
+            if released:
+                for keycode, mask in suspended.values():
+                    for extra in LOCK_VARIANTS:
+                        self.x.grab_key(display, keycode, mask | extra, root, 1, GRAB_MODE_ASYNC, GRAB_MODE_ASYNC)
+            self.x.ungrab_server(display)
+            self.x.flush(display)
 
     def capture_game_panel_headers(self, view):
         window, width, height = view
@@ -615,6 +899,9 @@ class LinuxOverlay:
 
     def place(self, hwnd, x, y, width, height):
         hwnd.geometry(f"{width}x{height}+{x}+{y}")
+
+    def move_child(self, widget, x, y):
+        """Tk moves the child itself once the window manager has applied the new size."""
 
     def style_dialog(self, window, *, palette=None):
         """Window decorations belong to the desktop on Linux."""
@@ -764,6 +1051,148 @@ class LinuxOverlay:
         self.x.flush(self.display)
         return True
 
+    # System tray -------------------------------------------------------------------------
+    # Desktops without a window list for the guide (it has no taskbar entry on Linux) still show
+    # this icon: XFCE, MATE, Cinnamon and LXQt directly, KDE Plasma through xembedsniproxy and
+    # GNOME with the AppIndicator extension.
+
+    def show_tray_icon(self, root, image, activate, menu):
+        """Dock an icon in the system tray. Left click calls activate(), right click menu(x_root, y_root).
+
+        Waits for a tray to appear and docks again when the tray restarts.
+        """
+        factor = max(1, max(image.width(), image.height()) // TRAY_ICON_SOURCE)
+        picture = image.subsample(factor)
+        source = min(picture.width(), picture.height())
+        rgba = bytearray()
+        for y in range(source):
+            for x in range(source):
+                rgba += bytes((*picture.get(x, y), 0 if picture.transparency_get(x, y) else 255))
+        self.tray = {"root": root, "activate": activate, "menu": menu, "rgba": rgba, "source": source,
+                     "window": 0, "manager": 0, "argb": False, "gc": None, "size": (24, 24), "checked": 0.0}
+        self._tray_poll()
+
+    def _tray_dock(self):
+        tray = self.tray
+        tray["checked"] = time.monotonic()
+        screen = self.x.default_screen(self.display)
+        selection = self.x.intern_atom(self.display, f"_NET_SYSTEM_TRAY_S{screen}".encode(), 0)
+        manager = self.x.selection_owner(self.display, selection) if selection else 0
+        if not manager or manager == tray["manager"]:
+            tray["manager"] = manager
+            return
+        tray["manager"] = manager
+        if not tray["window"]:
+            self._create_tray_window(manager)
+        opcode = self.x.intern_atom(self.display, b"_NET_SYSTEM_TRAY_OPCODE", 0)
+        event = XEvent()
+        message = event.xclient
+        message.type = CLIENT_MESSAGE
+        message.window = manager
+        message.message_type = opcode
+        message.format = 32
+        message.data[:] = (0, SYSTEM_TRAY_REQUEST_DOCK, tray["window"], 0, 0)
+        self.x.send_event(self.display, manager, 0, 0, c.byref(event))
+        self.x.flush(self.display)
+
+    def _create_tray_window(self, manager):
+        tray = self.tray
+        wants_argb = self._read_cardinal(manager, b"_NET_SYSTEM_TRAY_VISUAL") is not None
+        tray["argb"] = wants_argb and self.transparent_background
+        attributes = XSetWindowAttributes()
+        attributes.event_mask = EXPOSURE_MASK | BUTTON_PRESS_MASK | STRUCTURE_NOTIFY_MASK
+        if tray["argb"]:
+            visual = self._argb.visual
+            attributes.colormap = self.x.create_colormap(self.display, self.root, visual, 0)
+            mask, depth = CW_BACK_PIXEL | CW_BORDER_PIXEL | CW_COLORMAP | CW_EVENT_MASK, 32
+        else:
+            # Same depth as the tray: show its background around the shaped icon.
+            attributes.background_pixmap = PARENT_RELATIVE
+            visual, mask, depth = None, CW_BACK_PIXMAP | CW_EVENT_MASK, 0
+        window = self.x.create_window(self.display, self.root, 0, 0, *tray["size"], 0, depth, 1, visual, mask,
+                                      c.byref(attributes))
+        tray["window"] = window
+        tray["gc"] = self.x.create_gc(self.display, window, 0, None)
+        info = (c.c_long * 2)(0, XEMBED_MAPPED)
+        xembed = self.x.intern_atom(self.display, b"_XEMBED_INFO", 0)
+        self.x.change_property(self.display, window, xembed, xembed, 32, 0, info, 2)
+        name = "Buildschmiede Runbook".encode()
+        self.x.change_property(self.display, window, self.x.intern_atom(self.display, b"_NET_WM_NAME", 0),
+                               self.x.intern_atom(self.display, b"UTF8_STRING", 0), 8, 0, name, len(name))
+
+    def _read_cardinal(self, window, name):
+        atom = self.x.intern_atom(self.display, name, 1)
+        if not atom:
+            return None
+        kind, form, count, remaining, data = c.c_ulong(), c.c_int(), c.c_ulong(), c.c_ulong(), c.c_void_p()
+        status = self.x.get_property(self.display, window, atom, 0, 1, 0, 0, c.byref(kind), c.byref(form),
+                                     c.byref(count), c.byref(remaining), c.byref(data))
+        try:
+            if status != 0 or not data.value or not count.value or form.value != 32:
+                return None
+            return c.cast(data, c.POINTER(c.c_ulong))[0]
+        finally:
+            if data.value:
+                self.x.free(data)
+
+    def _tray_poll(self):
+        tray = self.tray
+        if tray is None or not self.display:
+            return
+        try:
+            event = XEvent()
+            while self.x.pending(self.display):
+                self.x.next_event(self.display, c.byref(event))
+                self._tray_event(event)
+            if time.monotonic() - tray["checked"] >= TRAY_CHECK_S or not tray["checked"]:
+                self._tray_dock()
+        finally:
+            if self.tray is tray:
+                tray["root"].after(TRAY_POLL_MS, self._tray_poll)
+
+    def _tray_event(self, event):
+        tray = self.tray
+        if event.type == BUTTON_PRESS and event.xbutton.window == tray["window"]:
+            button = event.xbutton
+            if button.button == 1:
+                tray["activate"]()
+            elif button.button == 3:
+                tray["menu"](button.x_root, button.y_root)
+        elif event.type == EXPOSE and event.xexpose.window == tray["window"] and not event.xexpose.count:
+            self._draw_tray_icon()
+        elif event.type == CONFIGURE_NOTIFY and event.xconfigure.window == tray["window"]:
+            size = event.xconfigure.width, event.xconfigure.height
+            if size != tray["size"]:
+                tray["size"] = size
+                self._draw_tray_icon()
+        elif (event.type == REPARENT_NOTIFY and event.xreparent.window == tray["window"]
+              and event.xreparent.parent == self.root):
+            tray["manager"] = 0  # The tray went away; dock again once one runs.
+
+    def _draw_tray_icon(self):
+        tray = self.tray
+        width, height = tray["size"]
+        size = max(1, min(width, height))
+        rgba = scale_icon(tray["rgba"], tray["source"], size)
+        alpha_index = 3 if self.x.image_byte_order(self.display) == 0 else 0
+        pixels = icon_pixels(rgba, alpha_index, tray["argb"])
+        screen = self.x.default_screen(self.display)
+        visual = self._argb.visual if tray["argb"] else self.x.default_visual(self.display, screen)
+        depth = 32 if tray["argb"] else self.x.default_depth(self.display, screen)
+        buffer = (c.c_char * len(pixels)).from_buffer(pixels)
+        image = self.x.create_image(self.display, visual, depth, ZPIXMAP, 0, buffer, size, size, 32, size * 4)
+        if not image:
+            return
+        offset = (width - size) // 2, (height - size) // 2
+        try:
+            self.x.put_image(self.display, tray["window"], tray["gc"], image, 0, 0, *offset, size, size)
+        finally:
+            image.contents.data = None  # Python owns the pixels
+            IMAGE_DESTROY(image.contents.funcs[1])(image)
+        if not tray["argb"] and self.x.shape_rectangles:
+            self._shape(tray["window"], SHAPE_BOUNDING, opaque_rows(rgba, size, offset))
+        self.x.flush(self.display)
+
     def mirror_hide(self, window):
         mirror = self.mirrors.get(str(window))
         if mirror is not None and mirror["mapped"]:
@@ -871,7 +1300,7 @@ class LinuxOverlay:
         self.x.sync(display, 0)
 
     @staticmethod
-    def _key_event(queue, grabbed, held, kind, keycode, state):
+    def _key_event(queue, grabbed, held, kind, keycode, state, *, hideout=None, item_copy=None):
         if kind == KEY_RELEASE:
             # Modifiers may already be up when the key is released: match the key alone.
             held.difference_update(ident for ident, (code, _) in grabbed.items() if code == keycode)
@@ -879,7 +1308,13 @@ class LinuxOverlay:
         for ident, binding in grabbed.items():
             if binding == (keycode, state & RELEVANT_MASK) and ident not in held:
                 held.add(ident)
-                queue.put(ident)
+                if ident == HIDEOUT_ACTION and hideout is not None:
+                    hideout.press(keycode)
+                elif ident == ITEM_CHECK_ACTION and item_copy is not None and item_copy.press(keycode):
+                    # In game the item under the mouse comes along: the guide notes the clipboard, then the game copies.
+                    queue.put(ITEM_COPY_ACTION)
+                else:
+                    queue.put(ident)
 
     def _hotkeys(self, queue):
         display = self.x.open_display(None)
@@ -890,6 +1325,11 @@ class LinuxOverlay:
         supported = c.c_int()
         self.x.detectable_repeat(display, 1, c.byref(supported))  # held keys: one press, one release
         bindings, grabbed, held = None, {}, set()
+        hideout = HideoutHotkey(self._focused_game_chat, self._chat_keys_released,
+                               lambda target: self._send_hideout(target, display, root, grabbed))
+        item_copy = HideoutHotkey(self._focused_game_chat, self._chat_keys_released,
+                                  lambda target: self._copy_game_item(target, display, root, grabbed),
+                                  self.item_copy_ready)
         event = XEvent()
         try:
             while not self.stop.is_set():
@@ -910,7 +1350,17 @@ class LinuxOverlay:
                     self.x.next_event(display, c.byref(event))
                     if event.type not in (KEY_PRESS, KEY_RELEASE):
                         continue
-                    self._key_event(queue, grabbed, held, event.type, event.xkey.keycode, event.xkey.state)
+                    self._key_event(queue, grabbed, held, event.type, event.xkey.keycode, event.xkey.state,
+                                    hideout=hideout if self.game_chat_hotkey else None,
+                                    item_copy=item_copy if self.game_chat_hotkey else None)
+                if HIDEOUT_ACTION in grabbed:
+                    hideout.poll()
+                else:
+                    hideout.pending = None
+                if ITEM_CHECK_ACTION in grabbed:
+                    item_copy.poll()
+                else:
+                    item_copy.pending = None
                 self.stop.wait(.02)
         finally:
             self._ungrab(display, root, grabbed)
@@ -924,6 +1374,9 @@ class LinuxOverlay:
             if self.display:
                 self.x.destroy_window(self.display, mirror["window"])
         self.mirrors.clear()
+        if self.tray is not None and self.tray["window"] and self.display:
+            self.x.destroy_window(self.display, self.tray["window"])
+        self.tray = None
         if self.lock is not None:
             os.close(self.lock)
             self.lock = None

@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR
 from functools import lru_cache
 import gzip
@@ -15,6 +15,7 @@ from threading import Lock, Thread
 from time import monotonic
 from urllib.parse import quote, urlencode, urlsplit
 
+from poe2_affix_catalog import AffixFilters, profile_keys
 from poe2_build_items import (NUMBERS, RANGE, RARITY_HEADER, RUNE_LINE, SECTIONS, SOCKET_LINE,
                               _gear_data, _items, _parsed_source, _socketed_lines, canonical_base, imported_runes,
                               item_card)
@@ -29,6 +30,20 @@ TRADE_LEAGUE_PATH = "/api/trade2/data/leagues"
 MARKET_HOST = "buildschmiede.de"
 MARKET_OFFER_PATH = "/buildschmiede/v1/market-offers"
 MARKET_PRICE_UNITS = ("exalted", "divine", "chaos", "annul")
+# Official Trade options: seller status, listing age and rarity.
+MARKET_STATUSES = ("securable", "available", "onlineleague", "online", "any")
+MARKET_LISTED = ("1hour", "3hours", "12hours", "1day", "3days", "1week", "2weeks", "1month", "2months")
+MARKET_RARITIES = ("normal", "magic", "rare", "nonunique")
+# Prefixes and suffixes each rarity can hold.
+AFFIX_LIMITS = {"normal": 0, "magic": 1, "rare": 3}
+# Item states the game prints on their own line; each is also a Trade filter (misc_filters).
+MARKET_STATES = {"corrupted": ("Corrupted", "Verderbt"), "twice_corrupted": ("Twice Corrupted", "Doppelt verderbt"),
+                 "sanctified": ("Sanctified", "Geheiligt")}
+STATE_LINES = {name.casefold(): key for key, names in MARKET_STATES.items() for name in names}
+# Modifier headers of advanced item text (Ctrl+Alt+C), e.g. { Präfix-Modifikator "Blauer" (Level: 4) — Mana }.
+ADVANCED_HEADER = re.compile(r'^\{\s*(?P<kind>[^"{}()—]+?)\s*(?:"(?P<name>[^"{}]*)"\s*)?'
+                             r'(?:\((?:Level|Tier|Stufe):\s*\d+\)\s*)?(?:\((?:Rang|Rank):\s*\d+\)\s*)?(?:—[^{}]*)?\}$')
+ROLL = re.compile(r"(?P<value>[+-]?\d+(?:\.\d+)?)(?:\((?P<low>[+-]?\d+(?:\.\d+)?)\s*[-–—]\s*(?P<high>[+-]?\d+(?:\.\d+)?)\))?")
 MAX_OFFER_BYTES = 2_000_000
 OFFER_PAGE_SIZE = 10
 OFFER_CURSOR = re.compile(r"[a-zA-Z0-9]+:[1-9][0-9]{0,4}")
@@ -192,10 +207,25 @@ def _english_sections(gear, card, base):
         sections = dict(card.sections)
         return {key: list(sections.get(labels[1], ())) for key, labels in SECTIONS.items()}
     lines = []
+    header_group = ""
     for line in raw.splitlines():
-        if match := GAME_TAG.search(line):
+        plain = line.strip()
+        if header := ADVANCED_HEADER.match(plain):
+            header_group = _header_traits(header["kind"])[1]
+        elif not plain or plain.startswith(("--", "{")):
+            header_group = ""
+        state = STATE_LINES.get(plain.casefold())
+        if re.fullmatch(r"[^{}:]+:", plain) or state == "sanctified":
+            # Section captions such as "Anforderungen:" and states the item card does not list are no modifiers.
+            continue
+        if state == "twice_corrupted":
+            line = "Corrupted"
+        elif match := GAME_TAG.search(line):
             # The older PoB exporter uses braces; character clipboard text uses suffixes.
             line = "{" + match["tag"][1:-1] + "}" + line[:match.start()]
+        elif header_group in ("implicit", "enchant", "rune") and not header:
+            # Advanced item text names the kind in the header above the line.
+            line = "{" + header_group + "}" + line
         lines.append(line)
     normalized = {**gear, "sourceText": "\n".join(lines)}
     affixes = []
@@ -371,6 +401,46 @@ class TradeItem:
     unmatched: int
     league: str
     market_modifiers: tuple[tuple[str, str], ...] | None = None
+    item_level: int | None = None
+    required_level: int | None = None
+    rarity: str = ""
+    # "corrupted", "twice_corrupted" and "sanctified" as the item text states them.
+    states: tuple[str, ...] = ()
+    # (group, side, affix name, corrupted, line) for each modifier line below an advanced header.
+    headers: tuple[tuple[str, str, str, bool, str], ...] = ()
+
+
+def _header_traits(kind):
+    """Side, modifier group and corruption named by an advanced modifier header."""
+    text = kind.casefold()
+    side = "Prefix" if "präfix" in text or "prefix" in text else "Suffix" if "suffix" in text else ""
+    group = ("implicit" if "implizit" in text or "implicit" in text else
+             "enchant" if any(word in text for word in ("verstärkung", "enhancement", "verzauber", "enchant")) else
+             "rune" if "rune" in text else "explicit")
+    return side, group, "verderb" in text or "corrupt" in text
+
+
+def market_item_states(text):
+    """Trade states of an item text: twice corrupted stands in for corrupted."""
+    found = {STATE_LINES[line.strip().casefold()] for line in text.splitlines() if line.strip().casefold() in STATE_LINES}
+    if "twice_corrupted" in found:
+        found.discard("corrupted")
+    return tuple(state for state in MARKET_STATES if state in found)
+
+
+def _advanced_headers(raw):
+    """(group, side, affix name, corrupted, line) for the modifier lines of advanced item text."""
+    rows, current = [], None
+    for line in raw.splitlines():
+        line = line.strip()
+        if header := ADVANCED_HEADER.match(line):
+            current = (*_header_traits(header["kind"]), (header["name"] or "").strip())
+        elif not line or line.startswith(("--", "{")):
+            current = None
+        elif current:
+            side, group, corrupted, name = current
+            rows.append((group, side, name, corrupted, GAME_TAG.sub("", line)))
+    return tuple(rows)
 
 
 def _trade_category(base):
@@ -379,6 +449,28 @@ def _trade_category(base):
     if kind == "Staff" and base_record.get("subType") == "Warstaff":
         kind = "Warstaff"
     return TRADE_CATEGORY.get(kind, "")
+
+
+def _item_levels(gear, groups):
+    """Item level and level requirement from game, website or Path of Building item text."""
+    item_level = next((int(match[1]) for line in groups.get("properties", ())
+                       if (match := re.fullmatch(r"Item Level: (\d+)", line))), None)
+    if item_level is None and type(gear.get("level")) is int:
+        item_level = gear["level"]
+    required = None
+    for line in groups.get("requirements", ()):
+        if match := re.fullmatch(r"(?:LevelReq: |Level:? )(\d+)", line) or re.match(
+                r"Requir(?:es|ements):? (?:Level|Stufe):? (\d+)\b", line):
+            required = int(match[1])
+            break
+    return item_level, required
+
+
+def item_levels(gear):
+    """Levels of a listed item; unknown values are None."""
+    card = item_card(gear, "en")
+    base = canonical_base(card.base or card.title)
+    return _item_levels(gear, _english_sections(gear, card, base)) if base else (None, None)
 
 
 def trade_item(gear):
@@ -447,9 +539,12 @@ def trade_item(gear):
         selected = not unique and pseudo not in pseudo_enabled and sum(f.selected for f in filters) < 8
         filters.append(TradeFilter(row.id, row.text, row.value, selected=selected))
 
-    league = re.search(r"^League: ([^\r\n]+)", _raw_item(gear), re.M)
+    raw = _raw_item(gear)
+    league = re.search(r"^League: ([^\r\n]+)", raw, re.M)
     return TradeItem(card.title, base, category, unique, tuple(filters), unmatched,
-                     league[1].strip() if league else "", tuple(market_modifiers))
+                     league[1].strip() if league else "", tuple(market_modifiers), *_item_levels(gear, groups),
+                     rarity=card.rarity if card.rarity in RARITIES else "", states=market_item_states(raw),
+                     headers=_advanced_headers(raw))
 
 
 def minimum_roll(value, percentage):
@@ -567,13 +662,150 @@ def _market_modifier(group, printed, category):
 def market_trade_filters(item):
     """Expose the actual item modifiers supported by the marketplace proxy."""
     if item.market_modifiers is None:
-        return tuple(TradeFilter(row.id, row.text, row.value, row.group, True)
+        return tuple(TradeFilter(row.id, row.text, row.value, row.group, not item.unique)
                      for row in item.filters if row.group == "stat" and not row.id.startswith("pseudo."))
     filters = {}
     for group, line in item.market_modifiers:
         if row := _market_modifier(group, line, item.category):
-            filters.setdefault(row.id, row)
+            filters.setdefault(row.id, replace(row, selected=False) if item.unique else row)
     return tuple(filters.values())
+
+
+@lru_cache(maxsize=64)
+def _affix_lines(base):
+    """(side, base section, English line, German line) for each prefix and suffix the affix database lists."""
+    profiles = catalogue().get("profiles", {})
+    rows = []
+    for key in profile_keys(AffixFilters(base=base), profiles):
+        for _, section, families in profiles[key][4]:
+            side = next((side for side in ("Prefix", "Suffix") if section.endswith(side)), "")
+            if not side:
+                continue
+            for _, variants in families:
+                for variant in variants:
+                    english, german = variant[4], variant[5] or variant[4]
+                    rows.extend((side, section.startswith("Base "), line, german[index] if index < len(german) else line)
+                                for index, line in enumerate(english))
+    return tuple(rows)
+
+
+def _roll_bounds(line):
+    """(low, high) for each number of a database line; a fixed number is its own range."""
+    bounds = []
+    for match in NUMBERS.finditer(line):
+        if match[1] is not None:
+            bounds.append(tuple(sorted((Decimal(match[1]), Decimal(match[2])))))
+        else:
+            bounds.append((Decimal(match[0]),) * 2)
+    return tuple(bounds)
+
+
+@lru_cache(maxsize=64)
+def _affix_index(base):
+    """{English or German stat template: [(side, ordinary pool, tier, affix names, roll bounds)]} for the base."""
+    profiles = catalogue().get("profiles", {})
+    index = defaultdict(list)
+    for key in profile_keys(AffixFilters(base=base), profiles):
+        for _, section, families in profiles[key][4]:
+            side = next((side for side in ("Prefix", "Suffix") if section.endswith(side)), "")
+            if not side:
+                continue
+            for _, variants in families:
+                for variant in variants:
+                    names = frozenset(name.casefold() for name in (*variant[2], *variant[3]))
+                    english, german = variant[4], variant[5] or variant[4]
+                    for position, line in enumerate(english):
+                        entry = (side, section.startswith("Base "), variant[0], names, _roll_bounds(line))
+                        spellings = {line, german[position] if position < len(german) else line}
+                        for template in {_stat_template(spelling) for spelling in spellings}:
+                            index[template].append(entry)
+    return index
+
+
+def _affix_template(line):
+    return _stat_template(re.sub(r"(?<=\d),(?=\d)", ".", _market_roll_text(line)))
+
+
+@lru_cache(maxsize=64)
+def _affix_sides(base):
+    sides = {}
+    for template, entries in _affix_index(base).items():
+        options = {entry[0] for entry in entries}
+        if len(options) > 1:
+            # The same text as prefix and suffix: the ordinary affix pool decides.
+            options = {entry[0] for entry in entries if entry[1]} or options
+        sides[template] = next(iter(options)) if len(options) == 1 else ""
+    return sides
+
+
+def market_affix_side(item, line):
+    """"Prefix" or "Suffix" for an explicit modifier line of the item's base, or "" if the database cannot tell."""
+    return _affix_sides(item.base).get(_affix_template(line), "")
+
+
+def _affix_tier(base, line, side="", name=""):
+    """The database tier (1 is best) of a rolled modifier line, or None if the roll fits no single tier."""
+    entries = [entry for entry in _affix_index(base).get(_affix_template(line), ()) if not side or entry[0] == side]
+    if name:
+        named = {entry[2] for entry in entries if name.casefold() in entry[3]}
+        if len(named) == 1:
+            return named.pop()
+    rolls = [(Decimal(match["value"]), (Decimal(match["low"]), Decimal(match["high"])) if match["low"] else None)
+             for match in ROLL.finditer(re.sub(r"(?<=\d),(?=\d)", ".", line.replace("−", "-")))]
+    fitting = [entry for entry in entries if len(entry[4]) == len(rolls) and all(
+        tuple(sorted(bounds)) == limits if bounds else limits[0] <= value <= limits[1]
+        for (value, bounds), limits in zip(rolls, entry[4]))]
+    # The ordinary affix pool first; essences and other sources have tiers of their own.
+    tiers = {entry[2] for entry in fitting if entry[1]} or {entry[2] for entry in fitting}
+    return tiers.pop() if len(tiers) == 1 else None
+
+
+@lru_cache(maxsize=128)
+def market_affix_details(item):
+    """{filter id: (section, tier)} for the item's trade filters.
+
+    Section is "implicit", "Prefix", "Suffix" or "other". Tier is the database tier (1 is best), "implicit",
+    "corrupted" or "sanctified" for rows the database does not rank, None if it cannot tell, or "" for runes.
+    """
+    headers = {}
+    for group, side, name, corrupted, line in item.headers:
+        if row := _market_modifier(group, line, item.category):
+            headers.setdefault(row.id, (side, name, corrupted, line))
+    details = {}
+    for row in market_trade_filters(item):
+        group = row.id.partition(".")[0]
+        side, name, corrupted, line = headers.get(row.id, ("", "", False, row.text))
+        if group == "implicit":
+            details[row.id] = ("implicit", "corrupted" if corrupted else "implicit")
+        elif group in ("explicit", "desecrated", "crafted", "fractured", "mutated"):
+            side = side or market_affix_side(item, line)
+            tier = _affix_tier(item.base, line, side, name) if side else None
+            if tier is None:
+                # A sanctified roll can leave every tier range.
+                tier = "corrupted" if corrupted else "sanctified" if "sanctified" in item.states else None
+            details[row.id] = (side or "other", tier)
+        else:
+            details[row.id] = ("other", "corrupted" if corrupted or group == "enchant" and any(
+                state in item.states for state in ("corrupted", "twice_corrupted")) else "")
+    return details
+
+
+@lru_cache(maxsize=64)
+def market_affix_choices(item, side, language):
+    """Trade filters for the modifiers the affix database lists for the item's base on one side."""
+    lines = {}
+    for row_side, _, english, german in _affix_lines(item.base):
+        if row_side == side:
+            lines.setdefault(_stat_template(english), (english, german))
+    choices = {}
+    for english, german in lines.values():
+        row = _market_modifier("explicit", english, item.category)
+        if row is None or "|" in row.id or row.alternatives or row.id in choices:
+            continue
+        label = " ".join(RANGE.sub("#", english if language == "en" else german).split())
+        choices[row.id] = TradeFilter(row.id, label, selected=True)
+    # Sorted by their words, so "+# to maximum Life" stands among the other "maximum" lines.
+    return tuple(sorted(choices.values(), key=lambda row: re.sub(r"^[^a-zäöü]+", "", row.text.casefold())))
 
 
 def market_trade_unmatched(item):
@@ -633,10 +865,25 @@ def _market_bounds(minimum, maximum):
     return {key: _market_json_number(value) for key, value in (("min", lower), ("max", upper)) if value is not None}
 
 
+def market_level_bounds(levels):
+    """Trade bounds for an optional (minimum, maximum) character or item level range."""
+    lower, upper = levels or (None, None)
+    bounds = _market_bounds(lower, upper)
+    if any(value != int(value) or not 1 <= value <= 100 for value in bounds.values()):
+        raise ValueError("invalid_level")
+    return bounds
+
+
 def market_search_payload(item, selected, tolerance=10, *, base=None, status="any", bounds=None,
-                          currency="", minimum=None, maximum=None, sort="asc"):
-    """Build the same trade query for marketplace results and the official Trade link."""
-    if status not in ("any", "online") or sort not in ("asc", "desc"):
+                          currency="", minimum=None, maximum=None, sort="asc", item_level=None,
+                          required_level=None, rarity="", listed="", extra=(), states=()):
+    """Build the same trade query for marketplace results and the official Trade link.
+
+    `extra` holds filters the player added from the affix database; they are always selected.
+    `states` asks for listings that are corrupted, twice corrupted or sanctified like the item.
+    """
+    if (status not in MARKET_STATUSES or sort not in ("asc", "desc") or rarity and rarity not in MARKET_RARITIES
+            or listed and listed not in MARKET_LISTED or any(state not in MARKET_STATES for state in states)):
         raise ValueError("invalid_search")
     percent = _market_number(tolerance)
     if percent is None or not 0 <= percent <= 100:
@@ -651,19 +898,36 @@ def market_search_payload(item, selected, tolerance=10, *, base=None, status="an
     if item.unique:
         query["name"] = item.unique
     filters = {}
+    type_filters = {}
     if item.category and not item.unique:
-        filters["type_filters"] = {"filters": {"category": {"option": item.category}}}
+        type_filters["category"] = {"option": item.category}
+    if rarity and not item.unique:
+        type_filters["rarity"] = {"option": rarity}
+    if item_level := market_level_bounds(item_level):
+        type_filters["ilvl"] = item_level
+    if type_filters:
+        filters["type_filters"] = {"filters": type_filters}
+    if required_level := market_level_bounds(required_level):
+        filters["req_filters"] = {"filters": {"lvl": required_level}}
+    trade_filters = {}
     if currency:
         if currency not in MARKET_PRICE_UNITS:
             raise ValueError("invalid_currency")
         price = _market_bounds(minimum, maximum)
         if any(value < 0 for value in price.values()):
             raise ValueError("invalid_price")
-        filters["trade_filters"] = {"filters": {"price": {"option": currency, **price}}}
+        trade_filters["price"] = {"option": currency, **price}
+    if listed:
+        trade_filters["indexed"] = {"option": listed}
+    if trade_filters:
+        filters["trade_filters"] = {"filters": trade_filters}
+    if states:
+        filters["misc_filters"] = {"filters": {state: {"option": "true"} for state in states}}
     if filters:
         query["filters"] = filters
-    for row in market_trade_filters(item):
-        if row.id not in selected:
+    added = {row.id for row in extra}
+    for row in (*(row for row in market_trade_filters(item) if row.id not in added), *extra):
+        if row.id not in selected and row.id not in added:
             continue
         ident, separator, option = row.id.partition("|")
         if separator:

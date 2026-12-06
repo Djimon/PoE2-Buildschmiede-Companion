@@ -1,7 +1,7 @@
 """Structured, read-only view of the planner data attached to a leveling stage."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from types import MappingProxyType
 
@@ -28,12 +28,17 @@ class Asset:
     icon: str = ""
     record: Mapping | None = None
     note: str = ""
+    level: int | None = None
+    quality: int | None = None
 
 
 @dataclass(frozen=True)
 class GemGroup:
     skill: Asset
     sockets: tuple[Asset, ...]
+    enabled: bool = True
+    weapon_set: str = ""
+    granted_sources: tuple[Mapping, ...] = ()
 
     @property
     def supports(self):
@@ -129,22 +134,36 @@ def resolve_asset(kind, ref, language):
     return Asset(ident, label, kind, icon, MappingProxyType(row), note)
 
 
+def _gem_values(asset, entry):
+    entry = _mapping(entry)
+    values = {key: entry[key] for key in ("level", "quality") if type(entry.get(key)) is int}
+    return replace(asset, **values) if values else asset
+
+
 def stage_loadout(stage, language):
     """Resolve published references for display and preserve unknown names or IDs verbatim."""
-    loadout = _mapping(_mapping(stage).get("loadout"))
+    stage = _mapping(stage)
+    loadout = _mapping(stage.get("loadout"))
+    planner_gems = _sequence(stage.get("plannerGems"))
     groups = []
-    for raw in _sequence(loadout.get("gems")):
+    for index, raw in enumerate(_sequence(loadout.get("gems"))):
         raw = _mapping(raw)
         if skill := resolve_asset("skill", raw.get("skill"), language):
+            entry = _mapping(planner_gems[index]) if index < len(planner_gems) else {}
+            entries = [socket for socket in _sequence(entry.get("sockets"))
+                       if _text(socket) or _text(_mapping(socket).get("id"))]
             sockets = []
-            for ref in _sequence(raw.get("sockets", raw.get("supports"))):
+            for position, ref in enumerate(_sequence(raw.get("sockets", raw.get("supports")))):
                 kind = "skill" if _mapping(ref).get("kind") == "skill" else "support"
                 if asset := resolve_asset(kind, ref, language):
-                    sockets.append(asset)
-            groups.append(GemGroup(skill, tuple(sockets)))
+                    sockets.append(_gem_values(asset, entries[position]) if position < len(entries) else asset)
+            grants = tuple(MappingProxyType(source) for source in _sequence(entry.get("grantedSources"))
+                           if isinstance(source, dict) and _text(source.get("source")))
+            groups.append(GemGroup(_gem_values(skill, entry), tuple(sockets), entry.get("enabled") is not False,
+                                   _text(entry.get("weaponSet")), grants))
 
     items = []
-    gear = _mapping(_mapping(stage).get("plannerGear"))
+    gear = _mapping(stage.get("plannerGear"))
     for raw in _sequence(loadout.get("items")):
         raw = _mapping(raw)
         if slot := _text(raw.get("slot")):

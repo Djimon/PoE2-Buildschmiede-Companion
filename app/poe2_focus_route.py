@@ -5,7 +5,7 @@ from poe2_focus_act2 import ACT_TWO_ZONES, act_two_steps
 from poe2_focus_act3 import ACT_THREE_ZONES, act_three_steps
 from poe2_focus_act4 import ACT_FOUR_ZONES, act_four_steps
 from poe2_language import CATALOG, display_label
-from poe2_focus_steps import step
+from poe2_focus_steps import FocusStep, step
 from poe2_r18_features import area_key
 
 
@@ -16,9 +16,28 @@ class FocusView:
     check_id: str | None
     previous_check_id: str | None
     next_zone: str | None
+    smithing_hand_in_available: bool = False
+    note: str = ""
+    note_kind: str = ""
+    alternate: str | None = None
+
+
+@dataclass(frozen=True)
+class AnnotatedStep(FocusStep):
+    note: tuple[str, str, str] = ("", "", "")
+    note_kind: str = ""
+    note_check: str | None = None
+
+
+def annotated(instruction, kind, de, hybrid, en, *, until=None):
+    return AnnotatedStep(
+        instruction.text, instruction.check, instruction.destination, instruction.blocks_exit,
+        instruction.leaves_area, (de, hybrid, en), kind, until,
+    )
 
 
 FIRST_GEM = "run:hud-c08cfb3505695fb4d9e52eaa"
+FIRST_RUNE = "run:focus-a1-red-vale-first-rune"
 FIRST_TWO_RUNES = "route:a1-red-vale-obelisks"
 THIRD_RUNE = "boss:rust-king"
 RENLY_SPIKES = "run:red-vale-renly"
@@ -34,13 +53,25 @@ LEITIS_REWARD = "route:a1-ogham-village"
 FARROW_TOME = "run:a1-lost-catacombs-farrow"
 FARROW_ANVIL = "run:a1-lost-catacombs-anvil"
 BEIRA_REWARD = "run:beira-reward"
+GRIM_TANGLE_EXIT = "run:hud-53bdbaaf84978b1e6b2cf1a6"
+HUNTING_RITUAL = "run:hud-4c554d77351846c6631329cc"
+HUNTING_EXIT = "run:focus-a1-hunting-exit-found"
+HUNTING_EXIT_LAYOUT = "run:hud-8d08656f94b6f9309a697e62"
 CROWBELL_REWARD = "route:a1-hunting-blood"
 FREYTHORN_REWARD = "run:freythorn-reward"
 FINN_CHARM = "run:freythorn-finn-charm"
 UNA_LUTE_FOUND = "run:focus-a1-una-lute-found"
 UNA_LUTE_REWARD = "route:a1-una-lute"
+SMITHING_TOOLS = "route:a1-smithing-tools"
 CANDLEMASS_REWARD = "route:a1-candlemass"
 MANOR_ROUTE = "run:hud-9d7f24611022339eefe8e6e2"
+
+ACT_ONE_TOWN_TIPS = {
+    DEVOURER_REWARD: "devourer-support",
+    LACHLANN_RING: "identify-items",
+    UNA_LUTE_REWARD: "flask-recovery",
+    SMITHING_TOOLS: "salvage-gear",
+}
 
 LEAVE_CAMP = step(
     "Nimm den Ausgang nach Lichtfall.",
@@ -109,16 +140,31 @@ RETURN_TO_HUNTING_GROUNDS = step(
     "Kehre zu den Hunting Grounds zurück.",
     "Return to the Hunting Grounds.", to="Hunting Grounds",
 )
+FIND_HUNTING_RITUAL = step(
+    "Aktiviere den Wegpunkt und geh zum Ritualaltar in der Gebietsmitte.",
+    "Aktiviere den Waypoint und geh zum Ritualaltar in der Gebietsmitte.",
+    "Activate the Waypoint and head to the ritual altar near the centre.", check=HUNTING_RITUAL,
+)
 TO_FREYTHORN = step(
-    "Such das Ritual nahe der Mitte der Jagdgründe. Die violetten Heuschrecken weisen den Weg nach Freydorn.",
-    "Such das Ritual nahe der Mitte der Hunting Grounds. Die violetten Heuschrecken weisen den Weg nach Freythorn.",
-    "Find the ritual near the centre of the Hunting Grounds. The purple locusts point towards Freythorn.",
+    "Folge nach dem Ritual den violetten Heuschrecken nach Freydorn.",
+    "Folge nach dem Ritual den violetten Heuschrecken nach Freythorn.",
+    "After the ritual, follow the purple locusts to Freythorn.",
     to="Freythorn",
 )
+RETURN_TO_FREYTHORN = step(
+    "Kehre für den dauerhaften Wille-Bonus nach Freydorn zurück.",
+    "Kehre für den dauerhaften Spirit-Bonus nach Freythorn zurück.",
+    "Return to Freythorn for the permanent Spirit bonus.", to="Freythorn",
+)
+FIND_HUNTING_EXIT = step(
+    "Suche den Wegweiser an der Hauptstraße zu den Ackerlanden von Ogham.",
+    "Suche den Wegweiser an der Hauptstraße zu den Ogham Farmlands.",
+    "Look for the signpost on the main road to Ogham Farmlands.", check=HUNTING_EXIT,
+)
 TO_FARMLANDS = step(
-    "Suche nahe dem Ritualaltar die Hauptstraße zu den Ackerlanden von Ogham.",
-    "Suche nahe dem Ritualaltar die Hauptstraße nach Ogham Farmlands.",
-    "Find the main road near the ritual altar and follow it to Ogham Farmlands.",
+    "Folge der Hauptstraße zu den Ackerlanden von Ogham.",
+    "Folge der Hauptstraße zu den Ogham Farmlands.",
+    "Follow the main road to Ogham Farmlands.",
     to="Ogham Farmlands",
 )
 TO_VILLAGE = step(
@@ -132,10 +178,21 @@ TO_RAMPARTS = step(
     "Continue to the Manor Ramparts.", to="The Manor Ramparts",
 )
 CROWBELL = step(
-    "Blutspur oder Tierkadaver nahe dem Ritualaltar weisen zur Glockenkrähe. Besiege sie und benutze das Buch der Spezialisierung für +2 passive Fertigkeitspunkte für Waffensets.",
-    "Blutspur oder Tierkadaver nahe dem Ritualaltar weisen zur Crowbell. Besiege sie und benutze das Book of Specialisation für +2 Waffen-Set-Passivpunkte.",
-    "Look for a blood trail or animal carcass near the ritual altar to find the Crowbell. Defeat it and use the Book of Specialisation for +2 Weapon Set Passive Skill Points.",
-    check=CROWBELL_REWARD, blocks_exit=True,
+    "Suche bei der Blutspur oder beim Tierkadaver nach der Glockenkrähe. Besiege sie und benutze das Buch der Spezialisierung.",
+    "Suche bei der Blutspur oder beim Tierkadaver nach der Crowbell. Besiege sie und benutze das Book of Specialisation.",
+    "Follow the blood trail or look near the animal carcass for the Crowbell. Defeat it and use the Book of Specialisation.",
+    check=CROWBELL_REWARD,
+)
+CROWBELL_BOOK = step(
+    "Benutze das Buch der Spezialisierung der Glockenkrähe für +2 passive Fertigkeitspunkte für Waffensets.",
+    "Benutze das Book of Specialisation der Crowbell für +2 Waffen-Set-Passivpunkte.",
+    "Use the Crowbell's Book of Specialisation for +2 Weapon Set Passive Skill Points.",
+    check=CROWBELL_REWARD,
+)
+HUNTING_LOCUSTS = (
+    "Nach dem Ritual weisen violette Heuschrecken nach Freydorn.",
+    "Nach dem Ritual weisen violette Heuschrecken nach Freythorn.",
+    "After the ritual, purple locusts point the way to Freythorn.",
 )
 FREYTHORN_SKULL = step(
     "Benutze den Blühenden Gemmenschädel für +30 Wille.",
@@ -148,6 +205,16 @@ UNA_LUTE_PICKUP = step(
     "Find Una's Hut by the checkpoint and the shed with carts. Take Una's Lute from the chest.",
     check=UNA_LUTE_FOUND, blocks_exit=True,
 )
+TAKE_LUTE_TO_TOWN = annotated(
+    step("Bring Unas Laute zu Una ins Lichtfall-Lager.",
+         "Bring Una's Lute zu Una ins Clearfell Encampment.",
+         "Take Una's Lute to Una in Clearfell Encampment.", to="Clearfell Encampment"),
+    "optional",
+    "Am Kornkreis lässt ein seltener Gegner eine ungeschnittene Fertigkeitengemme fallen.",
+    "Am Crop Circle lässt ein Rare Monster eine Uncut Skill Gem fallen.",
+    "Defeat the rare enemy at the Crop Circle for an Uncut Skill Gem.",
+    until="run:farmlands-crop-circle",
+)
 UNA_LUTE_BOOK = step(
     "Gib Una ihre Laute und benutze das Buch der Spezialisierung für +2 passive Fertigkeitspunkte für Waffensets.",
     "Bring Una ihre Lute und benutze das Book of Specialisation für +2 Waffen-Set-Passivpunkte.",
@@ -155,8 +222,9 @@ UNA_LUTE_BOOK = step(
     check=UNA_LUTE_REWARD, blocks_exit=True,
 )
 UNA_RING = step(
-    "Bring Lachlanns Ring zu Una.", "Bring Lachlanns Ring zu Una.",
-    "Bring Lachlann's ring to Una.", check=LACHLANN_RING,
+    "Gib Una Lachlanns Ring und warte, bis der Verhüllte erwacht.",
+    "Gib Una Lachlann's Ring und warte, bis der Hooded One erwacht.",
+    "Give Lachlann's Ring to Una and wait for the Hooded One to awaken.", check=LACHLANN_RING, blocks_exit=True,
 )
 RENLY_DEVOURER = step(
     "Hol bei Renly die ungeschnittene Unterstützungsgemme und 100 Gold für den Verschlinger ab.",
@@ -194,13 +262,15 @@ TOWN_RETURNS = (
      resume_in("im Dorf Ogham", "in Ogham Village", "Ogham Village", "Ogham Village")),
     (("ogham farmlands",), (UNA_LUTE_FOUND, UNA_LUTE_REWARD, FARROW_TOME, FARROW_ANVIL, "run:farmlands-waypoint"),
      resume_in("im Ackerland von Ogham", "in den Ogham Farmlands", "Ogham Farmlands", "Ogham Farmlands")),
-    (("hunting grounds", "freythorn"), (CROWBELL_REWARD, FREYTHORN_REWARD, FINN_CHARM),
+    (("hunting grounds", "freythorn"),
+     (HUNTING_RITUAL, HUNTING_EXIT, HUNTING_EXIT_LAYOUT, CROWBELL_REWARD, FREYTHORN_REWARD, FINN_CHARM),
      resume_in("in den Jagdgründen", "in den Hunting Grounds", "the Hunting Grounds", "Hunting Grounds")),
     (("cemetery of the eternals", "mausoleum of the praetor", "tomb of the consort"),
      ("boss:asinia", "boss:draven", LACHLANN, LACHLANN_RING), RETURN_TO_CEMETERY),
-    (("grim tangle",), (), resume_in("im Düsteren Dickicht", "im Grim Tangle", "the Grim Tangle", "The Grim Tangle")),
+    (("grim tangle",), (GRIM_TANGLE_EXIT,),
+     resume_in("im Düsteren Dickicht", "im Grim Tangle", "the Grim Tangle", "The Grim Tangle")),
     ((), (RENLY_SPIKES, SPIKES_USED, UNA_QUEST), RETURN_TO_GRELWOOD),
-    (("red vale",), (FIRST_TWO_RUNES, THIRD_RUNE),
+    (("red vale",), (FIRST_RUNE, FIRST_TWO_RUNES, THIRD_RUNE),
      resume_in("im Roten Tal", "im Red Vale", "the Red Vale", "The Red Vale")),
     (("grelwood",), (), RETURN_TO_GRELWOOD),
     (("clearfell", "mud burrow"), (BEIRA_REWARD, DEVOURER, DEVOURER_REWARD),
@@ -219,21 +289,63 @@ TO_HUNTING_GROUNDS = step(
     "Take the exit to the Hunting Grounds.", to="Hunting Grounds",
 )
 
+RED_VALE_FIRST = annotated(
+    step("Hol die erste Rune bei einem der ersten beiden Obelisken aus Rost.",
+         "Hol die erste Rune bei einem der ersten beiden Obelisks of Rust.",
+         "Collect the first rune at one of the first two Obelisks of Rust.", check=FIRST_RUNE),
+    "hint",
+    "Ein hallendes Rauschen kann dir den Weg zum Obelisken weisen.",
+    "Ein hallendes Rauschen kann dir den Weg zum Obelisken weisen.",
+    "An echoing rush of sound can lead you to the obelisk.",
+)
+RED_VALE_COLLECT_BOTH = step(
+    "Hol die Runen von den ersten beiden Obelisken aus Rost.",
+    "Hol die Runen von den ersten beiden Obelisks of Rust.",
+    "Collect the runes from the first two Obelisks of Rust.", check=FIRST_TWO_RUNES,
+)
+RED_VALE_FINISH = annotated(
+    step("Such den zweiten und dritten Obelisken. Nimm die Rune am zweiten mit.",
+         "Such den zweiten und dritten Obelisken. Nimm die Rune am zweiten mit.",
+         "Find the second and third obelisks. Take the rune from the second.", check=THIRD_RUNE),
+    "hint",
+    "Die drei Obelisken können ungefähr wie ein Dreieck stehen.",
+    "Die drei Obelisken können ungefähr wie ein Dreieck stehen.",
+    "The three obelisks may form a rough triangle.",
+)
+RED_VALE_KING = step(
+    "Besiege den Rostkönig am dritten Obelisken und nimm die letzte Rune mit.",
+    "Besiege den Rust King am dritten Obelisken und nimm die letzte Rune mit.",
+    "Defeat the Rust King at the third obelisk and collect the last rune.", check=THIRD_RUNE,
+)
+
 AREA_STEPS = {
     "riverbank": (
         step("Hol deine Waffe und Gemme. Folge dem Ufer und besiege den Aufgedunsenen Müller.",
              "Hol deine Waffe und Gem. Folge dem Ufer und besiege The Bloated Miller.",
              "Pick up your weapon and gem. Follow the river and defeat the Bloated Miller.", check="boss:miller"),
-        RETURN_TO_CAMP,
+        step("Betritt das Lichtfall-Lager.", "Betritt das Clearfell Encampment.",
+             "Enter Clearfell Encampment.", to="Clearfell Encampment"),
     ),
     "clearfell": (
-        step("Besiege Beira bei den vereisten Baumstämmen und benutze den Kopf des Winterwolfs für +10 % Kältewiderstand.",
-             "Besiege Beira bei den vereisten Baumstämmen und benutze den Head of the Winter Wolf für +10 % Cold Resistance.",
-             "Defeat Beira by the frozen logs and use the Head of the Winter Wolf for +10% Cold Resistance.",
-             check=BEIRA_REWARD, blocks_exit=True),
-        step("Folge dem Gebietsrand bis zum Ausgang in den Grelwald.",
-             "Folge dem Gebietsrand bis zum Ausgang in den Grelwood.",
-             "Follow the edge of the area to the Grelwood.", to="The Grelwood"),
+        annotated(
+            step("Prüfe auf der Weltkarte (U), wo der Grelwald liegt, und lauf in diese Richtung.",
+                 "Prüfe auf der Weltkarte (U), wo der Grelwood liegt, und lauf in diese Richtung.",
+                 "Check which way the Grelwood lies on the world map (U) and head that way.", check=BEIRA_REWARD),
+            "bonus",
+            "Besiege Beira bei den vereisten Baumstämmen und benutze den Kopf des Winterwolfs für +10 % Kältewiderstand.",
+            "Besiege Beira bei den vereisten Baumstämmen und benutze den Head of the Winter Wolf für +10 % Cold Resistance.",
+            "Defeat Beira by the frozen logs and use the Head of the Winter Wolf for +10% Cold Resistance.",
+        ),
+        annotated(
+            step("Folge dem Gebietsrand bis zum Ausgang in den Grelwald.",
+                 "Folge dem Gebietsrand bis zum Ausgang in den Grelwood.",
+                 "Follow the edge of the area to the Grelwood.", to="The Grelwood"),
+            "optional",
+            "Beim mysteriösen Lagerplatz findest du eine ungeschnittene Fertigkeitengemme.",
+            "Beim Mysterious Campsite findest du eine Uncut Skill Gem.",
+            "Pick up an Uncut Skill Gem at the Mysterious Campsite.",
+            until="run:clearfell-campsite",
+        ),
     ),
     "mud burrow": (
         step("Besiege den Verschlinger.", "Besiege The Devourer.",
@@ -241,9 +353,19 @@ AREA_STEPS = {
         RETURN_TO_CAMP,
     ),
     "grim tangle": (
-        step("Suche zwischen den Särgen den Ausgang zum Friedhof der Ewigen.",
-             "Suche zwischen den Särgen den Ausgang zum Cemetery of the Eternals.",
-             "Look for the exit to the Cemetery of the Eternals among the coffins.", to="Cemetery of the Eternals"),
+        annotated(
+            step("Schau auf der Weltkarte (U), wo der Friedhof der Ewigen liegt, und such den Ausgang in dieser Richtung.",
+                 "Schau auf der Weltkarte (U), wo der Cemetery of the Eternals liegt, und such den Ausgang in dieser Richtung.",
+                 "Check the world map (U) and look for the exit in the direction of the Cemetery of the Eternals.",
+                 check=GRIM_TANGLE_EXIT),
+            "optional",
+            "Besiege Ervig am Teich für eine ungeschnittene Unterstützungsgemme.",
+            "Besiege Ervig, the Rotten Druid, am Teich für eine Uncut Support Gem.",
+            "Defeat Ervig, the Rotten Druid, by the pool for an Uncut Support Gem.",
+            until="boss:ervig",
+        ),
+        step("Betritt den Friedhof der Ewigen.", "Betritt den Cemetery of the Eternals.",
+             "Enter the Cemetery of the Eternals.", to="Cemetery of the Eternals"),
     ),
     "mausoleum of the praetor": (
         step("Suche hinter dem runden Raum Draven. Besiege ihn und nimm seine Schlüsselhälfte mit.",
@@ -252,9 +374,16 @@ AREA_STEPS = {
         RETURN_TO_CEMETERY,
     ),
     "tomb of the consort": (
-        step("Suche Asinia in den Seitengängen. Besiege sie und nimm ihre Schlüsselhälfte mit.",
-             "Suche Asinia in den Seitengängen. Besiege sie und nimm ihr Memorial Key Piece mit.",
-             "Look for Asinia in the side passages. Defeat her and take her Memorial Key Piece.", check="boss:asinia"),
+        annotated(
+            step("Suche Asinia in den Seitengängen. Besiege sie und nimm ihre Schlüsselhälfte mit.",
+                 "Suche Asinia in den Seitengängen. Besiege sie und nimm ihr Memorial Key Piece mit.",
+                 "Look for Asinia in the side passages. Defeat her and take her Memorial Key Piece.", check="boss:asinia"),
+            "optional",
+            "Der Gegner bei der Truhe „Umkämpfter Schatz“ lässt eine ungeschnittene Unterstützungsgemme fallen.",
+            "Der Gegner beim Haunted Treasure lässt eine Uncut Support Gem fallen.",
+            "The enemy at the Haunted Treasure chest drops an Uncut Support Gem.",
+            until="run:tomb-haunted-treasure",
+        ),
         RETURN_TO_CEMETERY,
     ),
     "freythorn": (
@@ -266,21 +395,40 @@ AREA_STEPS = {
         RETURN_TO_HUNTING_GROUNDS,
     ),
     "ogham village": (
-        step("Besiege den Henker. Benutze danach den Hebel, um Leitis zu befreien.",
-             "Besiege The Executioner. Benutze danach den Hebel, um Leitis zu befreien.",
-             "Defeat the Executioner, then pull the lever to free Leitis.", check=EXECUTIONER),
+        annotated(
+            step("Besiege den Henker und benutze den Hebel, um Leitis zu befreien.",
+                 "Besiege The Executioner und benutze den Hebel, um Leitis zu befreien.",
+                 "Defeat the Executioner and pull the lever to free Leitis.", check=EXECUTIONER),
+            "optional",
+            "Öffne bei den Schmiedewerkzeugen die Schmiedetruhe für eine Sphäre des Kunsthandwerkers.",
+            "Öffne bei den Smithing Tools die Blacksmith's Chest für einen Artificer's Orb.",
+            "Open the Blacksmith's Chest by the Smithing Tools for an Artificer's Orb.",
+            until="run:ogham-blacksmith-chest",
+        ),
         TO_RAMPARTS,
     ),
     "manor ramparts": (
-        step("Folge dem U-förmigen Weg zum Herrenhaus von Ogham.",
-             "Folge dem U-förmigen Weg nach Ogham Manor.",
-             "Follow the U-shaped path to Ogham Manor.", to="Ogham Manor"),
+        annotated(
+            step("Folge dem U-förmigen Weg zum Herrenhaus von Ogham.",
+                 "Folge dem U-förmigen Weg nach Ogham Manor.",
+                 "Follow the U-shaped path to Ogham Manor.", to="Ogham Manor"),
+            "optional",
+            "Beim Galgen findest du am Körper eine ungeschnittene Unterstützungsgemme.",
+            "Untersuche bei The Gallows den Körper für eine Uncut Support Gem.",
+            "The hanging body at the gallows holds an Uncut Support Gem.",
+            until="run:ramparts-gallows",
+        ),
     ),
     "ogham manor": (
-        step("Besiege Lichtmess in den äußeren Räumen der ersten Etage und benutze die Essenz der Kerzenmasse für +20 maximales Leben.",
-             "Besiege Candlemass in den äußeren Räumen der ersten Etage und benutze Candlemass' Essence für +20 Maximum Life.",
-             "Defeat Candlemass in the outer rooms of the first floor and use Candlemass' Essence for +20 Maximum Life.",
-             check=CANDLEMASS_REWARD, blocks_exit=True),
+        annotated(
+            step("Aktiviere den Wegpunkt und suche auf der ersten Etage die Engstelle.",
+                 "Aktiviere den Waypoint und suche auf der ersten Etage die Engstelle.",
+                 "Activate the Waypoint and find the narrow passage on the first floor.", check=CANDLEMASS_REWARD),
+            "bonus",
+            "Besiege Lichtmess in den äußeren Räumen der ersten Etage und benutze die Essenz der Kerzenmasse für +20 maximales Leben.",
+            "Besiege Candlemass in den äußeren Räumen der ersten Etage und benutze Candlemass' Essence für +20 Maximum Life.",
+            "Defeat Candlemass in the outer rooms on the first floor and use Candlemass' Essence for +20 Maximum Life.",
+        ),
         step("Suche Brücken und Treppen zur letzten Etage. Besiege dort Graf Geonor.",
              "Suche Brücken und Treppen zur letzten Etage. Besiege dort Count Geonor.",
              "Use the bridges and stairs to reach the top floor and defeat Count Geonor.", check=GEONOR),
@@ -301,6 +449,8 @@ LOCALIZED_ZONE_KEYS = {
 ZONE_ALIASES = {
     "freydorn": "freythorn",
     "iron manor": "ogham manor",
+    "herrenhaus von ogham": "ogham manor",
+    "dorf ogham": "ogham village",
     "ackerlande von ogham": "ogham farmlands",
     "dreadnaught": "dreadnought",
     "dreadnaught vanguard": "dreadnought vanguard",
@@ -324,6 +474,30 @@ def focus_zone_key(zone):
     return ZONE_ALIASES.get(key, LOCALIZED_ZONE_KEYS.get(key, key))
 
 
+def act_one_focus_area(zone):
+    key = focus_zone_key(zone)
+    return key in AREA_STEPS or key in {
+        "clearfell encampment", "cemetery of the eternals", "hunting grounds", "ogham farmlands",
+        "grelwood", "red vale",
+    }
+
+
+def act_one_beginner_tip(zone, view, confirmed=(), *, checked=None):
+    """Choose one optional tip using the current area and the last confirmation on this visit."""
+    if view is None:
+        return ""
+    key = focus_zone_key(zone)
+    if key == "ogham manor":
+        if view.check_id in (CANDLEMASS_REWARD, GEONOR) and not (checked or {}).get(GEONOR):
+            return "geonor-prep"
+        return ""
+    if key != "clearfell encampment":
+        return ""
+    if confirmed and (tip := ACT_ONE_TOWN_TIPS.get(confirmed[-1])):
+        return tip
+    return "flask-recovery" if view.check_id == UNA_LUTE_REWARD else ""
+
+
 def _town_route(checked, recent):
     campaign_checks = {key for key, value in checked.items() if value and not key.startswith("setup:")}
     if recent and recent[-1] == "riverbank" and campaign_checks <= {"boss:miller", FIRST_GEM}:
@@ -343,10 +517,21 @@ def _town_route(checked, recent):
     return (CHECK_TOWN_QUEST,)
 
 
+def act_one_smithing_hand_in_available(zone, checked, visited=()):
+    """Offer a voluntary town confirmation when the Ogham Village trip is current."""
+    town = "clearfell encampment"
+    if focus_zone_key(zone) != town or checked.get(SMITHING_TOOLS):
+        return False
+    recent = tuple(key for area in visited if (key := focus_zone_key(area)) and key != town)
+    if recent:
+        return recent[-1] == "ogham village"
+    return _town_route(checked, ())[-1].destination in ("Ogham Village", "The Manor Ramparts")
+
+
 def _town_steps(checked, recent):
     route = _town_route(checked, recent)
     tree_stage = route[-1].destination in {"The Red Vale", "The Grelwood"}
-    ready_for_renly = (checked.get(FIRST_TWO_RUNES) and checked.get(THIRD_RUNE)
+    ready_for_renly = (red_vale_runes_complete(checked)
                        and not (checked.get(SPIKES_USED) or checked.get(UNA_QUEST)))
     hand_ins = (
         (tree_stage and ready_for_renly, RENLY),
@@ -387,6 +572,49 @@ def _cemetery_steps(checked):
     return LACHLANN_FIGHT, RETURN_TO_CAMP
 
 
+def red_vale_first_two_runes_done(checked):
+    return bool(checked.get(FIRST_TWO_RUNES) or (checked.get(FIRST_RUNE) and checked.get(THIRD_RUNE)))
+
+
+def red_vale_runes_complete(checked):
+    return bool(checked.get(THIRD_RUNE) and red_vale_first_two_runes_done(checked))
+
+
+def _red_vale_steps(checked):
+    if checked.get(RENLY_SPIKES):
+        return RENLY, RETURN_TO_GRELWOOD
+    # Older checklists can already contain either of the original rune tasks.
+    if checked.get(FIRST_TWO_RUNES) or (checked.get(THIRD_RUNE) and not checked.get(FIRST_RUNE)):
+        return RED_VALE_COLLECT_BOTH, RED_VALE_KING, RETURN_TO_CAMP
+    return RED_VALE_FIRST, RED_VALE_FINISH, RETURN_TO_CAMP
+
+
+def _hunting_steps(checked, recent):
+    freythorn_visited = "freythorn" in recent
+    farmlands_visited = any(area in recent for area in ("ogham farmlands", "ogham village", "manor ramparts", "ogham manor"))
+    farmlands_known = farmlands_visited or any(
+        checked.get(ident) for ident in (HUNTING_EXIT, HUNTING_EXIT_LAYOUT, "run:farmlands-waypoint", UNA_LUTE_FOUND)
+    )
+    spirit_awarded = checked.get(FREYTHORN_REWARD)
+    crowbell_defeated = checked.get("boss:crowbell")
+    crowbell_awarded = checked.get(CROWBELL_REWARD)
+    ritual_found = checked.get(HUNTING_RITUAL)
+    ritual_area_known = ritual_found or crowbell_defeated or crowbell_awarded or freythorn_visited or spirit_awarded
+    tasks = [] if ritual_area_known else [FIND_HUNTING_RITUAL]
+    if ritual_area_known:
+        crowbell = CROWBELL_BOOK if crowbell_defeated else CROWBELL
+        if ritual_found and not spirit_awarded and not freythorn_visited:
+            crowbell = annotated(crowbell, "hint", *HUNTING_LOCUSTS)
+        tasks.append(crowbell)
+        if not spirit_awarded:
+            tasks.append(RETURN_TO_FREYTHORN if freythorn_visited else TO_FREYTHORN)
+    if farmlands_known or (crowbell_awarded and spirit_awarded):
+        tasks.append(TO_FARMLANDS)
+    else:
+        tasks.append(FIND_HUNTING_EXIT)
+    return tuple(tasks)
+
+
 def _steps(zone, checked, recent):
     if route := LATER_ACT_ROUTES.get(zone):
         return route(zone, checked, recent)
@@ -398,18 +626,13 @@ def _steps(zone, checked, recent):
         return (step("Kehre nach Lichtfall zurück.", "Kehre nach Clearfell zurück.",
                      "Return to Clearfell.", to="Clearfell"),)
     if zone == "hunting grounds":
-        return CROWBELL, TO_FARMLANDS if checked.get(FREYTHORN_REWARD) else TO_FREYTHORN
+        return _hunting_steps(checked, recent)
     if zone == "freythorn" and checked.get(FREYTHORN_REWARD):
         return FREYTHORN_SKULL, RETURN_TO_HUNTING_GROUNDS
     if zone == "ogham farmlands":
         if checked.get(UNA_LUTE_REWARD):
             return UNA_LUTE_BOOK, TO_VILLAGE
-        return (
-            UNA_LUTE_PICKUP,
-            step("Bring Unas Laute zu Una ins Lichtfall-Lager.",
-                 "Bring Una's Lute zu Una ins Clearfell Encampment.",
-                 "Take Una's Lute to Una in Clearfell Encampment.", to="Clearfell Encampment"),
-        )
+        return UNA_LUTE_PICKUP, TAKE_LUTE_TO_TOWN
     if zone == "ogham village" and checked.get(LEITIS_REWARD) and not checked.get(EXECUTIONER):
         return (TO_RAMPARTS,)
     if zone == "grelwood":
@@ -419,27 +642,24 @@ def _steps(zone, checked, recent):
             return USE_SPIKES, RETURN_TO_CAMP
         if checked.get(RENLY_SPIKES):
             return RENLY, USE_SPIKES, RETURN_TO_CAMP
-        if checked.get(FIRST_TWO_RUNES) and checked.get(THIRD_RUNE):
+        if red_vale_runes_complete(checked):
             return (RETURN_TO_CAMP,)
         if recent and recent[-1] == "red vale":
             return (step("Hast du alle drei Runen? Geh zu Renly. Sonst kehr ins Rote Tal zurück.",
                          "Hast du alle drei Runen? Geh zu Renly. Sonst kehr ins Red Vale zurück.",
                          "Got all three runes? Go to Renly. If any are missing, return to the Red Vale."),)
-        return (step("Folge dem Fluss aufwärts zum Ausgang ins Rote Tal.",
-                     "Folge dem Fluss aufwärts zum Ausgang ins Red Vale.",
-                     "Follow the river upstream to the Red Vale.", to="The Red Vale"),)
+        return (annotated(
+            step("Folge dem Fluss aufwärts zum Ausgang ins Rote Tal.",
+                 "Folge dem Fluss aufwärts zum Ausgang ins Red Vale.",
+                 "Follow the river upstream to the Red Vale.", to="The Red Vale"),
+            "optional",
+            "An der Hexenhütte lässt Areagne eine ungeschnittene Unterstützungsgemme fallen.",
+            "Bei der Witch Hut lässt Areagne eine Uncut Support Gem fallen.",
+            "Areagne drops an Uncut Support Gem at the Witch Hut.",
+            until="run:grelwood-hut",
+        ),)
     if zone == "red vale":
-        if checked.get(RENLY_SPIKES):
-            return RENLY, RETURN_TO_GRELWOOD
-        return (
-            step("Hol je eine Rune von den ersten beiden Obelisken aus Rost.",
-                 "Hol je eine Rune von den ersten beiden Obelisks of Rust.",
-                 "Collect one rune from each of the first two Obelisks of Rust.", check=FIRST_TWO_RUNES),
-            step("Besiege den Rostkönig am dritten Obelisken und nimm die letzte Rune mit.",
-                 "Besiege The Rust King am dritten Obelisk und nimm die letzte Rune mit.",
-                 "Defeat the Rust King at the third obelisk and collect the final rune.", check=THIRD_RUNE),
-            RETURN_TO_CAMP,
-        )
+        return _red_vale_steps(checked)
     return AREA_STEPS.get(zone, ())
 
 
@@ -447,7 +667,42 @@ def _pending(steps, checked):
     return [item for item in steps if not item.check or not checked.get(item.check)]
 
 
-def focus_view(zone, checked, language, visited=()):
+def _task_token(task):
+    return task.check or task.destination
+
+
+def _previous_act_one_check(key, steps, current, checked, recent):
+    if key == "hunting grounds":
+        complete = [ident for ident in (HUNTING_RITUAL, CROWBELL_REWARD, HUNTING_EXIT) if checked.get(ident)]
+        return complete[0] if len(complete) == 1 else None
+    earlier = []
+    for task in steps:
+        if task is current:
+            break
+        if task.check and checked.get(task.check):
+            earlier.append(task.check)
+    if earlier:
+        return earlier[-1]
+    if key == "grelwood":
+        recent_step = THIRD_RUNE if recent and recent[-1] == "red vale" and red_vale_runes_complete(checked) else None
+        return next((ident for ident in (UNA_QUEST, SPIKES_USED, RENLY_SPIKES) if checked.get(ident)), recent_step)
+    if key == "cemetery of the eternals":
+        if checked.get(LACHLANN_RING):
+            return LACHLANN_RING
+        tombs = {"tomb of the consort": "boss:asinia", "mausoleum of the praetor": "boss:draven"}
+        complete = [ident for ident in tombs.values() if checked.get(ident)]
+        if len(complete) == 1:
+            return complete[0]
+        if recent and (ident := tombs.get(recent[-1])) in complete:
+            return ident
+    if key == "ogham village" and checked.get(LEITIS_REWARD):
+        return LEITIS_REWARD
+    if key == "ogham manor" and checked.get(GEONOR):
+        return GEONOR
+    return None
+
+
+def focus_view(zone, checked, language, visited=(), *, alternate=None):
     """Return a focus card. Zone history supplies context, never quest completion."""
     key = focus_zone_key(zone)
     recent = tuple(area for value in visited if (area := focus_zone_key(value)) and area != key)
@@ -456,24 +711,31 @@ def focus_view(zone, checked, language, visited=()):
     if not pending:
         return None
 
+    next_task = None
     current = pending[0]
-    first_act = key not in LATER_ACT_ROUTES
-    following = pending[1:2] if first_act and not current.leaves_area else []
-    if current.blocks_exit and following and following[0].leaves_area:
-        following = []
+    if key == "hunting grounds":
+        if alternate == HUNTING_EXIT and checked.get(HUNTING_EXIT):
+            alternate = TO_FARMLANDS.destination
+        index = next((index for index, task in enumerate(pending) if alternate == _task_token(task)), 0)
+        current = pending[index]
+        if len(pending) > 1:
+            next_task = _task_token(pending[(index + 1) % len(pending)])
 
-    past = None
-    # Later acts can reorder their steps after a hand-in. The HUD uses its actual confirmation order there.
-    if first_act:
-        for item in steps:
-            if item is current:
-                break
-            if item.check and checked.get(item.check):
-                past = item.check
+    following = None
+    if key == "riverbank" and current.check == "boss:miller":
+        following = pending[1]
+    elif current is RED_VALE_FINISH:
+        following = RED_VALE_KING
+    note = current if isinstance(current, AnnotatedStep) and not checked.get(current.note_check) else None
+    past = (_previous_act_one_check(key, steps, current, checked, recent) if act_one_focus_area(key) else None)
     return FocusView(
         display_label(current.text, language),
-        display_label(following[0].text, language) if following else "",
+        display_label(following.text, language) if following else "",
         current.check,
         past,
         current.destination,
+        smithing_hand_in_available=act_one_smithing_hand_in_available(key, checked, recent),
+        note=display_label(note.note, language) if note else "",
+        note_kind=note.note_kind if note else "",
+        alternate=next_task,
     )

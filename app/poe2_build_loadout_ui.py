@@ -1,12 +1,13 @@
 """Responsive native cards for the gear and gems of a published build stage."""
 
+from dataclasses import replace
 import tkinter as tk
 from urllib.parse import urlsplit
 import webbrowser
 
 from poe2_build_art import build_icon, gem_icon, item_art_ref
 from poe2_build_items import item_card, item_rarity, rarity_color, render_item_card
-from poe2_build_loadout import slot_label
+from poe2_build_loadout import GemGroup, resolve_asset, slot_label
 from poe2_language import display_label
 from poe2_lexicon import GERMAN_ITEM_TYPES
 from poe2_overlay_controls import FlowRow
@@ -51,6 +52,41 @@ def _gem_tooltip(window, widget, gem):
         window.app.term_tips.register(widget)
 
 
+def _gem_values(gem, english):
+    values = []
+    if gem.level is not None:
+        values.append(f"{'Level' if english else 'Stufe'} {gem.level}")
+    if gem.quality is not None:
+        values.append(f"{gem.quality} %")
+    return values
+
+
+def _gem_group_values(group, language):
+    english = language == "en"
+    values = _gem_values(group.skill, english)
+    if not group.enabled:
+        values.append("Disabled" if english else "Deaktiviert")
+    weapon_sets = {"both": ("Beide Waffensets", "Both weapon sets"), "I": ("Waffenset I", "Weapon Set I"),
+                   "II": ("Waffenset II", "Weapon Set II"), "1": ("Waffenset I", "Weapon Set I"),
+                   "2": ("Waffenset II", "Weapon Set II")}
+    if group.weapon_set:
+        values.append(weapon_sets.get(group.weapon_set, (group.weapon_set, group.weapon_set))[english])
+    return values
+
+
+def _gem_grant(window, parent, source):
+    language = window.app.language
+    category, _, detail = source["source"].partition(":")
+    if category == "Tree" and detail:
+        name = resolve_asset("passive", {"id": detail}, language).name
+    elif category == "Item" and detail:
+        name = detail.partition(":")[2] or detail
+    else:
+        name = source["source"]
+    lead = "Granted by" if language == "en" else "Gewährt durch"
+    _message(window, parent, f"{lead} · {name}", tone="muted", points=9)
+
+
 def _gem_detail(window, parent, gem, lines, tags):
     px = window.layout.px
     bg = parent.guide_card_color
@@ -89,6 +125,7 @@ def _gem_header(window, parent, group):
             entries.append((gem, lines, tags))
     bg = parent.guide_card_color
     title = skill.name
+    color = SUPPORT_COLOR if skill.kind == "support" else SKILL_COLOR
 
     if entries:
         details = tk.Frame(parent, bg=bg)
@@ -109,10 +146,10 @@ def _gem_header(window, parent, group):
 
         header = window.small_button(parent, f"▸ {title}", toggle)
         header.configure(relief="flat", overrelief="flat", bd=0, highlightthickness=0, activebackground=bg,
-                         activeforeground=SKILL_COLOR)
+                         activeforeground=color)
     else:
         header = tk.Label(parent, text=title)
-    header.configure(anchor="w", justify="left", bg=bg, fg=SKILL_COLOR, font=window.ui_font(11, "bold"))
+    header.configure(anchor="w", justify="left", bg=bg, fg=color, font=window.ui_font(11, "bold"))
     image = gem_icon(header, skill.icon, size=window.layout.px(28))
     header.configure(image=image, compound="left", padx=window.layout.px(4))
     header.image = image
@@ -123,6 +160,7 @@ def _gem_header(window, parent, group):
 
 def render_gems(window, parent, groups):
     px = window.layout.px
+    language = window.app.language
     surface = getattr(parent, "guide_card_color", window.theme.control)
     for group in groups:
         tile = tk.Frame(parent, bg=surface, padx=px(6), pady=px(4),
@@ -130,6 +168,10 @@ def render_gems(window, parent, groups):
         tile.guide_card_color = surface
         tile.pack(fill="x", pady=(0, px(4)))
         _gem_header(window, tile, group)
+        if values := _gem_group_values(group, language):
+            _message(window, tile, " · ".join(values), tone="muted", points=9)
+        for source in group.granted_sources:
+            _gem_grant(window, tile, source)
         if group.sockets:
             has_skill = any(gem.kind == "skill" for gem in group.sockets)
             labels = ("Eingesetzte Gemmen", "Socketed Gems", "Socketed gems") if has_skill else (
@@ -149,12 +191,29 @@ def render_gems(window, parent, groups):
             for gem in group.sockets:
                 skill = gem.kind == "skill"
                 prefix = display_label(("Fertigkeit", "Skill", "Skill"), window.app.language) + " · " if skill else ""
-                badge = tk.Label(supports, text=prefix + gem.name, bg=surface, fg=SKILL_COLOR if skill else SUPPORT_COLOR,
+                caption = " · ".join((prefix + gem.name, *_gem_values(gem, language == "en")))
+                badge = tk.Label(supports, text=caption, bg=surface, fg=SKILL_COLOR if skill else SUPPORT_COLOR,
                                  font=window.ui_font(9), padx=px(4), anchor="w", justify="left", wraplength=px(245))
                 image = gem_icon(badge, gem.icon, size=px(18))
                 badge.configure(image=image, compound="left")
                 badge.image = image
                 _gem_tooltip(window, badge, gem)
+
+
+def render_gem_references(window, parent, references):
+    if not references:
+        return
+    label = "Gem notes" if window.app.language == "en" else "Gemmenhinweise"
+    _message(window, parent, label, tone="muted", points=9)
+    px = window.layout.px
+    surface = parent.guide_card_color
+    for gem in references:
+        tile = tk.Frame(parent, bg=surface, padx=px(6), pady=px(4),
+                        highlightbackground=window.theme.edge, highlightthickness=px(1))
+        tile.guide_card_color = surface
+        tile.pack(fill="x", pady=(0, px(4)))
+        _gem_header(window, tile, GemGroup(replace(gem, note=""), ()))
+        _message(window, tile, gem.note, tone="muted", points=9)
 
 
 def _item_caption(slot):

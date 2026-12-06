@@ -201,13 +201,6 @@
           "de": "Beira besiegen → Wolfskopf benutzen (+10 % Kälteresistenz)",
           "en": "Defeat Beira → use wolf head (+10% Cold Resistance)"
         }
-      },
-      {
-        "id": "run:devourer-support",
-        "title": {
-          "de": "Optional · The Devourer besiegen → Uncut Support Gem bei Renly abholen",
-          "en": "Optional · defeat The Devourer → collect Uncut Support Gem from Renly"
-        }
       }
     ],
     "a1-geonor": [

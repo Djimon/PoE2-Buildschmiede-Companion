@@ -810,6 +810,443 @@
           "url": "https://poe2db.tw/de/Legacy_of_the_Maji"
         }
       ]
+    },
+    {
+      "id": "atlas.ritual-tribute",
+      "slug": "ritual-tribute",
+      "role": "gold",
+      "topic": "gold",
+      "mechanic": true,
+      "title": {
+        "de": "Tribut",
+        "hybrid": "Tribute",
+        "en": "Tribute"
+      },
+      "summary": {
+        "de": "Tribut bezahlst du für Ritualgaben, das Aufbewahren und Neuwürfe. Du verdienst ihn, indem du Gegner am Ritualaltar besiegst.",
+        "hybrid": "Mit Tribute kaufst oder reservierst du Ritual Favours und bezahlst Rerolls. Du verdienst ihn durch Gegner am Ritual Altar.",
+        "en": "Earn Tribute by defeating enemies at Ritual Altars. Spend it to buy or defer Favours and to reroll the offerings."
+      },
+      "aliases": [
+        "Ritualtribut"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Ritual"
+        }
+      ]
+    },
+    {
+      "id": "atlas.ritual-reroll",
+      "slug": "ritual-reroll",
+      "role": "info",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Ritual-Neuwürfe",
+        "hybrid": "Ritual Rerolls",
+        "en": "Ritual rerolls"
+      },
+      "summary": {
+        "de": "Ein Neuwurf ersetzt die angezeigten Ritualgaben und kostet Tribut. Zusätzliche Neuwürfe erhöhen die Zahl möglicher neuer Angebote. Günstigere Neuwürfe lassen mehr Tribut für den Kauf übrig.",
+        "hybrid": "Ein Reroll ersetzt die angezeigten Ritual Favours und kostet Tribute. Extra Rerolls geben mehr Angebote, günstigere Rerolls lassen mehr Tribute für den Kauf übrig.",
+        "en": "A reroll replaces the displayed Ritual Favours and costs Tribute. Extra rerolls offer more sets of Favours. Reduced reroll cost leaves more Tribute for purchases."
+      },
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Ritual"
+        }
+      ]
+    },
+    {
+      "id": "atlas.ritual-deferral",
+      "slug": "ritual-deferral",
+      "role": "info",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Ritualgaben aufbewahren",
+        "hybrid": "Ritual Deferral",
+        "en": "Ritual deferral"
+      },
+      "summary": {
+        "de": "Mit Aufbewahren reservierst du eine Ritualgabe gegen Tribut. In einem späteren Ritual kann sie erneut erscheinen, damit du sie dann kaufen kannst.",
+        "hybrid": "Mit Defer reservierst du einen Ritual Favour gegen Tribute. In einem späteren Ritual kann er erneut erscheinen.",
+        "en": "Spend Tribute to defer a Ritual Favour. The item can reappear in a later Ritual so you can buy it then."
+      },
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Ritual"
+        }
+      ]
+    },
+    {
+      "id": "atlas.ritual-omen-chance",
+      "slug": "ritual-omen-chance",
+      "role": "currency",
+      "topic": "currency",
+      "mechanic": true,
+      "title": {
+        "de": "Chance auf Omen",
+        "hybrid": "Omen Chance",
+        "en": "Omen chance"
+      },
+      "summary": {
+        "de": "Mehr Chance auf Omen begünstigt Omen unter den Ritualgaben. Welche Omen erscheinen und wie viel Tribut sie kosten, bleibt offen.",
+        "hybrid": "Mehr Omen Chance begünstigt Omens in den Ritual Favours. Welche Omens erscheinen und wie viel Tribute sie kosten, bleibt offen.",
+        "en": "This increases the chance for Omens among Ritual Favours. The specific Omen offered and its Tribute cost can vary."
+      },
+      "aliases": [
+        "Omen-Chance",
+        "erhöhte Chance auf Omen",
+        "increased chance of Omens"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Ritual"
+        }
+      ]
+    },
+    {
+      "id": "atlas.ritual-omen",
+      "slug": "ritual-omen",
+      "role": "currency",
+      "topic": "currency",
+      "mechanic": true,
+      "title": {
+        "de": "Ritual-Omen",
+        "hybrid": "Ritual Omens",
+        "en": "Ritual Omens"
+      },
+      "summary": {
+        "de": "Omen sind Verbrauchsgegenstände, die einen bestimmten Vorgang beeinflussen. Manche erhältst du als Ritualgabe gegen Tribut.",
+        "hybrid": "Omens sind Verbrauchsgegenstände, die einen bestimmten Crafting- oder Spielvorgang beeinflussen. Manche erhältst du als Ritual Favour gegen Tribute.",
+        "en": "Omens are consumables that modify a specific crafting action or game event. Some can be bought with Tribute as Ritual Favours."
+      },
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Ritual"
+        }
+      ]
+    },
+    {
+      "id": "atlas.ritual-tablet",
+      "slug": "ritual-tablet",
+      "role": "currency",
+      "topic": "currency",
+      "mechanic": false,
+      "title": {
+        "de": "Ritual-Tafel",
+        "hybrid": "Ritual Tablet",
+        "en": "Ritual Tablet"
+      },
+      "summary": {
+        "de": "Tafel für den Kartenapparat, mit der du Ritual auf einer Karte hinzufügst. Ihre Affixe können etwa Tribut, Neuwürfe oder Omen-Chance beeinflussen.",
+        "hybrid": "Tablet für das Map Device, mit dem du Ritual auf einer Map hinzufügst. Die Mods können Tribute, Rerolls oder Omen Chance beeinflussen.",
+        "en": "Add this Tablet at the Map Device to bring Ritual to a map. Its affixes can affect Tribute, rerolls or Omen chance."
+      },
+      "aliases": [
+        "Ritual-Tafeln",
+        "Ritualtafel",
+        "Ritualtafeln",
+        "Ritual Tablets",
+        "Ritual Precursor Tablet"
+      ],
+      "catalogueItem": "Ritual Tablet",
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Ritual_Tablet"
+        }
+      ]
+    },
+    {
+      "id": "atlas.ritual-freedom-of-faith",
+      "slug": "ritual-freedom-of-faith",
+      "role": "unique",
+      "topic": "unique",
+      "mechanic": false,
+      "title": {
+        "de": "Freiheit des Glaubens",
+        "hybrid": "Freedom of Faith",
+        "en": "Freedom of Faith"
+      },
+      "summary": {
+        "de": "Einzigartige Ritual-Tafel. Sie verdoppelt die Zahl der möglichen Neuwürfe und erhöht gleichzeitig die Tributkosten der Ritualgaben.",
+        "hybrid": "Unique Ritual Tablet. Verdoppelt die möglichen Rerolls und erhöht gleichzeitig die Tribute-Kosten der Ritual Favours.",
+        "en": "Unique Ritual Tablet that doubles the number of possible rerolls and increases the Tribute cost of Ritual Favours."
+      },
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Freedom_of_Faith"
+        }
+      ]
+    },
+    {
+      "id": "atlas.city-map",
+      "slug": "city-map",
+      "role": "blue",
+      "topic": "blue",
+      "mechanic": true,
+      "title": {
+        "de": "Stadtkarte",
+        "hybrid": "City Map",
+        "en": "City map"
+      },
+      "summary": {
+        "de": "Karte des Stadttyps im Atlas. Auf geeigneten Stadtkarten kann der Atlaspunkt Industrielle Fortschritte einen zusätzlichen Tafelplatz öffnen.",
+        "hybrid": "City Map auf dem Atlas. Auf geeigneten City Maps kann Industrial Improvements einen zusätzlichen Tablet Slot öffnen.",
+        "en": "A City-type map on the Atlas. Eligible City maps can gain an extra Tablet slot from Industrial Improvements."
+      },
+      "aliases": [
+        "Stadtkarten",
+        "City Maps",
+        "Stadt-Karte",
+        "Stadt-Karten"
+      ],
+      "links": [{"label": "PoE2DB", "url": "https://poe2db.tw/us/Tablets"}]
+    },
+    {
+      "id": "atlas.industrial-improvements",
+      "slug": "industrial-improvements",
+      "role": "info",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Industrielle Fortschritte",
+        "hybrid": "Industrial Improvements",
+        "en": "Industrial Improvements"
+      },
+      "summary": {
+        "de": "Atlasfertigkeit für einen zusätzlichen Tafelplatz auf geeigneten Stadtkarten ab Gebietsstufe 75. Schließe zuerst den Brennenden Monolithen ab.",
+        "hybrid": "Atlas Passive für einen zusätzlichen Tablet Slot auf geeigneten City Maps ab Area Level 75. Schließe zuerst den Burning Monolith ab.",
+        "en": "Atlas passive that adds a Tablet slot to eligible City maps at area level 75 or higher. Complete the Burning Monolith first."
+      },
+      "links": [{"label": "PoE2DB", "url": "https://poe2db.tw/us/Tablets"}]
+    },
+    {
+      "id": "atlas.rite-of-the-nameless",
+      "slug": "rite-of-the-nameless",
+      "role": "info",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Ritus der Namenlosen",
+        "hybrid": "Rite of the Nameless",
+        "en": "Rite of the Nameless"
+      },
+      "summary": {
+        "de": "Ritual-Kartenfolge, die du mit dem Kopf des Königs in Caer Tarth beginnst. Die Kartenvorschau zeigt die möglichen Modifikatoren und angekündigte Belohnungen.",
+        "hybrid": "Ritual-Mapfolge, die du mit dem Head of the King in Caer Tarth beginnst. In der Map-Vorschau siehst du Mods und Foretold Bounties.",
+        "en": "A chain of Ritual maps you start in Caer Tarth with the Head of the King. The map preview shows modifiers and named Foretold Bounties."
+      },
+      "aliases": [
+        "Ritus des Namenlosen"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Rite_of_the_Nameless"
+        }
+      ]
+    },
+    {
+      "id": "atlas.hour-of-the-nameless",
+      "slug": "hour-of-the-nameless",
+      "role": "info",
+      "topic": "info",
+      "mechanic": true,
+      "title": {
+        "de": "Die Stunde der Namenlosen",
+        "hybrid": "Hour of the Nameless",
+        "en": "Hour of the Nameless"
+      },
+      "summary": {
+        "de": "Ritual-Atlasfertigkeit, mit der der Ritus der Namenlosen in seltenen Fällen bestimmte wertvolle einzigartige Gegenstände als Belohnung ankündigen kann.",
+        "hybrid": "Ritual Atlas Passive, mit dem der Rite of the Nameless selten bestimmte wertvolle Uniques als Foretold Bounties ankündigen kann.",
+        "en": "Ritual Atlas passive that allows the Rite of the Nameless to rarely offer a specific valuable Unique as a Foretold Bounty."
+      },
+      "aliases": [
+        "Stunde der Namenlosen"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Ritual"
+        }
+      ]
+    },
+    {
+      "id": "atlas.ritual-foretold-bounty",
+      "slug": "ritual-foretold-bounty",
+      "role": "quest",
+      "topic": "quest",
+      "mechanic": true,
+      "title": {
+        "de": "Vorausgesagte Belohnung",
+        "hybrid": "Foretold Bounty",
+        "en": "Foretold Bounty"
+      },
+      "summary": {
+        "de": "Eine in der Ritus-Vorschau genannte Ritualgabe. Sie erscheint am Ritualaltar der zugehörigen Karte und wird mit Tribut gekauft.",
+        "hybrid": "Ein in der Rite-Vorschau genannter Ritual Favour. Du findest ihn am Ritual Altar der zugehörigen Map und kaufst ihn mit Tribute.",
+        "en": "A Ritual Favour named in the Rite preview. It appears at the Ritual Altar on the corresponding map and costs Tribute."
+      },
+      "aliases": [
+        "Vorausgesagte Belohnungen",
+        "vorhergesagte Beute",
+        "Foretold Bounties"
+      ],
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Rite_of_the_Nameless"
+        }
+      ]
+    },
+    {
+      "id": "unique.mageblood",
+      "slug": "mageblood",
+      "role": "unique",
+      "topic": "unique",
+      "mechanic": false,
+      "title": {
+        "de": "Magierblut",
+        "hybrid": "Mageblood",
+        "en": "Mageblood"
+      },
+      "summary": {
+        "de": "Einzigartiger Universalgürtel mit vier zufälligen Vermächtnissen des Magiers. Er kann zufällig fallen oder im Ritus als vorausgesagte Ritualgabe auftauchen.",
+        "hybrid": "Unique Utility Belt mit vier Mage's Legacies. Er kann zufällig fallen oder im Rite als Foretold Bounty auftauchen.",
+        "en": "Unique Utility Belt that rolls four Mage's Legacies. It can drop as random loot or be named as a Foretold Bounty in the Rite."
+      },
+      "catalogueItem": "Mageblood",
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Mageblood"
+        }
+      ]
+    },
+    {
+      "id": "atlas.omen-of-whittling",
+      "slug": "omen-of-whittling",
+      "role": "currency",
+      "topic": "currency",
+      "mechanic": false,
+      "title": {
+        "de": "Omen des Schnitzens",
+        "hybrid": "Omen of Whittling",
+        "en": "Omen of Whittling"
+      },
+      "summary": {
+        "de": "Solange dieses Omen im Inventar aktiv ist, entfernt deine nächste Chaossphäre den Modifikator mit der niedrigsten Stufe.",
+        "hybrid": "Solange dieses Omen im Inventar aktiv ist, entfernt deine nächste Chaos Orb den Mod mit dem niedrigsten Modifier Level.",
+        "en": "With this Omen active in your inventory, your next Chaos Orb removes the lowest-level modifier."
+      },
+      "catalogueItem": "Omen of Whittling",
+      "currencyId": "currency.omen-of-whittling",
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Omen_of_Whittling"
+        }
+      ]
+    },
+    {
+      "id": "atlas.abyss-tablet",
+      "slug": "abyss-tablet",
+      "role": "currency",
+      "topic": "currency",
+      "mechanic": false,
+      "title": {
+        "de": "Abgrund-Tafel",
+        "hybrid": "Abyss Tablet",
+        "en": "Abyss Tablet"
+      },
+      "summary": {
+        "de": "Tafel, die Abgrund-Begegnungen auf einer Karte hinzufügt. Sie lässt sich bei freiem Platz im Kartenapparat mit einer Tafel einer anderen Mechanik kombinieren.",
+        "hybrid": "Tablet, das Abyss auf einer Map hinzufügt. Lässt sich bei freiem Slot im Map Device mit einem Tablet einer anderen Mechanik kombinieren.",
+        "en": "Tablet that adds Abyss encounters to a map. It can be combined with a Tablet for another mechanic if a Map Device slot is free."
+      },
+      "aliases": [
+        "Abgrund-Tafeln",
+        "Abgrundtafel",
+        "Abgrundtafeln",
+        "Abyss Tablets"
+      ],
+      "catalogueItem": "Abyss Tablet",
+      "links": [
+        {
+          "label": "PoE2DB",
+          "url": "https://poe2db.tw/us/Abyss_Tablet"
+        }
+      ]
+    },
+    {
+      "id": "atlas.tier-zero-uniques",
+      "slug": "tier-zero-uniques",
+      "role": "unique",
+      "topic": "unique",
+      "mechanic": false,
+      "title": {
+        "de": "Tier-0-Unikate",
+        "hybrid": "Tier-0-Uniques",
+        "en": "Tier 0 Uniques"
+      },
+      "summary": {
+        "de": "Die Community bezeichnet besonders seltene einzigartige Gegenstände als Tier-0-Unikate. Die Einteilung ist im Spiel nicht sichtbar und gibt keine Dropquote an.",
+        "hybrid": "Tier-0-Uniques ist der Community-Begriff für besonders seltene Uniques. Das Tier steht nicht am Item und sagt keine Droprate voraus.",
+        "en": "Tier 0 Uniques is a community term for especially rare unique items. The tier is not shown in the game and does not specify a drop rate."
+      },
+      "aliases": ["Tier-0-Unikat", "Tier 0 Unikat", "Tier-0-Unique", "Tier 0 Unique"],
+      "links": [{"label": "PoE2Wiki", "url": "https://www.poe2wiki.net/wiki/Unique_item_tier"}]
+    },
+    {
+      "id": "atlas.ritual-audience",
+      "slug": "audience-with-the-king",
+      "role": "quest",
+      "topic": "currency",
+      "mechanic": false,
+      "title": {
+        "de": "Eine Audienz mit dem König",
+        "hybrid": "An Audience with the King",
+        "en": "An Audience with the King"
+      },
+      "summary": {
+        "de": "Zugang zum König in den Nebeln. Opfere in normalen Ritualen Tribut für den Fortschritt zur Audienz.",
+        "hybrid": "Zugang zum King in the Mists. Opfere in normalen Rituals Tribute für den Fortschritt zur Audienz.",
+        "en": "Grants access to the King in the Mists. Offer Tribute in ordinary Rituals to progress toward an Audience."
+      },
+      "aliases": ["Audienz mit dem König", "Audienz beim König", "Audience with the King"],
+      "catalogueItem": "An Audience with the King",
+      "links": [{"label": "PoE2DB", "url": "https://poe2db.tw/us/An_Audience_with_the_King"}]
+    },
+    {
+      "id": "atlas.ritual-king-head",
+      "slug": "head-of-the-king",
+      "role": "quest",
+      "topic": "currency",
+      "mechanic": false,
+      "title": {
+        "de": "Kopf des Königs",
+        "hybrid": "Head of the King",
+        "en": "Head of the King"
+      },
+      "summary": {
+        "de": "Den Kopf erhältst du vom König in den Nebeln. Bring ihn nach Caer Tarth, um den Ritus der Namenlosen zu beginnen.",
+        "hybrid": "Den Head of the King erhältst du vom King in the Mists. Bring ihn nach Caer Tarth für den Rite of the Nameless.",
+        "en": "Dropped by the King in the Mists. Bring the Head to Caer Tarth to begin the Rite of the Nameless."
+      },
+      "aliases": ["Kopfs des Königs", "Kopfes des Königs", "The Head of the King"],
+      "catalogueItem": "Head of the King",
+      "links": [{"label": "PoE2DB", "url": "https://poe2db.tw/us/Head_of_the_King"}]
     }
   ]
 }

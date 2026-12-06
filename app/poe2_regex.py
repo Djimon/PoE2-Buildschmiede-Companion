@@ -16,8 +16,9 @@ CATEGORIES = {
 }
 RARITIES = {"Normal": ("Normal", "Normal"), "Magic": ("Magisch", "Magic"), "Rare": ("Selten", "Rare")}
 TIERS = {"Waystones_low_tier": "[1-5]", "Waystones_mid_tier": "([6-9]|10)", "Waystones_top_tier": "1[1-6]"}
+ACT_ONE_BOOTS_PRESET = ("Akt 1 · Lauftempo", "Act 1 · Movement Speed", "Boots", "MovementVelocity1", "want")
 PRESETS = (
-    ("Akt 1 · Lauftempo", "Act 1 · Movement Speed", "Boots", "MovementVelocity1", "want"),
+    ACT_ONE_BOOTS_PRESET,
     ("Lager durchsuchen", "Search stash", None, None, "want"),
     ("Gefährlicher Wegstein-Mod", "Dangerous Waystone mod", "Waystones_low_tier", "MapPlayerRecoveryRate1", "avoid"),
     ("Tablet · Wegsteine farmen", "Tablet · Farm Waystones", "Irradiated_Tablet", "TowerMapDroppedMapsIncrease", "want"),

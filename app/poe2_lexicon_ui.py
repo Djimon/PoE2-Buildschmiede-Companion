@@ -13,8 +13,10 @@ from poe2_term_tooltip import tooltip_art_ref
 from poe2_language import display_label
 from poe2_lexicon_explain import augments, compact_league_copy, compact_practice, currencies, entry_copy, league_sections
 from poe2_lexicon import (AFFIX_SIDES, GERMAN_ITEM_TYPES, GROUPS, ITEM_KINDS, MECHANICS_LABELS, NODE_KINDS, TOPICS,
-                          affix_weight, base_items, bundled_lexicon, catalogue, gem_tags, german_stat_translations, league_guides,
-                          lexicon_guides, lineage_sources, public_name, public_stats, web_url)
+                          affix_weight, base_items, bundled_lexicon, catalogue, display_stats, gem_tags,
+                          is_unique_effect, league_guides,
+                          lexicon_farming, lexicon_guides, lineage_sources, public_name, public_stats, web_url)
+from poe2_market import market_category_for
 from poe2_overlay_controls import FlowRow, detail_action, detail_variant
 from poe2_overlay_lookup import (AFFIX_TIPS, GEM_ATTRIBUTE_BADGES, PAGE_SIZE, catalogue_entries, editorial_entries, find_entries,
                                  lexicon_search_entries, lexicon_terms_and_items, lineage_support_entries,
@@ -55,6 +57,8 @@ TITLE_ROLE_COLORS = {
     "gem": "#8ad9be", "support": "#abd889",
     **{role: PALETTE[role] for role in ("rare", "magic", "quest", "life_flask", "mana_flask")},
 }
+LEXICON_PROSE_REFS = dict.fromkeys(("Ritual-Atlas", "Ritual Atlas", "Ritualaltar", "Ritualaltäre",
+                                  "Ritualaltären", "Ritual Altar", "Ritual Altars"), "website.ritual")
 # Short RC27 encounter steps. Detailed explanations and rewards are in the shared guide data.
 LEAGUE_STEPS = {
     "abyss": (
@@ -141,7 +145,6 @@ class LexiconBrowser:
     facet: str = ""
     variant_page: int = 0
     base: dict | None = None
-    show_original: bool = False
     detail_overrides: dict = field(default_factory=dict)
 
     @property
@@ -208,12 +211,21 @@ def render_lexicon(window, parent):
     en = language == "en"
     theme = window.theme
     px = window.layout.px
+    article_entry = window.lookup_entry
+    context_colors = _article_subject_colors(article_entry, language) if article_entry else {}
 
     def text(de, english):
         return english if en else de
 
     def message(value, **style):
         if value:
+            # Headings stay plain gold: glossary colors and underlines belong to the prose below them.
+            if style.pop("heading", style.get("tone") == "gold"):
+                style["plain"] = True
+            elif article_entry:
+                style["term_colors"] = {**context_colors, **style.get("term_colors", {})}
+                style.setdefault("term_refs", LEXICON_PROSE_REFS)
+                style["glossary_colors"] = True
             return window.pack_message(parent, value, **style)
 
     def article_title(value, summary, *, ref, **style):
@@ -228,29 +240,41 @@ def render_lexicon(window, parent):
         canvas.detail_at_point = title_at_point
         window.app.term_tips.register(canvas)
 
-    def article_detail_action(label, callback, *, compact):
-        widget = window.small_button(parent, label, callback)
+    def article_detail_action(label, callback, *, compact, heading=None):
+        holder = parent
+        if heading:
+            # The switch sits at the end of its heading, so the explanation follows without a button row.
+            holder = tk.Frame(parent, bg=parent.cget("background"))
+            if hasattr(parent, "guide_card_color"):
+                holder.guide_card_color = parent.guide_card_color
+            holder.pack(fill="x")
+        widget = window.small_button(holder, label, callback)
         accent = theme.accent
         icon = hud_icon(widget, "detailed" if compact else "compact", window._icon_pixels(15), accent)
         widget.configure(image=icon, compound="left", fg=accent, activeforeground=accent,
                          bg=mix_color(theme.control, accent, .18), activebackground=mix_color(theme.control, accent, .30),
-                         padx=px(8), pady=px(3), highlightthickness=px(1),
+                         padx=px(8), pady=px(2 if heading else 3), highlightthickness=px(1),
                          highlightbackground=mix_color(theme.edge, accent, .48), highlightcolor=accent,
                          wraplength=px(180), justify="left")
         widget.icon = icon
-        widget.pack(anchor="w", padx=px(8), pady=(px(1), px(6)))
+        if heading:
+            widget.pack(side="right", padx=(px(6), px(4)))
+            window.pack_message(holder, heading, tone="gold", plain=True).pack_configure(
+                side="left", fill="x", expand=True)
+        else:
+            widget.pack(anchor="w", padx=px(4), pady=(px(1), px(6)))
 
     def article_badge(value, entry, accent):
         color = window.lookup_badge_color(entry, accent)
-        label = tk.Label(parent, text=value, fg=color, bg=mix_color(theme.control, color, .13),
-                         padx=px(5), pady=px(2), font=window.ui_font(8, "bold"), bd=0)
-        label.pack(anchor="w", padx=px(8), pady=(0, px(4)))
+        label = tk.Label(parent, text=value, padx=px(5), pady=px(2), font=window.ui_font(8, "bold"), bd=0)
+        window.style_lookup_badge(label, color)
+        label.pack(anchor="w", padx=px(4), pady=(0, px(4)))
 
     def picture(ref):
         if image := build_icon(parent, ref, px(64)):
             label = tk.Label(parent, image=image, bg=parent.cget("background"), bd=0)
             label.icon = image
-            label.pack(anchor="w", padx=px(8), pady=(0, px(4)))
+            label.pack(anchor="w", padx=px(4), pady=(0, px(4)))
 
     def button_art(widget, ref, size=26):
         image = build_icon(widget, ref, window._icon_pixels(size))
@@ -287,7 +311,7 @@ def render_lexicon(window, parent):
         if (page + 1) * size < count:
             button(controls, text("Weiter", "Next"), lambda: go(page + 1))
 
-    if window.lookup_entry:
+    if article_entry:
         _render_article(window, language, message, row, button, link, pages, picture=picture,
                         title=article_title, badge=article_badge, button_art=button_art,
                         detail_control=article_detail_action)
@@ -425,6 +449,19 @@ def league_visual(slug):
     return accent, icon_ref or None
 
 
+def _article_subject_colors(entry, language):
+    target = entry.target
+    if target["group"] != "items":
+        return {}
+    record = target["row"]
+    accent, _ = lexicon_entry_visual(entry)
+    colors = {entry.title: accent or PALETTE["normal"]}
+    if (base := record.get("base")) and (base_record := base_items().get(base)):
+        base_name = (base_record.get("de") if language == "de" else base) or base
+        colors.setdefault(base_name, PALETTE["normal"])
+    return colors
+
+
 @lru_cache(maxsize=2)
 def _gem_art_by_name(group):
     return {row["name"].casefold(): row["icon"] for row in catalogue()[group].values() if row.get("icon")}
@@ -468,14 +505,11 @@ def _preview_subtitle(entry, language):
 
 def _modifier_tags(window, row, tags, language, *, context=(), action=None):
     px, theme = window.layout.px, window.theme
-    surface = row.cget("background")
     style = catalogue().get("affixUi", {})
 
     def pill(text, color=None):
-        label = tk.Label(row, text=text, font=window.ui_font(8), padx=px(4), pady=px(1), bd=0,
-                         fg=color or theme.text, bg=mix_color(surface, color, 0.12) if color else surface,
-                         highlightthickness=1,
-                         highlightbackground=mix_color(surface, color, 0.38) if color else theme.edge)
+        label = tk.Label(row, text=text, font=window.ui_font(8), padx=px(4), pady=px(1), bd=0)
+        window.style_lookup_badge(label, color or theme.text, tint=.12 if color else 0)
         if action:
             label.configure(cursor="hand2")
             label.bind("<ButtonRelease-1>", lambda event: action())
@@ -549,18 +583,10 @@ def _native_guide(window, local, label, language):
     return None
 
 
-def _related_guides(window, entry, language):
-    record = entry.target.get("article") or entry.target.get("row") or {}
-    slug = record.get("slug")
-    if not slug and record.get("id", "").startswith("website."):
-        fragment = urlsplit(record.get("url") or "").fragment
-        slug = fragment.removeprefix("begriff-") if fragment.startswith("begriff-") else record["id"].removeprefix("website.")
-    if not slug:
-        return []
-    terms, targets = lexicon_guides()
+def _guide_links(window, ids, targets, language):
     links = []
     actions = set()
-    for ident in dict.fromkeys(terms.get(slug, ())):
+    for ident in dict.fromkeys(ids):
         if target := targets.get(ident):
             label = localized_text(target["label"], language)
             local = target.get("local") or {}
@@ -576,6 +602,47 @@ def _related_guides(window, entry, language):
     return links
 
 
+def _related_guides(window, entry, language):
+    record = entry.target.get("article") or entry.target.get("row") or {}
+    slug = record.get("slug")
+    if not slug and record.get("id", "").startswith("website."):
+        fragment = urlsplit(record.get("url") or "").fragment
+        slug = fragment.removeprefix("begriff-") if fragment.startswith("begriff-") else record["id"].removeprefix("website.")
+    if not slug:
+        return []
+    terms, targets = lexicon_guides()
+    return _guide_links(window, terms.get(slug, ()), targets, language)
+
+
+def _farming_route(window, entry, language):
+    target = entry.target
+    if target["group"] != "items":
+        return "", [], ""
+    record = target["row"]
+    key = record.get("currencyId")
+    if not key and target["facet"] == "unique":
+        key = "unique:" + record["name"]
+    if path := lexicon_farming().get(key):
+        _, targets = lexicon_guides()
+        return localized_text(path["note"], language), _guide_links(window, path["guides"], targets, language), path["source"]
+    return "", [], ""
+
+
+MARKET_PRICE_LABEL = ("Marktpreis prüfen", "Marktpreis prüfen", "Check market price")
+RUNBOOK_ACTIONS_LABEL = ("Weiter im Runbook", "Weiter im Runbook", "Continue in the Runbook")
+WEB_ACTIONS_LABEL = ("Mehr im Web", "Mehr im Web", "More on the web")
+
+
+def _market_price_action(window, record, language):
+    """Items the market lists link straight to their price."""
+    available = getattr(window, "lookup_category_available", None)
+    category = market_category_for(record.get("name"))
+    if category and available and available("market"):
+        return (display_label(MARKET_PRICE_LABEL, language),
+                lambda: window._set_lookup("market", subcategory=category, market_query=record["name"]))
+    return None
+
+
 def _render_league_sections(guide, sections, language, message, *, compact):
     sections = dict(sections)
     headings = (
@@ -587,7 +654,7 @@ def _render_league_sections(guide, sections, language, message, *, compact):
     for key, label, tone in headings:
         if not sections.get(key):
             continue
-        message(display_label(label, language), tone=tone)
+        message(display_label(label, language), tone=tone, heading=True)
         if key == "play" and not compact and (steps := LEAGUE_STEPS.get(guide["slug"])):
             captions = [display_label(step, language) for step in steps]
             accent = LEAGUE_VISUALS[guide["slug"]][0]
@@ -623,27 +690,20 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
             message(value)
 
     def modifiers(original, german=()):
-        if not de:
-            lines(original)
-        elif german:
-            source_lines = public_stats(original)
-            for line in public_stats(german):
-                if line in source_lines:
-                    originals.append(line)
-                else:
-                    message(line)
+        source_lines = public_stats(original)
+        translated = public_stats(german) if de else ()
+        if not translated:
+            lines(display_stats(source_lines, language))
+        elif len(translated) == len(source_lines):
+            lines(translated)
         else:
-            translations = german_stat_translations()
-            for line in public_stats(original):
-                if translated := translations.get(line):
-                    message(translated)
-                else:
-                    originals.append(line)
+            lines(dict.fromkeys((*translated, *display_stats(source_lines, language))))
 
     def source(url):
         if url and urlsplit(url).scheme == "https":
             host = urlsplit(url).hostname
-            label = {"poe2dat.com": "PoE2DAT", "www.poe2wiki.net": "PoE2Wiki"}.get(host, "PoE2DB")
+            label = {"poe2dat.com": "PoE2DAT", "www.poe2wiki.net": "PoE2Wiki",
+                     "buildschmiede.de": "Buildschmiede"}.get(host, "PoE2DB")
             links.append((label, url))
 
     def editorial_links(article):
@@ -654,8 +714,22 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
             if label:
                 links.append((label, item["url"]))
 
+    def guide_links(entries):
+        for label, action, guide_url in entries:
+            identity = _link_identity(guide_url)
+            if identity and identity in shown_links:
+                continue
+            if identity:
+                shown_links.add(identity)
+            if action:
+                runbook_actions.append((label, action))
+            elif guide_url:
+                guide_pages.append((label, guide_url))
+
+    # Every button of an article gathers at its end: first what opens inside the Runbook, then the web.
+    runbook_actions = []
+    guide_pages = []
     links = []
-    originals = []
     shown_links = set()
     url = None
     precise_currency_link = None
@@ -714,6 +788,8 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
         if language == "hybrid" and record.get("de") != entry.title:
             message(record.get("de"), tone="muted", points=10)
         message(summary)
+        if market := _market_price_action(window, record, language):
+            runbook_actions.append(market)
         stats = record.get("statsHybrid") if language == "hybrid" else None
         modifiers(stats or record.get("stats", ()), record.get("statsDe", ()))
         if family := record.get("family"):
@@ -725,14 +801,9 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
         traits = ", ".join(tag for tag in gem_tags(record) if tag.casefold() not in type_tags)
         traits_de = ", ".join(tag for tag in gem_tags(record, "tagsDe") if tag.casefold() not in type_tags)
         if de:
-            weapons = [GERMAN_ITEM_TYPES.get(name.strip()) for name in weapon.split(",")]
+            weapons = [GERMAN_ITEM_TYPES.get(name.strip(), name.strip()) for name in weapon.split(",")]
             message(", ".join(filter(None, weapons)))
-            if weapon and not all(weapons):
-                originals.append(weapon)
-            if traits_de:
-                message(traits_de)
-            elif traits:
-                originals.append(traits)
+            message(traits_de or traits)
         else:
             lines([traits, weapon])
         if positions := target["positions"]:
@@ -748,27 +819,37 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
         currency = target["facet"] == "currency"
         base_name = record.get("base")
         base_record = base_items().get(base_name) if base_name else None
-        if de and base_name:
-            if not base_record or not base_record.get("de"):
-                originals.append(base_name)
-            base_name = base_record.get("de") if base_record else None
+        if de and base_record:
+            base_name = base_record.get("de") or base_name
         details((*entry.details, base_name), points=10)
         message(summary)
-        if article := target.get("article"):
-            editorial_links(article)
-            url = article.get("url")
+        if market := _market_price_action(window, record, language):
+            runbook_actions.append(market)
+        lines(_item_lines(record, en, de))
+        item_modifiers = (record.get("item", {}).get("implicit") or "", *record.get("stats", ()),
+                          *record.get("variants", ()))
+        if kind == "unique" and public_stats(item_modifiers):
+            message(text("Modifikatoren", "Modifiers"), tone="gold")
+        modifiers(item_modifiers)
         if currency:
             for slot, effects in augments().get(record["currencyId"], {}).items():
                 label_en = AUGMENT_SLOTS.get(slot, slot)
                 label = (AUGMENT_SLOTS_DE.get(label_en) or GERMAN_ITEM_TYPES.get(label_en, label_en)) if de else label_en
                 message(label, tone="muted", points=10)
-                lines(effects.get("de" if de else "en", ()))
-                if de and len(effects.get("de", ())) != len(effects.get("en", ())):
-                    originals.extend(effects["en"])
+                modifiers(effects.get("en", ()), effects.get("de", ()))
                 if effects.get("bound"):
                     message(text("Fassungsgebunden", "Socket-bound"), tone="muted", points=9)
-        lines(_item_lines(record, en, de))
-        modifiers((record.get("item", {}).get("implicit") or "", *record.get("stats", ()), *record.get("variants", ())))
+        farm_note, farm_links, farm_source = _farming_route(window, entry, language)
+        if farm_note:
+            message(text("Wo finde ich das?", "Where to find it"), tone="gold")
+            for paragraph in farm_note.split("\n\n"):
+                message(paragraph)
+            if farm_links:
+                guide_links(farm_links)
+            source(farm_source)
+        if article := target.get("article"):
+            editorial_links(article)
+            url = article.get("url")
         source_url = (record.get("sourceDe") if de else None) or record.get("source")
         source(source_url)
         if currency and source_url:
@@ -780,7 +861,7 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
                 window._remember_lookup()
                 browser.group, browser.facet, browser.query, browser.base = "mods", "", "", base
                 window._set_lookup()
-            button(row(), text("Passende Affixe", "Applicable affixes"), show_affixes)
+            runbook_actions.append((text("Passende Affixe", "Applicable affixes"), show_affixes))
         if currency and not url and record.get("currencyId"):
             url = web_url(language, "lexikon-filter", thema="currency", currency=record["currencyId"])
         elif not currency:
@@ -798,17 +879,13 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
                 names_en, names_de = variant.names_en, variant.names_de
                 stats_en, stats_de = variant.stats_en, variant.stats_de
                 weight, tags = variant.weight, variant.tags
-                names = names_de if de else names_en or names_de
+                names = (names_de or names_en) if de else (names_en or names_de)
                 name = " / ".join(names)
-                if de and not names_de:
-                    originals.extend(names_en)
                 suffix = text(f" · Rollgewicht {weight}", f" · Roll weight {weight}") if type(weight) is int else ""
             else:
                 tier, level = variant.get("tier"), variant["level"]
                 source_name = public_name(variant["name"], variant["id"])
-                name = (variant.get("de") or "") if de else source_name
-                if de and source_name and not name:
-                    originals.append(source_name)
+                name = (variant.get("de") or source_name) if de else source_name
                 stats_en, stats_de = variant["stats"], variant.get("statsDe", ())
                 tags = tuple(tag for tag in variant["tags"] if tag != "default")
                 weight = affix_weight(variant, base) if base else None
@@ -816,10 +893,13 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
                 source(variant.get("source"))
             level_label = display_label((f"Gegenstandsstufe {level}", f"Itemlevel {level}", f"Item level {level}"),
                                         language)
+            if group == "affixes" and is_unique_effect(variant):
+                origin = text("Einzigartiger Gegenstand", "Unique item")
+                level_label = origin if level == 1 else f"{origin} · {level_label}"
             tier_label = str(tier) if tier and str(tier).startswith("T") else f"T{tier}" if tier else ""
             label = " · ".join(filter(None, (name, tier_label, level_label)))
             message(label + suffix, tone="gold", points=10)
-            modifiers(stats_en or (() if de else stats_de), stats_de)
+            modifiers(stats_en or stats_de, stats_de)
             if tags:
                 _modifier_tags(window, row(), tags, language)
         def go(page):
@@ -829,18 +909,19 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
         source(target.get("url"))
         url = web_url(language, "affix-katalog")
     has_explanation = content and not guide and (not lineage_location or record.get("article"))
-    if has_explanation:
-        message(text("Erklärung & Praxis", "Explanation & examples"), tone="gold")
+    explanation = text("Erklärung & Praxis", "Explanation & examples") if has_explanation else None
     if detail_control and action and (has_explanation or guide):
-        detail_control(*action, compact=compact)
+        detail_control(*action, compact=compact, heading=explanation)
+    elif explanation:
+        message(explanation, tone="gold")
     if has_explanation:
         for paragraph in content:
             message(paragraph)
     if guide:
         _render_league_sections(guide, content, language, message, compact=compact)
         if guide["slug"] == "delirium":
-            button(row(), text("Konstrukt-Fundorte", "Construct maps"),
-                   lambda: window._set_lookup("constructs", query=""))
+            runbook_actions.append((text("Konstrukt-Fundorte", "Construct maps"),
+                                    lambda: window._set_lookup("constructs", query="")))
         related = _league_related(guide, language, window.app.website_lexicon(), featured=True, compact=compact)
         if related:
             message(text("Im Lexikon nachschlagen", "Explore in the glossary"), tone="gold")
@@ -883,50 +964,36 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
                 widget = button(controls, item.title, lambda item=item: window._pick_lookup(item))
                 widget.configure(fg=window.theme.accent, wraplength=window.layout.px(220), justify="left")
     if related_guides:
-        message(text("Passende Guides", "Related guides"), tone="gold")
-        controls = row()
-        for label, action, guide_url in related_guides:
-            identity = _link_identity(guide_url)
-            if identity and identity in shown_links:
-                continue
-            if identity:
-                shown_links.add(identity)
-            if action:
-                widget = button(controls, label, action)
-                widget.configure(fg=window.theme.accent, wraplength=window.layout.px(220), justify="left")
-            else:
-                link(controls, label, guide_url, wrap=220)
-    description = record.get("description") or {}
-    if description and not description.get("en" if en else "de"):
-        originals.extend(public_stats((description.get("de" if en else "en") or "",)))
-    if originals:
-        def toggle_original():
-            window.lexicon.show_original = not window.lexicon.show_original
-            window.refresh_guide()
-        show = window.lexicon.show_original
-        message(text("Ein Teil der Texte ist nur in der Originalsprache verfügbar.",
-                     "Some text is only available in its original language."), tone="muted", points=9)
-        label = text("Originaltext ausblenden", "Hide original text") if show else text("Originaltext anzeigen", "Show original text")
-        button(row(), label, toggle_original)
-        if show:
-            lines(dict.fromkeys(originals))
+        guide_links(related_guides)
     if url:
         links.insert(0, (text("Eintrag im Web", "Entry on the web"), url))
-    actions = None
-    for name, url in links:
-        url = _localized_url(url, language)
-        identity = _link_identity(url)
+    own_page, references = [], []
+    for position, (name, page_url) in enumerate(links):
+        page_url = _localized_url(page_url, language)
+        identity = _link_identity(page_url)
         if not identity or identity in shown_links:
             continue
         if (precise_currency_link and precise_currency_link[0] == "poe2db.tw"
                 and precise_currency_link[1].casefold() != "currency"
                 and identity[0] == "poe2db.tw" and identity[1].casefold() == "currency"):
             continue
-        if actions is None:
-            actions = row()
-        link(actions, name, url)
+        (own_page if url and not position else references).append((name, page_url))
         shown_links.add(identity)
+    # The entry's own web page leads, guides follow, then the reference databases.
+    pages_on_web = own_page + guide_pages + references
+    if runbook_actions:
+        message(display_label(RUNBOOK_ACTIONS_LABEL, language), tone="gold")
+        controls = row()
+        for name, callback in dict(runbook_actions).items():
+            widget = button(controls, name, callback)
+            widget.configure(fg=window.theme.accent, wraplength=window.layout.px(220), justify="left")
     profiles = target.get("profiles", ())
+    if pages_on_web or len(profiles) > 1:
+        message(display_label(WEB_ACTIONS_LABEL, language), tone="gold")
+    if pages_on_web:
+        controls = row()
+        for name, page_url in pages_on_web:
+            link(controls, name, page_url, wrap=220)
     if len(profiles) > 1:
         count = len(profiles)
         label = text(f"Profile & Quellen ({count})", f"Profiles & sources ({count})")
@@ -940,6 +1007,7 @@ def _render_article(window, language, message, row, button, link, pages, *, pict
                 toggle.configure(text="▾ " + label)
 
         toggle = button(row(), "▸ " + label, toggle_profiles)
+        toggle.configure(fg=window.theme.accent)
         profile_links = row()
         profile_links.pack_forget()
         for profile, source_url in profiles:

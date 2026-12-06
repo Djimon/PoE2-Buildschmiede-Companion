@@ -1,6 +1,7 @@
 """Compact market data from Buildschmiede's public market endpoint."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from decimal import Decimal, ROUND_HALF_UP
 from functools import lru_cache
 from hashlib import sha256
 from http.client import HTTPException
@@ -15,7 +16,7 @@ from urllib.parse import urlencode
 from poe2_build_art import market_item_art_ref
 from poe2_lexicon import FEATURED_TRADE_ITEMS
 from poe2_lexicon import catalogue, lexicon_item_available
-from poe2_overlay_lookup import make, search_text
+from poe2_overlay_lookup import CURRENCY_LEAGUES, item_league, item_scopes, make, search_text
 from poe2_website_content import ContentError, MAX_BYTES, fetch
 from poe2_files import replace_file
 
@@ -52,6 +53,24 @@ MARKET_ICONS = {
     "Expedition": "market_expedition", "Delirium": "market_delirium", "Breach": "market_catalyst",
     "Verisium": "market_verisium", "PrecursorTablets": "atlas_tablets", "UniqueTablets": "atlas_tablets",
 }
+MARKET_SEARCH_SCOPES = {
+    "Currency": ("currency",),
+    "Ritual": ("currency", "omen", "ritual"),
+    "Fragments": ("currency", "fragment", "endgame"),
+    "LineageSupportGems": ("skill", "support", "lineage"),
+    "Runes": ("currency", "rune"),
+    "SoulCores": ("currency", "soulcore"),
+    "Essences": ("currency", "essence"),
+    "UncutGems": ("currency", "uncut"),
+    "Abyss": ("currency", "abyss"),
+    "Idols": ("currency", "idol"),
+    "Expedition": ("currency", "expedition"),
+    "Delirium": ("currency", "delirium", "liquid-emotion"),
+    "Breach": ("currency", "breach", "catalyst"),
+    "Verisium": ("currency", "expedition", "verisium"),
+    "PrecursorTablets": ("item", "tablet", "precursor-tablet", "endgame"),
+    "UniqueTablets": ("item", "tablet", "unique", "unique-tablet", "endgame"),
+}
 FEATURED = {
     **FEATURED_TRADE_ITEMS,
     "Runes": (
@@ -75,7 +94,9 @@ FEATURED = {
         "Uncut Support Gem (Level 5)", "Uncut Support Gem (Level 4)", "Uncut Support Gem (Level 3)",
     ),
     "Abyss": (
-        "Omen of Light", "Omen of Abyssal Echoes", "Kulemak's Invitation", "Amanamu's Gaze",
+        "Omen of Light", "Omen of Abyssal Echoes", "Omen of the Liege", "Omen of the Sovereign",
+        "Omen of the Blackblooded", "Omen of Putrefaction", "Omen of Dextral Necromancy",
+        "Omen of Sinistral Necromancy", "Kulemak's Invitation", "Amanamu's Gaze",
         "Preserved Cranium", "Preserved Vertebrae", "Ancient Jawbone", "Ancient Rib", "Ancient Collarbone",
     ),
     "Idols": ("Idol of the Martyr", "Idol of the Pharisee", "Idol of the Sycophant", "Idol of Ralakesh",
@@ -111,6 +132,8 @@ MARKET_UNITS = {
 }
 EXTRA_MARKET_UNITS = ("Chaos Orb", "Orb of Annulment")
 REFRESH_SECONDS = 3600
+HISTORY_SECONDS = 7 * 24 * REFRESH_SECONDS
+HISTORY_INTERVAL = 4 * REFRESH_SECONDS
 EMPTY_RETRY_SECONDS = 60
 MANUAL_RETRY_SECONDS = 15
 PAGE_SIZE = 96
@@ -190,6 +213,18 @@ def market_url(language, category, league):
     return f"{MARKET_URL}?{urlencode(query)}#atlas-marktpreise"
 
 @dataclass(frozen=True)
+class MarketPricePoint:
+    timestamp: int
+    value: float
+    unit: str
+    rates: tuple[tuple[str, float], ...]
+
+    def quote(self, unit):
+        rate = 1 if unit == self.unit else dict(self.rates).get(unit)
+        return self.value / rate if rate else None
+
+
+@dataclass(frozen=True)
 class MarketRow:
     id: str
     name: str
@@ -199,10 +234,15 @@ class MarketRow:
     variant: str = ""
     historical: bool = False
     icon: str = ""
+    history: tuple[MarketPricePoint, ...] = field(default=(), hash=False)
 
     def label(self, language):
         name = self.name_de if language == "de" else self.name
         return f"{name} · {self.variant}" if self.variant else name
+
+    def trend(self, unit):
+        return tuple((point.timestamp, quote) for point in self.history
+                     if (quote := point.quote(unit)) is not None)
 
 
 @dataclass(frozen=True)
@@ -353,10 +393,10 @@ def matching_rows(rows, query):
 @lru_cache(maxsize=1)
 def _market_catalogue():
     data = catalogue()
-    currencies = (item for item in data["items"] if item.get("kind") == "currency"
-                  and lexicon_item_available(item))
+    items = (item for item in data["items"] if item.get("kind") in {"currency", "tablet"}
+             and lexicon_item_available(item))
     gems = (item for item in data["supports"].values() if "Lineage" in item.get("tags", "").split(", "))
-    return {search_text(item["name"]): item for item in (*currencies, *gems)}
+    return {search_text(item["name"]): item for item in (*items, *gems)}
 
 
 def market_unit_art(name, *, source=""):
@@ -371,8 +411,34 @@ def market_art(row):
     return market_unit_art(row.name, source=row.icon)
 
 
+def _abyss_omen(name):
+    return name.startswith("omen of ") and _market_catalogue().get(name, {}).get("currencyFamily") == "Abyss"
+
+
+def _with_abyss_omens(abyss, omens):
+    if abyss is None or omens is None or abyss.league_id != omens.league_id:
+        return abyss
+    if abs(abyss.timestamp - omens.timestamp) > REFRESH_SECONDS:
+        return abyss
+    names = {search_text(row.name) for row in abyss.rows}
+    additions = []
+    for row in omens.rows:
+        name = search_text(row.name)
+        if name in names or not _abyss_omen(name):
+            continue
+        price = omens.quote(row, abyss.unit)
+        if price is None and (rate := abyss.rate(omens.unit)) is not None:
+            price = row.value * rate if row.value is not None else None
+        if price is not None:
+            additions.append(replace(row, value=price))
+            names.add(name)
+    return replace(abyss, rows=(*abyss.rows, *additions)) if additions else abyss
+
+
 def _offline_rows(category, highlights):
     for name, item in _market_catalogue().items():
+        if item.get("kind") == "tablet" and category != "PrecursorTablets":
+            continue
         family = item.get("currencyFamily")
         is_verisium = family == "Expedition" and any(term in name.split() for term in ("verisium", "alloy", "flux", "ore"))
         include = (
@@ -382,20 +448,40 @@ def _offline_rows(category, highlights):
             or (category != "Verisium" and MARKET_FAMILIES.get(category, category) == family
                 and (category != "Expedition" or not is_verisium))
             or (category == "LineageSupportGems" and family is None)
+            or (category == "PrecursorTablets" and item.get("kind") == "tablet")
         )
         if include:
             ident = item.get("currencyId", name)
             yield MarketRow(ident, item["name"], item.get("de") or item["name"], None)
 
 
+@lru_cache(maxsize=1)
+def _market_category_index():
+    index = {}
+    for category in MARKET_TYPES:
+        highlights = {search_text(name) for name in FEATURED[category]}
+        for row in _offline_rows(category, highlights):
+            name = search_text(row.name)
+            # The Omens market lists only Omens, even though other Ritual items share the family.
+            if category != "Ritual" or name.startswith("omen of "):
+                index.setdefault(name, category)
+    return index
+
+
+def market_category_for(name):
+    """Market category that lists the item, or an empty string for items without a market price."""
+    return _market_category_index().get(search_text(name or ""), "")
+
+
 def market_rows(category, snapshot, query, *, show_all=False):
     priority = {search_text(name): rank for rank, name in enumerate(FEATURED[category])}
     known = {(row.id if category in TABLET_TYPES else search_text(row.name)): row
              for row in snapshot.rows} if snapshot else {}
-    if not known or category == "Fragments":
+    offline = not known
+    if offline or category in {"Abyss", "Fragments"}:
         for row in _offline_rows(category, priority):
             name = search_text(row.name)
-            if snapshot is None or not snapshot.rows or name in priority:
+            if offline or (category == "Fragments" and name in priority) or (category == "Abyss" and _abyss_omen(name)):
                 known.setdefault(name, row)
     if category == "Ritual":
         known = {name: row for name, row in known.items() if name.startswith("omen of ")}
@@ -406,31 +492,46 @@ def market_rows(category, snapshot, query, *, show_all=False):
         return matching_rows(ranked, query)
     if not show_all:
         featured = [row for row in ranked if search_text(row.name) in priority]
-        ranked = featured or ranked[:DEFAULT_ITEMS]
+        if category == "Abyss":
+            ranked = ranked[:max(DEFAULT_ITEMS, len(featured))]
+        else:
+            ranked = featured or ranked[:DEFAULT_ITEMS]
     return tuple(ranked)
 
 
+def market_category_league(category):
+    # The Omens market groups items from several sources, including the Abyss.
+    return "" if category == "Ritual" else CURRENCY_LEAGUES.get(MARKET_FAMILIES.get(category, category), "")
+
+
 def format_price(value, language, unit="Divine Orb"):
+    """Market prices use German separators in all interface languages."""
     if value is None:
         return "—"
-    digits = 0 if unit == "Exalted Orb" else 2
-    number = f"{value:,.{digits}f}"
-    if value > 0 and number in {"0", "0.00"}:
-        number = "<1" if digits == 0 else "<0.01"
-    elif digits:
-        number = number.rstrip("0").rstrip(".")
-    return number.translate(str.maketrans(",.", ".,")) if language != "en" else number
+    whole = unit in {"Exalted Orb", "Chaos Orb"}
+    rounded = Decimal(str(value)).quantize(Decimal("1" if whole else "0.1"), rounding=ROUND_HALF_UP)
+    if not rounded:
+        return ("<1" if whole else "<0,1") if value > 0 else "0"
+    return f"{rounded:,}".removesuffix(".0").translate(str.maketrans(",.", ".,"))
 
 
 @lru_cache(maxsize=64)
 def market_search_entries(category, snapshot, language):
     prefix = "Price" if language == "en" else "Preis"
-    return tuple(
-        make("market", f"{prefix} · {row.label(language)}", (category, row.label("en")),
-             aliases=(row.label("de"), row.label("en"), f"Marktpreis {row.label('de')}", f"price {row.label('en')}"),
-             favorite_ref=("market", category, row.id))
-        for row in market_rows(category, snapshot, "", show_all=True)
-    )
+    records = _market_catalogue()
+    category_league = market_category_league(category)
+    entries = []
+    for row in market_rows(category, snapshot, "", show_all=True):
+        english, german = row.label("en"), row.label("de")
+        scopes = set(MARKET_SEARCH_SCOPES[category])
+        record = records.get(search_text(row.name), {})
+        if record.get("kind") == "currency" or (record.get("kind") == "tablet" and category == "PrecursorTablets"):
+            scopes.update(item_scopes(record["kind"], record, complete=True))
+        league = item_league(record.get("kind"), record) if record else category_league
+        entries.append(make("market", f"{prefix} · {row.label(language)}", (category, english),
+                            aliases=(german, english, record.get("de"), f"Marktpreis {german}", f"price {english}"),
+                            favorite_ref=("market", category, row.id), scopes=scopes, artwork=market_art(row), league=league))
+    return tuple(entries)
 
 
 class MarketStore:
@@ -439,6 +540,7 @@ class MarketStore:
     def __init__(self, directory):
         self.directory = Path(directory) / "website" / "market"
         self.lock = Lock()
+        self.history_lock = Lock()
         self.states = {}
         self.checked = {}
         self.pending = set()
@@ -464,6 +566,7 @@ class MarketStore:
                 if snapshot and (snapshot.league_id == league if league else
                                  market_active_league((MarketLeague(snapshot.league_id, snapshot.league),))):
                     snapshots[category] = snapshot
+        snapshots["Abyss"] = _with_abyss_omens(snapshots.get("Abyss"), snapshots.get("Ritual"))
         for category in MARKET_TYPES:
             yield from market_search_entries(category, snapshots.get(category), language)
 
@@ -511,6 +614,10 @@ class MarketStore:
                 state = replace(state, snapshot=_add_currency_rates(snapshot, currency.snapshot))
             if needs_rate and currency.status == "loading" and state.snapshot.rate(unit) is None:
                 state = replace(state, status="loading")
+        if category == "Abyss" and snapshot:
+            omens = self.get("Ritual", online=online, league=snapshot.league_id, current=current, refresh=refresh)
+            snapshot = _with_abyss_omens(state.snapshot, omens.snapshot)
+            state = replace(state, snapshot=snapshot, status="loading" if omens.status == "loading" else state.status)
         return state
 
     def get_leagues(self, *, online, refresh=False):
@@ -555,6 +662,45 @@ class MarketStore:
                     temporary.unlink(missing_ok=True)
                 except OSError:
                     pass
+
+    def _attach_history(self, category, snapshot, previous):
+        league = sha256(snapshot.league_id.encode()).hexdigest()
+        path = self.directory / f"{category}-{league}-history.json"
+        cutoff = snapshot.timestamp - HISTORY_SECONDS
+        with self.history_lock:
+            _, stored, samples, _ = self._read(path, lambda payload: payload if isinstance(payload, list) else [])
+            samples = {sample[0]: sample for sample in samples or ()
+                       if isinstance(sample, list) and len(sample) == 4 and _timestamp(sample[0])
+                       and sample[0] >= cutoff and isinstance(sample[1], str) and sample[1] in MARKET_UNITS
+                       and isinstance(sample[2], dict) and isinstance(sample[3], dict)}
+            for source in (previous, snapshot):
+                if source is not None and source.league_id == snapshot.league_id and source.timestamp >= cutoff:
+                    prices = {row.id: row.value for row in source.rows if row.value is not None and not row.historical}
+                    if prices:
+                        samples[source.timestamp] = [source.timestamp, source.unit, dict(source.rates), prices]
+            ordered = sorted(samples.values(), key=lambda sample: sample[0])
+            if ordered:
+                # Four-hour samples plus the latest two retain the start of a new history at hourly resolution.
+                newest = ordered[-1][0]
+                buckets = {sample[0] // HISTORY_INTERVAL: sample for sample in ordered[:-2]
+                           if sample[0] >= newest - HISTORY_SECONDS}
+                ordered = [*buckets.values(), *ordered[-2:]]
+            if ordered and ordered != stored:
+                self._write(path, snapshot.timestamp, ordered, False)
+
+        by_item = {}
+        visible_ids = {row.id for row in snapshot.rows}
+        for timestamp, unit, stored_rates, prices in ordered:
+            if timestamp > snapshot.timestamp:
+                continue
+            rates = tuple((name, stored_rates[name]) for name in MARKET_UNITS
+                          if _number(stored_rates.get(name), 1e-12))
+            for ident in visible_ids & prices.keys():
+                amount = prices[ident]
+                if _number(amount):
+                    by_item.setdefault(ident, []).append(MarketPricePoint(timestamp, amount, unit, rates))
+        return replace(snapshot, rows=tuple(replace(row, history=tuple(by_item.get(row.id, ())))
+                                            for row in snapshot.rows))
 
     def _load_leagues(self, online, manual):
         path = self.directory / "leagues.json"
@@ -604,7 +750,11 @@ class MarketStore:
             if previous and previous.snapshot and (snapshot is None
                     or previous.snapshot.league_id == snapshot.league_id and previous.snapshot.timestamp > snapshot.timestamp):
                 payload, snapshot, fallback = None, previous.snapshot, previous.status == "cached"
+            elif previous and previous.snapshot and snapshot and previous.snapshot.league_id == snapshot.league_id and (
+                    previous.snapshot.timestamp == snapshot.timestamp):
+                snapshot = previous.snapshot
             self.states[key] = MarketState(snapshot, "loading")
+        previous_snapshot = snapshot
         try:
             now = time()
             if online and (manual or _refresh_due(checked, snapshot, now)):
@@ -624,6 +774,8 @@ class MarketStore:
                 if payload is not None or snapshot is None:
                     self._write(path, checked, payload, fallback)
         finally:
+            if snapshot is not None:
+                snapshot = self._attach_history(category, snapshot, previous_snapshot)
             status = ("cached" if fallback else "ready") if snapshot is not None else "unavailable"
             with self.lock:
                 self.states[key] = MarketState(snapshot, status)
