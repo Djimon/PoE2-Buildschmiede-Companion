@@ -130,6 +130,18 @@ class AreaStats:
     active: float = 0.0
     passive: float = 0.0
     deaths: int = 0
+    runs: int = 0                                     # endgame: separate runs (instances) of this area
+    mechanics: dict = field(default_factory=dict)     # endgame: mechanic -> runs that had it
+
+    def add(self, other):
+        """Add another stay record of the same area (renamed, held for a new character, other log)."""
+        self.visits += other.visits
+        self.active += other.active
+        self.passive += other.passive
+        self.deaths += other.deaths
+        self.runs += other.runs
+        for name, count in other.mechanics.items():
+            self.mechanics[name] = self.mechanics.get(name, 0) + count
 
 
 @dataclass
@@ -327,11 +339,17 @@ class Tracker:
                 char.map_runs.append(run)
                 del char.map_runs[:-MAP_RUNS]
                 char.count_run(run)
+                area = stats.areas[name]
+                area.runs += 1
+                for mechanic in mechanics:
+                    area.mechanics[mechanic] = area.mechanics.get(mechanic, 0) + 1
 
     def _rename(self, area_id, name):
         """Give the area entered under its id its real name, in the stats and the milestones of that entry."""
         if not self.area or self.area[0] != area_id:
             return
+        if area_id in LEAGUE_HUBS:
+            name = f"{name} (Hub)"     # The Well of Souls is a hub and Kulemak's arena: two rows, not one
         _, _, level, seg = self.area
         self.area = (name, area_id, level, seg)
         for char in (self.limbo, self.characters.get(self.current)):
@@ -342,12 +360,7 @@ class Tracker:
                 if run[5] == area_id:
                     run[1] = name
             if area_id in areas:
-                held = areas.pop(area_id)
-                mine = areas.setdefault(name, AreaStats(area_id, level))
-                mine.visits += held.visits
-                mine.active += held.active
-                mine.passive += held.passive
-                mine.deaths += held.deaths
+                areas.setdefault(name, AreaStats(area_id, level)).add(areas.pop(area_id))
             char.milestones = [(ts, kind, text.replace(f"({area_id})", f"({name})").replace(f": {area_id} ", f": {name} "))
                                for ts, kind, text in char.milestones]
 
@@ -362,6 +375,9 @@ class Tracker:
         if run is not None and mechanic not in run[7]:
             run[7].append(mechanic)
             char.count_run(run, keys=[("mechanic", mechanic)], active=run[3], deaths=run[4])
+            area = char.segment(self.area[3]).areas.get(self.area[0])
+            if area is not None:
+                area.mechanics[mechanic] = area.mechanics.get(mechanic, 0) + 1
 
     def _speaker(self, ts, speaker):
         """League NPCs mark a mechanic in the run; boss voices mark an encounter."""
@@ -398,10 +414,7 @@ class Tracker:
                 stats.active += held.active
                 stats.passive += held.passive
                 for area_name, area in held.areas.items():
-                    mine = stats.areas.setdefault(area_name, AreaStats(area.area_id, area.level))
-                    mine.visits += area.visits
-                    mine.active += area.active
-                    mine.passive += area.passive
+                    stats.areas.setdefault(area_name, AreaStats(area.area_id, area.level)).add(area)
             self.limbo = Character("?")
             self.foreign = False
             start = next((key for key in SEGMENTS if key in char.segments), self.area[3] if self.area else "act1")
@@ -444,11 +457,7 @@ def merged(trackers):
                 target.active += stats.active
                 target.passive += stats.passive
                 for area_name, area in stats.areas.items():
-                    held = target.areas.setdefault(area_name, AreaStats(area.area_id, area.level))
-                    held.visits += area.visits
-                    held.active += area.active
-                    held.passive += area.passive
-                    held.deaths += area.deaths
+                    target.areas.setdefault(area_name, AreaStats(area.area_id, area.level)).add(area)
             mine.milestones += char.milestones
             mine.map_runs = sorted(mine.map_runs + [list(run) for run in char.map_runs],
                                    key=lambda run: run[0])[-MAP_RUNS:]

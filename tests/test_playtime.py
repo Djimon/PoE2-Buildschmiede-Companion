@@ -127,6 +127,13 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(run_kind("ExpeditionSubArea_OlrothBoss"), "boss")
         self.assertEqual(run_kind("ChayulaLeague_Tower"), "league")
         self.assertEqual(segment_of("G3_10_Airlock", "endgame"), "endgame")
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "HideoutCanal", "Canal Hideout"),
+                      ("20:00:01", ": Test (Lich) is now level 80"),
+                      *enter("20:01:00", 22, "Abyss_Hub", "The Well of Souls"),
+                      *enter("20:03:00", 82, "Abyss_Pinnacle", "The Well of Souls"), ("20:08:00", "tick"))
+        areas = tracker.characters["Test"].segments["act1"].areas
+        self.assertEqual(areas["The Well of Souls (Hub)"].passive, 120)   # the hub: passive, its own row
+        self.assertEqual(areas["The Well of Souls"].active, 300)          # Kulemak's arena: active
 
     def test_two_logs_add_up(self):
         first = log(("20:00:00", "OPEN"), *enter("20:00:00", 5, "G1_2", "Clearfell"),

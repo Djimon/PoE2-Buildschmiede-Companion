@@ -7,7 +7,7 @@ import time
 import tkinter as tk
 
 from poe2_overlay_theme_art import mix_color
-from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, is_passive, mechanic_group
+from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, is_passive, mechanic_group, run_kind
 
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
@@ -335,7 +335,9 @@ class PlaytimeWindow(_Window):
                     or m[1].startswith(("done:", "level")) and not m[1].startswith("done:endgame")]
         self._milestones(right, campaign, "Meilensteine Kampagne")
 
-    def _areas(self, parent, char, key):
+    def _areas(self, parent, char, key, keep=None, extra=""):
+        """The area table, the same in the campaign and the endgame: maps summed over all their runs, towns,
+        hideouts and hubs in blue with their passive time. `keep(area)` filters the rows (endgame filters)."""
         stats = char.segments[key]
         reached = next((ts for ts, kind, _ in char.milestones if kind == f"start:{key}"), None)
         done = next((ts for ts, kind, _ in char.milestones if kind == f"done:{key}"), None)
@@ -347,7 +349,13 @@ class PlaytimeWindow(_Window):
             span = f"{datetime.fromtimestamp(reached):%d.%m. %H:%M}"
             span += f" bis {datetime.fromtimestamp(done):%d.%m. %H:%M}" if done else " bis heute"
             self.label(line, f"   {span}", self.muted(), 9).pack(side="left")
-        rows = sorted(stats.areas.items(), key=lambda kv: -(kv[1].active + kv[1].passive))
+        if extra:
+            self.label(line, f"   {extra}", self.muted(), 9).pack(side="left")
+        rows = sorted(((name, area) for name, area in stats.areas.items() if keep is None or keep(area)),
+                      key=lambda kv: -(kv[1].active + kv[1].passive))
+        if not rows:
+            self.label(parent, "Keine Gebiete mit diesem Filter.", self.muted(), 9).pack(anchor="w")
+            return
         values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
                    short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows[:28]]
         towns = {name for name, area in rows if is_passive(area.area_id)}
@@ -360,16 +368,7 @@ class PlaytimeWindow(_Window):
     # -- endgame ------------------------------------------------------------------------------------------
     def _endgame(self, parent, char):
         theme, totals = self.theme, char.endgame
-        stats = char.segments["endgame"]
         runs = sum(entry[0] for entry in totals["kind"].values())
-        deaths = sum(entry[2] for entry in totals["kind"].values())
-        start = next((ts for ts, kind, _ in char.milestones if kind == "start:endgame"), None)
-        line = tk.Frame(parent, bg=theme.panel)
-        line.pack(fill="x", padx=self.px(12), pady=(self.px(8), 0))
-        self.label(line, f"⚔ {short(stats.active)}", ACTIVE, 11, "bold").pack(side="left")
-        self.label(line, f"   ⌂ {short(stats.passive)}", PASSIVE, 11, "bold").pack(side="left")
-        self.label(line, f"   {runs} Läufe · ☠ {deaths}" + (f" · seit {datetime.fromtimestamp(start):%d.%m.%Y}"
-                                                             if start else ""), self.muted(), 9).pack(side="left")
         kinds = [(("all", None), "Alle")]
         kinds += [(("kind", key), RUN_KINDS[key][0]) for key in RUN_KINDS if key in totals["kind"]]
         self._tabs(parent, kinds, self.filter, lambda key: self._set(filter=key), size=9, prefix="Art")
@@ -386,7 +385,10 @@ class PlaytimeWindow(_Window):
         middle.pack(side="left", fill="y", padx=(self.px(14), 0))
         right = tk.Frame(body, bg=theme.panel)
         right.pack(side="left", fill="y", padx=(self.px(14), 0))
-        self._run_list(left, char)
+        group, key = self.filter
+        keep = (None if group == "all" else (lambda area: run_kind(area.area_id) == key) if group == "kind"
+                else (lambda area: area.mechanics.get(key)))
+        self._areas(left, char, "endgame", keep=keep, extra=f"{runs} Läufe")
         self._overviews(middle, char)
         endgame = [m for m in char.milestones if m[1] in ("first_map", "pinnacle") or m[1].startswith("encounter:")
                    or m[1] in ("level80", "level90", "level100")]
@@ -395,22 +397,6 @@ class PlaytimeWindow(_Window):
     def _matches(self, run):
         group, key = self.filter
         return group == "all" or (group == "kind" and run[6] == key) or (group == "mechanic" and key in run[7])
-
-    def _run_list(self, parent, char):
-        runs = [run for run in reversed(char.map_runs) if self._matches(run)]
-        title = f"Letzte {len(runs)} Läufe" if self.filter[0] != "all" else f"Die letzten {len(runs)} Läufe"
-        self.label(parent, title + (" (von den letzten 50)" if self.filter[0] != "all" else ""), self.theme.accent, 9,
-                   "bold").pack(anchor="w")
-        if not runs:
-            self.label(parent, "Keine Läufe mit diesem Filter unter den letzten 50.", self.muted(), 9).pack(anchor="w")
-            return
-        shown = runs[:22]
-        values = []
-        for run in shown:
-            values.append((f"{datetime.fromtimestamp(run[0]):%d.%m. %H:%M}  {run[1]}",
-                           run[2], ", ".join(run[7]) or "–", short(run[3]), run[4] or ""))
-        self._table(parent, ("Lauf", "Stufe", "Mechanik", "⚔ aktiv", "☠"), values,
-                    heat=(3, [run[3] for run in shown]), colors={4: DEATH, 2: self.muted()})
 
     def _overviews(self, parent, char):
         totals = char.endgame
