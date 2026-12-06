@@ -247,6 +247,7 @@ class PlaytimeWindow(ToolWindow):
         self.side = app.prefs.get("playtime_side", "stats")    # endgame, left: "stats" or "milestones"
         # campaign, left: "stats" (totals and milestones) or "bonuses" (permanent rewards found and missing)
         self.campaign_side = app.prefs.get("playtime_side_campaign", "stats")
+        self.unknown_open = False   # bonuses of areas the log never shows: folded away until opened
 
     def show(self):
         now = self.live.current()
@@ -369,7 +370,7 @@ class PlaytimeWindow(ToolWindow):
 
     def _campaign_left(self, parent, char):
         side = self.campaign_side if self.campaign_side in ("stats", "bonuses") else "stats"
-        TabBar(parent, self.style, [Tab("stats", "Statistik & Meilensteine"), Tab("bonuses", "Boni und Punkte")],
+        TabBar(parent, self.style, [Tab("stats", "Statistik & Meilensteine"), Tab("bonuses", "Dauerhafte Boni")],
                side, lambda key: self._set(campaign_side=key), look="panel", size=9).pack(
             fill="x", padx=(0, self.px(10)), pady=(self.px(10), self.px(2)))
         if side == "bonuses":
@@ -379,7 +380,8 @@ class PlaytimeWindow(ToolWindow):
         passive = sum(char.segments[key].passive for key in CAMPAIGN if key in char.segments)
         self._section(parent, "Kampagne gesamt")
         StatBlock(parent, self.style, short(active + passive), "Gesamtzeit",
-                  parts=[(f"⚔ {short(active)}", ACTIVE), (f"⌂ {short(passive)}", PASSIVE)]).pack(anchor="w")
+                  parts=[(f"⚔ {short(active)} aktiv", ACTIVE), (f"⌂ {short(passive)} passiv", PASSIVE)]).pack(
+            anchor="w")
         campaign = [m for m in char.milestones if m[1] in ("created", "ascend")
                     or m[1].startswith(("done:", "level")) and not m[1].startswith("done:endgame")]
         self._milestones(parent, char, campaign, "Meilensteine")
@@ -401,18 +403,33 @@ class PlaytimeWindow(ToolWindow):
                        11, "bold").pack(side="right")
         if result["missing"]:
             self._section(parent, "Fehlt noch")
-            for entry in result["missing"]:
-                reached = entry["reached"]
-                head = f"{entry['act']} · {entry['area']}" + ("" if reached else "  (noch nicht erreicht)")
-                more = f"  (noch {entry['remaining']})" if entry["remaining"] > 1 else ""
-                self.label(parent, head, style.color("warn") if reached else style.muted, 9,
-                           "bold" if reached else "normal", wraplength=self.px(270), justify="left").pack(anchor="w")
-                self.label(parent, f"{entry['objective']} → {entry['reward']}{more}",
-                           style.text if reached else style.muted, 8, wraplength=self.px(260),
-                           justify="left").pack(anchor="w", padx=(self.px(10), 0), pady=(0, self.px(3)))
+            missed = [entry for entry in result["missing"] if entry["reached"]]
+            unknown = [entry for entry in result["missing"] if not entry["reached"]]
+            for entry in missed:        # area entered, bonus not in the log: a real gap
+                self._missing_entry(parent, entry, style.color("warn"), style.text, "bold")
+            if unknown:                 # area never in the log (e.g. played on another device): folded away
+                head = self.label(parent, f"{'▾' if self.unknown_open else '▸'}  Unbekannt ({len(unknown)})"
+                                  "  · Gebiet nicht im Log", style.muted, 9, cursor="hand2", anchor="w")
+                head.pack(anchor="w", pady=(self.px(2), self.px(2)))
+                head.bind("<Button-1>", lambda _e: self._toggle_unknown())
+                if self.unknown_open:
+                    for entry in unknown:
+                        self._missing_entry(parent, entry, style.muted, style.muted, "normal", indent=self.px(8))
         bonus = [m for m in char.milestones if m[1] == "bonus"]
         if bonus:
             self._bonus_list(parent, char, bonus)
+
+    def _missing_entry(self, parent, entry, head_color, text_color, weight, indent=0):
+        more = f"  (noch {entry['remaining']})" if entry["remaining"] > 1 else ""
+        self.label(parent, f"{entry['act']} · {entry['area']}", head_color, 9, weight, wraplength=self.px(270),
+                   justify="left").pack(anchor="w", padx=(indent, 0))
+        self.label(parent, f"{entry['objective']} → {entry['reward']}{more}", text_color, 8,
+                   wraplength=self.px(260), justify="left").pack(anchor="w", padx=(indent + self.px(10), 0),
+                                                                 pady=(0, self.px(3)))
+
+    def _toggle_unknown(self):
+        self.unknown_open = not self.unknown_open
+        self.redraw(keep_scroll=True)
 
     def _endgame_left(self, parent, char):
         TabBar(parent, self.style, [Tab("stats", "Statistik"), Tab("milestones", "Bosse & Meilensteine")],
@@ -593,7 +610,7 @@ class PlaytimeWindow(ToolWindow):
             return stamp(seconds) if seconds is not None else "–"
 
         visited = [(stay[0], stay[1]) for segment in char.segments.values() for stay in segment.stays]
-        self._section(parent, f"Boni und Punkte ({len(bonus)})")
+        self._section(parent, f"Erhalten ({len(bonus)})")
         for ts, kind, text in bonus:
             points = skill_points(text)
             source = "" if points else item_for(text, ts, visited)

@@ -75,7 +75,7 @@ def campaign_bonuses(char):
     Weapon set points: the sum of the "+N Weapon Set Passive Skill Points" the log shows in the campaign (not in the
     endgame), out of 24. Each one is put to the source whose area the character entered last before it; sources left
     over are the missing ones, so the sum and the list always agree. Other bonuses: by their item or place
-    (item_for). Missing rewards in areas never entered are "not reached yet"."""
+    (item_for). Missing rewards in areas never entered are "unknown" (the log may be from another device)."""
     stays = sorted((stay[0], stay[1], segment) for segment, stats in char.segments.items() for stay in stats.stays)
     entered = {name for _, name, _ in stays}
 
