@@ -252,6 +252,18 @@ class PlaytimeTest(unittest.TestCase):
         self.assertNotIn("endgame", char.segments)
         self.assertEqual(char.deaths, 0)
 
+    def test_weapon_set_points_not_twice_as_passive_points(self):
+        def bonuses(*rows):
+            tracker = log(("20:00:00", "OPEN"), ("20:00:01", ": Test (Druid) is now level 20"), *rows)
+            return [text for _, kind, text in tracker.characters["Test"].milestones if kind == "bonus"]
+        weapon = ": You have received 2 Weapon Set Passive Skill Points."
+        plain = ": You have received 2 Passive Skill Points."
+        self.assertEqual(bonuses(("20:01:00", plain), ("20:01:00", weapon)), ["+2 Weapon Set Passive Skill Points"])
+        self.assertEqual(bonuses(("20:01:00", weapon), ("20:01:01", plain)), ["+2 Weapon Set Passive Skill Points"])
+        self.assertEqual(bonuses(("20:01:00", plain)), ["+2 Passive Skill Points"])       # alone: it stays
+        self.assertEqual(bonuses(("20:01:00", ": You have received a Passive Skill Point."), ("20:01:00", weapon)),
+                         ["+1 Passive Skill Point", "+2 Weapon Set Passive Skill Points"])  # other number: stays
+
     def test_endgame_runs_kinds_mechanics_levels_and_kills(self):
         def gen(time, level, area_id, seed):
             return (time, f'Generating level {level} area "{area_id}" with seed {seed}')

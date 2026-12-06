@@ -480,7 +480,22 @@ class Tracker:
             boss = PINNACLE_BOSSES.get(atlas[1], atlas[1])
             char.milestone(ts, "pinnacle", f"Besiegt: {boss} (+{count} {atlas[1]}-Atlaspunkte)")
         else:
-            char.milestone(ts, "bonus", f"+{count} {kind} Skill Point{'s' if count > 1 else ''}")
+            text = f"+{count} {kind} Skill Point{'s' if count > 1 else ''}"
+            # A weapon set reward also reports the same number of plain passive points in the same second: the
+            # same reward. Only the weapon set line is kept (either order in the log).
+            plain = f"+{count} Passive Skill Point{'s' if count > 1 else ''}"
+            twin = None
+            if kind == "Weapon Set Passive":
+                twin = next((m for m in reversed(char.milestones[-6:])
+                             if m[1] == "bonus" and m[2] == plain and abs(m[0] - ts) <= 1), None)
+                if twin is not None:
+                    char.milestones.remove(twin)
+                    char.played_at.pop((twin[0], twin[1]), None)
+            elif kind == "Passive":
+                weapon = f"+{count} Weapon Set Passive Skill Point{'s' if count > 1 else ''}"
+                if any(m[1] == "bonus" and m[2] == weapon and abs(m[0] - ts) <= 1 for m in char.milestones[-6:]):
+                    return
+            char.milestone(ts, "bonus", text)
 
     def _login(self, ts):
         """A login (also on opening the character select): the character may change. The player's answer for this
