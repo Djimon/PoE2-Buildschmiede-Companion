@@ -12,6 +12,7 @@ from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, is_passive, mecha
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
 DEATH = "#ff907f"
+SLOW = "#ff5a4a"           # the longest times in a table turn this red
 MILESTONE_ICONS = {"created": "★", "ascend": "⬆", "first_map": "◆", "bonus": "✚", "pinnacle": "♛"}
 CAMPAIGN = tuple(key for key in SEGMENTS if key != "endgame")
 
@@ -285,8 +286,9 @@ class PlaytimeWindow(_Window):
                 tab.bind("<Button-1>", lambda _e, key=key: on_pick(key))
         return row
 
-    def _table(self, parent, heads, rows, *, highlight=None, colors=None):
-        """A small grid: first column left, the rest right; `highlight` gives each row's warmth (0..1)."""
+    def _table(self, parent, heads, rows, *, heat=None, colors=None):
+        """A small grid: first column left, the rest right. `heat` = (column, [0..1 per row]): only that time value
+        is coloured, from the normal text colour (short) to red (the longest in the table)."""
         theme = self.theme
         grid = tk.Frame(parent, bg=theme.panel)
         grid.pack(fill="x")
@@ -294,13 +296,13 @@ class PlaytimeWindow(_Window):
             self.label(grid, text, self.muted(), 8, "bold", anchor="w" if column == 0 else "e").grid(
                 row=0, column=column, sticky="ew", padx=self.px(4))
         for row, values in enumerate(rows, 1):
-            warmth = highlight[row - 1] if highlight else 0
-            bg = mix_color(theme.panel, ACTIVE, 0.05 + 0.22 * warmth) if highlight else theme.panel
             for column, value in enumerate(values):
                 color = (colors or {}).get(column, theme.text)
                 if callable(color):
                     color = color(values)
-                self.label(grid, str(value), color, 9, bg=bg, anchor="w" if column == 0 else "e").grid(
+                if heat and column == heat[0]:
+                    color = mix_color(theme.text, SLOW, max(0.0, min(1.0, heat[1][row - 1])))
+                self.label(grid, str(value), color, 9, anchor="w" if column == 0 else "e").grid(
                     row=row, column=column, sticky="ew", ipadx=self.px(4))
         return grid
 
@@ -341,7 +343,7 @@ class PlaytimeWindow(_Window):
                    short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows[:28]]
         towns = {name for name, area in rows if is_passive(area.area_id)}
         self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "⌂ passiv", "☠"), values,
-                    highlight=[0 if name in towns else area.active / longest for name, area in rows[:28]],
+                    heat=(3, [0 if name in towns else area.active / longest for name, area in rows[:28]]),
                     colors={0: lambda v: PASSIVE if v[0] in towns else self.theme.text, 5: DEATH})
         if len(rows) > 28:
             self.label(parent, f"… und {len(rows) - 28} weitere Gebiete", self.muted(), 8).pack(anchor="w")
@@ -401,7 +403,7 @@ class PlaytimeWindow(_Window):
             values.append((f"{datetime.fromtimestamp(run[0]):%d.%m. %H:%M}  {run[1]}",
                            f"≈T{tier}" if tier else run[2], ", ".join(run[7]) or "–", short(run[3]), run[4] or ""))
         self._table(parent, ("Lauf", "Tier", "Mechanik", "⚔ aktiv", "☠"), values,
-                    highlight=[run[3] / longest for run in shown], colors={4: DEATH, 2: self.muted()})
+                    heat=(3, [run[3] / longest for run in shown]), colors={4: DEATH, 2: self.muted()})
 
     def _overviews(self, parent, char):
         totals = char.endgame
@@ -411,11 +413,12 @@ class PlaytimeWindow(_Window):
             if not entries:
                 return
             self.label(parent, title, self.theme.accent, 9, "bold").pack(anchor="w", pady=(self.px(4), 0))
-            longest = max(entry[1] for _, entry in entries) or 1
+            average = [entry[1] / entry[0] if entry[0] else 0 for _, entry in entries]
+            longest = max(average) or 1
             values = [(label(name), entry[0], short(entry[1] / entry[0]) if entry[0] else "–", entry[2] or "")
                       for name, entry in entries]
             self._table(parent, ("", "Läufe", "Ø Zeit", "☠"), values,
-                        highlight=[entry[1] / longest for _, entry in entries], colors={3: DEATH})
+                        heat=(2, [value / longest for value in average]), colors={3: DEATH})
 
         if group in ("all", "kind"):
             tiers = sorted(totals["tier"].items(), key=lambda kv: -kv[0])
