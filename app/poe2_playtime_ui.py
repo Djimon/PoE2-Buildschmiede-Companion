@@ -436,8 +436,8 @@ class PlaytimeWindow(ToolWindow):
                self.side if self.side in ("stats", "milestones") else "stats", lambda key: self._set(side=key),
                look="panel", size=9).pack(fill="x", padx=(0, self.px(10)), pady=(self.px(10), self.px(2)))
         if self.side == "milestones":
-            endgame = [m for m in char.milestones if m[1] in ("first_map", "pinnacle") or m[1].startswith("encounter:")
-                       or m[1] in ("level80", "level90", "level100")]
+            # No "Begegnung" lines (a boss voice in an arena): they only filled the list (user's call).
+            endgame = [m for m in char.milestones if m[1] in ("first_map", "pinnacle", "level80", "level90", "level100")]
             self._milestones(parent, char, endgame, "Bosse und Meilensteine")
         else:
             self._overviews(parent, char)
@@ -588,10 +588,9 @@ class PlaytimeWindow(ToolWindow):
         grid = tk.Frame(parent, bg=theme.panel)
         grid.pack(fill="x", padx=(0, self.px(10)))
         for row, (ts, kind, text) in enumerate(main):
-            icon = MILESTONE_ICONS.get(kind, "✔" if kind.startswith("done:") else "⚑" if kind.startswith("encounter:")
-                                       else "•")
+            icon = MILESTONE_ICONS.get(kind, "✔" if kind.startswith("done:") else "•")
             strong = kind.startswith("done:") or kind == "pinnacle"
-            color = ACTIVE if kind == "pinnacle" else self.muted() if kind.startswith("encounter:") else theme.text
+            color = ACTIVE if kind == "pinnacle" else theme.text
             self.label(grid, played(ts, kind), ACTIVE if strong else theme.text, 9, "bold", anchor="ne").grid(
                 row=row, column=0, sticky="ne")
             self.label(grid, f"{icon} {text}  ·  {datetime.fromtimestamp(ts):%d.%m.}", color, 9,

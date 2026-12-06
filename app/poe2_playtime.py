@@ -40,7 +40,6 @@ AFK = re.compile(r"\] : AFK mode is now (ON|OFF)|\] : AFK-Modus ist jetzt (AN|AU
 MARKUP = re.compile(r"\[[^|\]]*\|([^\]]*)\]|\[([^\]|]*)\]")
 POINTS = re.compile(r"\] : You have received (a|\d+) (.+?) Skill Points?\.")
 ATLAS_POINTS = re.compile(r"(\w+) Atlas$")
-SPEAKER = re.compile(r"\[\w+ Client \d+\] ([A-Z][^:\[#$&%@]{1,44}): ")
 
 # Endgame areas besides normal maps (from the area id).
 LEAGUE_AREAS = {"Abyss_": "Abyss", "BreachDomain": "Breach", "ChayulaLeague": "Breach", "Delirium_": "Delirium",
@@ -74,13 +73,6 @@ UNIQUE_MAPS = ("MapUnique", "MapPrecursorTower")
 # League areas that are a boss fight (pinnacles and their kin), counted with the boss arenas.
 LEAGUE_BOSSES = ("Abyss_Pinnacle", "Abyss_Boss", "BreachDomain", "ChayulaLeague_TowerBoss", "Delirium_HungerBoss",
                  "RitualLeagueBoss")
-# Bosses whose voice marks an encounter (a kill is only certain where the game hands out Atlas points).
-BOSS_SPEAKERS = ("The Arbiter of Ash", "The Arbiter of Divinity", "Geonor, the Putrid Wolf", "Manoki, the Fevered",
-                 "Manoki, the Defiled", "Manoki, the Chosen", "Sondar, The Stormbinder", "Kalandra", "Xesht, We That Are One",
-                 "Kulemak", "The King in the Mists", "Atziri", "Olroth, Origin of the Fall", "Medved",
-                 "Vorana, Last to Fall", "Uhtred")
-# Arenas where a boss voice means a boss fight (elsewhere these voices also appear in normal maps).
-BOSS_AREAS = ("MapUberBoss", "Abyss_Pinnacle", "BreachDomain", "RitualLeagueBoss", "IncursionTemple")
 PINNACLE_BOSSES = {"Breach": "Xesht", "Abyss": "Kulemak", "Temple": "Atziri", "Delirium": "Delirium-Pinnacle",
                    "Ritual": "Ritual-Pinnacle"}
 
@@ -385,9 +377,6 @@ class Tracker:
         if points := POINTS.search(line):
             self._points(ts, points[1], points[2])
             return
-        if speaker := SPEAKER.search(line):
-            self._speaker(ts, speaker[1].strip())
-            return
         if received := RECEIVED.search(line):
             char = self.characters.get(received[1])
             if char is not None:
@@ -480,23 +469,6 @@ class Tracker:
                 areas.setdefault(name, AreaStats(area_id, level)).add(areas.pop(area_id))
             char.milestones = [(ts, kind, text.replace(f"({area_id})", f"({name})").replace(f": {area_id} ", f": {name} "))
                                for ts, kind, text in char.milestones]
-
-    def _current_run(self):
-        char = self.characters.get(self.current)
-        if char is None or self.foreign or not self.area:
-            return None, None
-        return char, self._run(char, self.area[1])
-
-    def _speaker(self, ts, speaker):
-        """Boss voices in boss arenas mark an encounter. Mechanics inside normal maps are not read from voices:
-        that was guesswork (an NPC speaking says nothing certain about what the map holds)."""
-        char, run = self._current_run()
-        if run is None:
-            return
-        if speaker in BOSS_SPEAKERS and (run[5].startswith(BOSS_AREAS) or "Boss" in run[5]):
-            kind = f"encounter:{speaker}:{run[0]}"
-            if all(k != kind for _, k, _ in char.milestones[-20:]):
-                char.milestone(ts, kind, f"Begegnung: {speaker} ({run[1]})")
 
     def _points(self, ts, count, kind):
         """'You have received …' names nobody: it is the current character's."""
@@ -639,7 +611,7 @@ def merged(trackers, only=None):
                                                           if other is not source)
         first = {}
         for ts, kind, text in sorted(char.milestones):
-            repeated = kind in ("bonus", "pinnacle") or kind.startswith("encounter:")
+            repeated = kind in ("bonus", "pinnacle")
             if repeated or kind not in first:
                 first.setdefault((kind, text, ts) if repeated else kind, (ts, kind, text))
         char.milestones = sorted(first.values())

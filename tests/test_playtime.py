@@ -322,10 +322,9 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(runs[2][7], ["Abyss"])                          # the area says so
         self.assertEqual(char.endgame["level"], {80: [1, 420.0, 0]})      # 4 + 3 min; only maps count by area level
         self.assertEqual(set(char.endgame["mechanic"]), {"Abyss"})        # only the league area, by its id
-        texts = [text for _, kind, text in char.milestones if kind == "pinnacle" or kind.startswith("encounter:")]
-        self.assertIn("Begegnung: The Arbiter of Ash (The Burning Monolith)", texts)
+        texts = [text for _, _, text in char.milestones]
         self.assertIn("Besiegt: Kulemak (+6 Abyss-Atlaspunkte)", texts)
-        self.assertFalse(any("Sondar" in text for text in texts))         # Sondar outside a boss arena is no fight
+        self.assertFalse(any(text.startswith("Begegnung") for text in texts))   # boss voices: no milestones
         self.assertFalse(any("Genesis Tree" in text for _, _, text in char.milestones))   # atlas tree: no bonus
 
     def test_league_hubs_are_no_runs(self):
