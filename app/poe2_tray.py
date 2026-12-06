@@ -25,11 +25,12 @@ MENU = (
     (4, "Original-Overlay dazu", "original"),
     (5, "Hinweis bei dauerhaften Boni", "bonus_hint"),
     (6, "Beispiel-Builds anzeigen", "example_builds"),
+    (7, "Original-Optionen (Layout, Design) …", None),
     (0, "", None),
     (9, "Werkzeuge beenden", None),
 )
 ACTIONS = {1: "analysis", 2: "character", 3: "timers", 4: "original", 5: "bonus_hint", 6: "example_builds",
-           9: "quit"}
+           7: "original_options", 9: "quit"}
 CLICK = "analysis"            # a left click on the symbol
 
 
@@ -59,6 +60,8 @@ def dispatch(app, action):
         app.original.set(not state["original"])
     elif action in ("bonus_hint", "example_builds"):
         app.save_preferences(**{action: not state[action]})
+    elif action == "original_options" and getattr(app, "original", None) is not None:
+        app.original.open_options()
     elif action == "quit":
         app.quit()
 

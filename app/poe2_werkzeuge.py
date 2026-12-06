@@ -29,6 +29,8 @@ import tkinter.font as tkfont
 APP_DIR = Path(__file__).resolve().parent
 NAME = "Runbook Werkzeuge"
 PREFS_FILE = "poe2_werkzeuge.json"
+ORIGINAL_PREFS = "poe2_hud_preferences.json"   # the original's options: design and language come from there
+ORIGINAL_POLL_MS = 1500
 LOCK_PORT = 47_917                      # one instance: a second start just ends
 ORIGINAL_SCRIPT = APP_DIR / "poe2_standalone_overlay.py"
 
@@ -223,6 +225,20 @@ class OriginalOverlay:
         self.app.save_preferences(original_overlay=bool(shown))
         self.start() if shown else self.stop()
 
+    def open_options(self, tries=40):
+        """The original's options (layout, theme …): its control window comes to the front, where "Optionen" opens
+        them. Not running yet: it is started first, and the window is looked for until it is there (~30 s)."""
+        from poe2_original_window import find_control_window, show_control_window
+        if not self.running() and find_control_window() is None:
+            self.start()
+
+        def attempt(left):
+            if show_control_window() or left <= 0:
+                return
+            self.app.root.after(750, lambda: attempt(left - 1))
+
+        attempt(tries)
+
 
 class ToolsApp:
     """What the tool windows expect of their app: root, theme, fonts, settings, hotkeys, builds, the log."""
@@ -238,16 +254,15 @@ class ToolsApp:
         self.root.report_callback_exception = lambda *error: logging.error("Fehler im Fenster", exc_info=error)
         self.families = {family.casefold(): family for family in tkfont.families(self.root)}
         self.prefs_path = directory / PREFS_FILE
-        original = self._read(directory / "poe2_hud_preferences.json")
+        self.original_prefs_path = directory / ORIGINAL_PREFS
+        original = self._read(self.original_prefs_path)
         self.prefs = self._read(self.prefs_path) or self._first_prefs(original)
         self.themes = THEMES
-        theme = self.prefs.get("theme") or original.get("theme")
-        self.theme_name = theme if theme in THEMES else DEFAULT_THEME
-        language = original.get("language")
-        self.language = language if language in ("de", "en", "hybrid") else "hybrid"
-        from poe2_experience import experience_allows, saved_experience
-        self.experience_level = saved_experience(original)
+        self.default_theme = DEFAULT_THEME
+        from poe2_experience import experience_allows
         self._allows = experience_allows
+        self._original_stamp = None
+        self._take_original(original)
         self.mode = "basis"
         self.visible = True
         self.state = {}
@@ -268,7 +283,84 @@ class ToolsApp:
     # -- what the windows ask for -------------------------------------------------------------------------------
     @property
     def theme(self):
-        return self.themes[self.theme_name]
+        theme = self.themes[self.theme_name]
+        return theme._replace(red_green_aid=True) if self.red_green_aid and hasattr(theme, "_replace") else theme
+
+    # -- the original's settings lead (design, language) until the tools have options of their own --------------
+    def _take_original(self, original):
+        """Design, language and experience level as the original's options set them."""
+        from poe2_experience import saved_experience
+        self.experience_level = saved_experience(original)
+        name = original.get("theme")
+        if self.experience_level == "first_steps" and original.get("beginner_theme") in self.themes:
+            name = original["beginner_theme"]
+        elif name == "Default":
+            name = "PoE2"
+        self.theme_name = name if name in self.themes else self.default_theme
+        self.red_green_aid = original.get("red_green_aid") is True
+        language = original.get("language")
+        self.language = language if language in ("de", "en", "hybrid") else "hybrid"
+        self._original_stamp = self._stamp(self.original_prefs_path)
+
+    @staticmethod
+    def _stamp(path):
+        try:
+            stat = Path(path).stat()
+            return stat.st_mtime_ns, stat.st_size
+        except OSError:
+            return None
+
+    def reload_original_settings(self):
+        """Changed in the original's options (its preferences file): take over design and language and draw the
+        open windows anew. True if something changed."""
+        stamp = self._stamp(self.original_prefs_path)
+        if stamp == self._original_stamp:
+            return False
+        before = (self.theme_name, self.red_green_aid, self.language)
+        self._take_original(self._read(self.original_prefs_path))
+        if (self.theme_name, self.red_green_aid, self.language) == before:
+            return False
+        self._redraw_windows()
+        return True
+
+    def _redraw_windows(self):
+        timers = self.playtime_timers
+        if timers is not None:
+            # The timer bar is built once with its colours: a new one in the new design, same windows behind it.
+            from poe2_playtime_ui import PlaytimeTimers
+
+            class Rebuilt(PlaytimeTimers):
+                def _who_plays(self):
+                    self.asked = True                # the start screen was shown already: no second one
+                    return super()._who_plays()
+
+            try:
+                if timers.job:
+                    timers.win.after_cancel(timers.job)
+                timers.win.destroy()
+            except tk.TclError:
+                pass
+            fresh = Rebuilt(self, self.playtime)
+            fresh.window, fresh.prompt = timers.window, timers.prompt
+            if fresh.window is not None:
+                fresh.window.timers = fresh
+            self.playtime_timers = timers = fresh
+        windows = [getattr(timers, "window", None), getattr(timers, "prompt", None), self.bonus,
+                   getattr(self.crafting_check, "window", None)]
+        for window in windows:
+            try:
+                if window is not None and window.alive() and window.win.winfo_viewable():
+                    window.redraw()
+            except Exception:
+                logging.exception("Fenster nach Designwechsel nicht neu gezeichnet.")
+
+    def _watch_original(self):
+        try:
+            self.reload_original_settings()
+        except Exception:
+            logging.exception("Einstellungen des Originals nicht gelesen.")
+        if not self._quitting:
+            self.root.after(ORIGINAL_POLL_MS, self._watch_original)
 
     def theme_font(self, *, heading=False, fallback=None, theme=None):
         treatment = (theme or self.theme).treatment
@@ -310,7 +402,7 @@ class ToolsApp:
     def _first_prefs(original):
         """First start: take over what the tools saved while they still lived in the original overlay."""
         keys = ("playtime_timers", "playtime_timer_pos", "playtime_view", "playtime_show_towns", "crafting_mode",
-                "crafting_layout", "theme")
+                "crafting_layout")
         return {key: original[key] for key in keys if key in original}
 
     def start(self):
@@ -336,6 +428,7 @@ class ToolsApp:
         if self.tray is not None:
             self.tray.update(snapshot(self))
         self.root.after(35, self._poll_hotkeys)
+        self.root.after(ORIGINAL_POLL_MS, self._watch_original)
 
     def _poll_hotkeys(self):
         try:

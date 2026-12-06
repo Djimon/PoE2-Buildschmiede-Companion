@@ -20,6 +20,7 @@ from poe2_playtime import SEGMENT_LABELS, _last_segment
 from ui_kit import Action, Button, Card, IconButton, Select, ToolWindow
 
 NEW = ""                      # the "new character" choice
+ORIGINAL_OPTIONS = "Original-Optionen (Layout, Design) …"
 LOGIN_TIMEOUT_MS = 90_000     # the small question disappears on its own; the proposal then stays
 
 
@@ -38,6 +39,8 @@ def add_tool_entries(menu, app):
     examples = tk.BooleanVar(menu, app.prefs.get("example_builds") is True)
     menu.add_checkbutton(label="Beispiel-Builds der Buildschmiede anzeigen", variable=examples,
                          command=lambda: app.save_preferences(example_builds=examples.get()))
+    if hasattr(original, "open_options"):           # until the tools have options of their own
+        menu.add_command(label=ORIGINAL_OPTIONS, command=original.open_options)
     menu.add_separator()
     menu.add_command(label="Werkzeuge beenden", command=app.quit)
     menu._variables = (shown, hint, examples)   # keep the variables alive as long as the menu
