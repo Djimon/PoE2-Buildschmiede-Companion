@@ -10,8 +10,8 @@ P = "2026/11/12 {} 1 a [INFO Client 1] "
 D = "2026/11/12 {} 1 a [DEBUG Client 1] "
 
 
-def log(*rows):
-    tracker = Tracker()
+def log(*rows, choices=None):
+    tracker = Tracker(choices)
     for time, text in rows:
         prefix = (D if text.startswith("Generating") else P).format(time)
         tracker.feed("2026/11/12 " + time + " ***** LOG FILE OPENING *****" if text == "OPEN" else prefix + text)
@@ -21,6 +21,15 @@ def log(*rows):
 def enter(time, level, area_id, name):
     return [(time, f'Generating level {level} area "{area_id}" with seed 1'), (time, "[SCENE] Set Source [(null)]"),
             (time, f"[SCENE] Set Source [{name}]")]
+
+
+LOGIN = "Async connecting to fra.login.pathofexile2.com:21267"
+
+
+def at(time):
+    """The timestamp of a test line at this time of day."""
+    from datetime import datetime
+    return int(datetime.strptime("2026/11/12 " + time, "%Y/%m/%d %H:%M:%S").timestamp())
 
 
 class PlaytimeTest(unittest.TestCase):
@@ -93,6 +102,96 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(char.segments["endgame"].passive, 60)           # the hideout after the map: endgame
         self.assertIsNone(tracker.area[3])                               # after the restart: waiting
         self.assertEqual(tracker.now_spent(tracker.last_ts + 30), 0.0)
+
+    def test_a_confirmed_character_gets_the_time_from_its_login_on(self):
+        rows = [("20:00:00", "OPEN"), ("20:00:01", LOGIN), *enter("20:00:05", 65, "HideoutCanal", "Canal Hideout"),
+                ("20:00:06", ": Alt (Witch) is now level 30"),
+                ("21:00:00", "OPEN"), ("21:00:10", LOGIN), *enter("21:00:20", 65, "HideoutCanal", "Canal Hideout"),
+                *enter("21:01:00", 82, "MapSavanna", "Savannah"), ("21:05:00", ": Main has been slain."),
+                ("21:09:00", "tick")]
+        guessed = log(*rows)                                             # no answer: Alt was the last one named
+        self.assertNotIn("endgame", guessed.characters["Alt"].segments)   # (a level 82 map is too high for Alt)
+        tracker = log(*rows, choices={at("21:00:10"): "Main"})
+        main = tracker.characters["Main"]
+        self.assertEqual(main.segments["endgame"].active, 480)          # the map, before any level-up of Main
+        self.assertEqual(main.deaths, 1)
+        self.assertNotIn("endgame", tracker.characters["Alt"].segments)
+        self.assertTrue(tracker.confirmed)
+
+    def test_a_new_character_chosen_at_login_is_named_by_its_first_level_up(self):
+        tracker = log(("20:00:00", "OPEN"), ("20:00:01", LOGIN), *enter("20:00:05", 65, "HideoutCanal", "Canal Hideout"),
+                      ("20:00:06", ": Alt (Witch) is now level 80"), ("20:30:00", LOGIN),
+                      *enter("20:31:00", 1, "G1_1", "The Riverbank"), ("20:35:00", ": Neu (Monk) is now level 2"),
+                      ("20:36:00", "tick"), choices={at("20:30:00"): ""})
+        self.assertEqual(tracker.characters["Neu"].segments["act1"].active, 300)
+        self.assertNotIn("act1", tracker.characters["Alt"].segments)
+        self.assertEqual(tracker.characters["Neu"].level, 2)
+
+    def test_the_login_hook_can_answer_before_the_choice_is_looked_up(self):
+        tracker = Tracker()
+        tracker.on_login = lambda ts: tracker.choices.setdefault(int(ts), "Main")
+        for time, text in (("20:00:00", "OPEN"), ("20:00:01", LOGIN), ("20:00:02", ": Main (Lich) is now level 91")):
+            tracker.feed(("2026/11/12 " + time + " ***** LOG FILE OPENING *****") if text == "OPEN"
+                         else P.format(time) + text)
+        self.assertEqual(tracker.current, "Main")
+        self.assertEqual(tracker.characters["Main"].level, 91)
+        self.assertFalse(any(kind.startswith("level") for _, kind, _ in tracker.characters["Main"].milestones))
+
+    def test_live_answers_bind_to_logins_and_survive_a_restart(self):
+        import json
+        import tempfile
+        import time
+        from poe2_playtime import LivePlaytime
+
+        def wait(condition, seconds=10):
+            end = time.time() + seconds
+            while time.time() < end and not condition():
+                time.sleep(0.05)
+            return condition()
+
+        now = time.time()
+
+        def line(offset, text):
+            stamp = time.strftime("%Y/%m/%d %H:%M:%S", time.localtime(now + offset))
+            return (f"{stamp} ***** LOG FILE OPENING *****" if text == "OPEN"
+                    else f"{stamp} 1 a [{'DEBUG' if text.startswith('Generating') else 'INFO'} Client 1] {text}")
+
+        with tempfile.TemporaryDirectory() as folder:
+            log_path, answers = Path(folder) / "Client.txt", Path(folder) / "playtime_choices.json"
+            log_path.write_text("\n".join([line(-700, "OPEN"), line(-699, LOGIN),
+                                           line(-698, ": Alt (Witch) is now level 30"),
+                                           line(-600, "OPEN"), line(-599, LOGIN),
+                                           line(-590, 'Generating level 65 area "HideoutCanal" with seed 1'),
+                                           line(-589, "[SCENE] Set Source [Canal Hideout]"), ""]), encoding="utf-8")
+            live = LivePlaytime(lambda: log_path, None, answers).start()
+            try:
+                self.assertTrue(wait(lambda: live.ready))
+                self.assertEqual(live.proposal(), "Alt")
+                # The session is running: the answer binds to its login, the log is read again.
+                self.assertEqual(live.choose("Main", now=now - 580), "bound")
+                self.assertTrue(wait(lambda: live.confirmed() == "Main"))
+                saved = json.loads(answers.read_text(encoding="utf-8"))["choices"]
+                self.assertEqual([entry["name"] for entry in saved], ["Main"])
+                # Answered before the next login: it applies to that login, no question.
+                self.assertEqual(live.choose("Alt", now=now + 4000), "pending")
+                with open(log_path, "a", encoding="utf-8") as stream:
+                    stream.write("\n".join([line(4010, "OPEN"), line(4011, LOGIN), ""]))
+                self.assertTrue(wait(lambda: live.confirmed() == "Alt"))
+                self.assertIsNone(live.take_login())
+                # A login nobody answered yet: the timers ask.
+                with open(log_path, "a", encoding="utf-8") as stream:
+                    stream.write(line(4050, LOGIN) + "\n")
+                self.assertTrue(wait(lambda: bool(live.logins)))
+                self.assertIsNotNone(live.take_login())
+            finally:
+                live.stop.set()
+            # A restart of the companion: the answers are read again.
+            again = LivePlaytime(lambda: log_path, None, answers).start()
+            try:
+                self.assertTrue(wait(lambda: again.ready and again.tracker.characters.get("Main") is not None))
+                self.assertEqual(sorted(again.choices.values()), ["Alt", "Main"])
+            finally:
+                again.stop.set()
 
     def test_pause_and_game_restart_are_not_play(self):
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 30, "G2_1", "Vastiri Outskirts"),

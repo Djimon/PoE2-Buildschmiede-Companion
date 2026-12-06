@@ -7738,7 +7738,8 @@ class StandaloneOverlay:
             from poe2_playtime import LivePlaytime
             from poe2_playtime_ui import PlaytimeTimers
             self.playtime = LivePlaytime(lambda: server.find_client_log(server.get_location_config()),
-                                         self.directory / "playtime_logs").start()
+                                         self.directory / "playtime_logs",
+                                         self.directory / "playtime_choices.json").start()
             self.playtime_timers = PlaytimeTimers(self, self.playtime)
         except Exception:
             logging.exception("Spielzeit-Auswertung konnte nicht starten.")

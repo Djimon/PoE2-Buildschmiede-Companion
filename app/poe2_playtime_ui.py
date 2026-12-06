@@ -80,21 +80,25 @@ class PlaytimeTimers(_Window):
         self.win.attributes("-topmost", True)
         self.frame = tk.Frame(self.win, bg=self.theme.panel, highlightthickness=1, highlightbackground=self.theme.edge)
         self.frame.pack()
+        self.who = self.label(self.frame, "", self.muted(), 9, padx=self.px(6))   # whose time counts: ✓ or ?
         self.act = self.label(self.frame, "", self.muted(), 9, "bold", padx=self.px(6))
         self.active = self.label(self.frame, "", ACTIVE, 10, "bold", padx=self.px(4))
         self.passive = self.label(self.frame, "", PASSIVE, 10, "bold", padx=self.px(6))
-        for widget in (self.act, self.active, self.passive):
+        for widget in (self.who, self.act, self.active, self.passive):
             widget.pack(side="left")
         self._drag = None
-        for widget in (self.frame, self.act, self.active, self.passive):
+        for widget in (self.frame, self.who, self.act, self.active, self.passive):
             widget.bind("<ButtonPress-1>", self._press)
             widget.bind("<B1-Motion>", self._move)
             widget.bind("<ButtonRelease-1>", self._release)
             widget.bind("<Button-3>", self._menu)
         self.menu = tk.Menu(self.win, tearoff=False)
         self.menu.add_command(label="Spielzeit-Analyse öffnen", command=self.open_analysis)
+        self.menu.add_command(label="Charakter wählen …", command=lambda: self.ask("start"))
         self.menu.add_command(label="Timer ausblenden", command=lambda: self.set_visible(False))
         self.window = None
+        self.prompt = None          # the "who plays?" window, if open
+        self.asked = False          # the start screen was shown
         self.job = None
         self.tick()
 
@@ -105,14 +109,45 @@ class PlaytimeTimers(_Window):
         self.app.save_preferences(playtime_timers=bool(shown))
         self.tick()
 
+    def ask(self, mode):
+        """Who plays? mode "start": the start screen; "login": the small question after a login."""
+        from poe2_character_prompt import CharacterPrompt
+        if self.prompt is not None and self.prompt.alive():
+            if mode == "start" and self.prompt.mode != "start":
+                self.prompt.close()
+            else:
+                return
+        self.prompt = CharacterPrompt(self.app, self.live, mode=mode, anchor=self.win,
+                                      on_close=lambda prompt: setattr(self, "prompt", None))
+        self.prompt.show()
+
+    def _who_plays(self):
+        """The start screen once the log is read (unless this session is confirmed already), the question after
+        every new login."""
+        if not getattr(self.live, "ready", False) or not hasattr(self.live, "take_login"):
+            return
+        if not self.asked:
+            self.asked = True
+            if self.live.confirmed() is None:
+                self.ask("start")
+        if self.live.take_login() is not None:
+            self.ask("login")
+
     def tick(self):
         if self.job:
             self.win.after_cancel(self.job)
+        try:
+            self._who_plays()
+        except Exception:           # the safety net must never stop the timers
+            import logging
+            logging.exception("Charakter-Abfrage fehlgeschlagen.")
         now = self.live.current() if self.visible_wanted() else None
         if now is None:
             self.win.withdraw()
         else:
-            _, seg, active, passive = now
+            name, seg, active, passive = now
+            confirmed = getattr(self.live, "confirmed", lambda: None)() == name
+            self.who.configure(text=f"{name} {'✓' if confirmed else '?'}")
             if seg is None:     # after the game started, in a hideout: counting starts with the first real area
                 self.act.configure(text="⏸ startet im ersten Gebiet")
                 self.active.configure(text="")

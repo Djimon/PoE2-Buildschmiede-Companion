@@ -30,6 +30,9 @@ NO_AREA = {"(null)", "(unknown)"}
 LEVEL_UP = re.compile(r"\] : (\S+) \(([^)]+)\) (?:is now level (\d{1,3})|hat Stufe (\d{1,3}) erreicht)")
 SLAIN = re.compile(r"\] : (\S+) (?:has been slain|wurde getötet)")
 RECEIVED = re.compile(r"\] : (\S+) (?:has received|hat erhalten:?) (.+?)\.?$")
+# Connecting to the login server: at every game start and every return from the character select (also after a
+# lost connection). From here on the character may be another one; the log does not say which.
+LOGIN = re.compile(r"Async connecting to \S*login\.pathofexile")
 AFK = re.compile(r"\] : AFK mode is now (ON|OFF)|\] : AFK-Modus ist jetzt (AN|AUS)")
 MARKUP = re.compile(r"\[[^|\]]*\|([^\]]*)\]|\[([^\]|]*)\]")
 POINTS = re.compile(r"\] : You have received (a|\d+) (.+?) Skill Points?\.")
@@ -238,7 +241,12 @@ class Character:
 class Tracker:
     """Feed it Client.txt lines in order; it keeps one Character per name seen in level-up lines."""
 
-    def __init__(self):
+    def __init__(self, choices=None):
+        # The player's answers "who plays from this login on": {login second: name, "" = a new character}
+        self.choices: dict[int, str] = choices if choices is not None else {}
+        self.on_login = None                     # called with the login time before its choice is looked up
+        self.session_login: float | None = None  # the login the current game session started with
+        self.confirmed = False                   # the player confirmed the character of this session
         self.characters: dict[str, Character] = {}
         self.current: str | None = None          # character the log currently belongs to
         self.area: tuple | None = None           # (name, area_id, level, segment)
@@ -303,8 +311,12 @@ class Tracker:
             self._account(ts)
             self.area, self.pending, self.afk, self.last_ts, self.foreign = None, None, False, None, False
             self.limbo = Character("?")
+            self.session_login, self.confirmed = None, False
             return
         self._account(ts)
+        if LOGIN.search(line):
+            self._login(ts)
+            return
         if generated := GENERATED.search(line):
             # Entered as soon as it is generated, under its id; the name follows a moment later (not in old logs).
             self.seed = generated[3]
@@ -361,7 +373,8 @@ class Tracker:
         # The log names a character only when it levels, dies or gets a bonus. Maps far above the known
         # character, or the first campaign area while it is already high, belong to someone else.
         new_start = area_id == "G1_1" and char is not None and char.level > 10
-        far_map = char is not None and area_id.startswith("Map") and level > char.level + 20
+        far_map = (not self.confirmed and char is not None and area_id.startswith("Map")
+                   and level > char.level + 20)
         self.foreign = new_start or far_map or (self.foreign and is_passive(area_id))
         if area_id == "G1_1" and (char is None or new_start):
             self.limbo = Character("?")      # a new character starts here: what was held before is someone else's
@@ -461,6 +474,23 @@ class Tracker:
             where = f" ({self.area[0]})" if self.area else ""
             char.milestone(ts, "bonus", f"+{count} {kind} Skill Point{'s' if count > 1 else ''}{where}")
 
+    def _login(self, ts):
+        """A login: the character may have changed. The player's answer for this login, if any, says who it is."""
+        self.session_login, self.confirmed = ts, False
+        if self.on_login is not None:
+            self.on_login(ts)
+        choice = self.choices.get(int(ts))
+        if choice is None:
+            return                               # no answer: the character of before, until a level-up says else
+        self.confirmed, self.foreign = True, False
+        if choice == "":                         # a new character: held until its first level-up names it
+            self.current = None
+            self.limbo = Character("?")
+            return
+        self.current = choice
+        # Level 0: not known yet in this log (e.g. a character only played on another machine so far)
+        self.characters.setdefault(choice, Character(choice, level=0, first_seen=ts))
+
     def _level_up(self, ts, name, ascendancy, level):
         char = self.characters.get(name)
         if char is None:
@@ -479,6 +509,8 @@ class Tracker:
             start = next((key for key in SEGMENTS if key in char.segments), (self.area[3] if self.area else None) or "act1")
             char.milestone(ts, "created", f"Charakter {name} ({ascendancy}) gestartet")
             char.milestone(ts, f"start:{start}", f"{SEGMENT_LABELS[start][0]} erreicht")
+        if char.level == 0:                      # chosen by the player before this log showed its level
+            char.level = level - 1
         if char.ascendancy and ascendancy != char.ascendancy:
             char.milestone(ts, "ascend", f"Aufstieg: {char.ascendancy} → {ascendancy} (Level {level})")
         char.ascendancy, self.current = ascendancy, name
@@ -547,22 +579,63 @@ def merged(trackers, only=None):
     return result
 
 
+# -- the player's answers -----------------------------------------------------------------------------------
+
+def load_choices(path):
+    """{login second: character name ("" = a new character)} from the answers file; {} if there is none."""
+    import json
+    if path is None:
+        return {}
+    try:
+        data = json.loads(open(path, encoding="utf-8").read())
+        return {int(entry["ts"]): str(entry.get("name", "")) for entry in data.get("choices", [])}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def save_choices(path, choices):
+    import json
+    import os
+    if path is None:
+        return
+    entries = [{"ts": ts, "login": datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S"), "name": name}
+               for ts, name in sorted(choices.items())]
+    try:
+        os.makedirs(os.path.dirname(os.fspath(path)) or ".", exist_ok=True)
+        temporary = f"{os.fspath(path)}.tmp"
+        with open(temporary, "w", encoding="utf-8") as stream:
+            json.dump({"choices": entries}, stream, ensure_ascii=False, indent=1)
+        os.replace(temporary, path)
+    except OSError:
+        pass
+
+
 # -- live reading --------------------------------------------------------------------------------------------
 
 class LivePlaytime:
     """Reads Client.txt in a background thread: the whole file once, then the new lines every second.
 
     Extra logs (copied from another machine, e.g. a Steam Deck) in userdata/playtime_logs/*.txt are read once.
+    The player's answers to "who plays?" are kept in `choices_path`, each bound to the login it answers; after a
+    new answer the log is read again, so all time from that login on goes to the right character.
     """
 
-    def __init__(self, log_path, extra_dir=None):
+    CONFIRM_LIVE = 900      # a session counts as running if its last log line is at most this old (seconds)
+
+    def __init__(self, log_path, extra_dir=None, choices_path=None):
+        import collections
         import threading
         self.log_path = log_path            # callable returning the current Client.txt path or None
         self.extra_dir = extra_dir
+        self.choices_path = choices_path
+        self.choices = load_choices(choices_path)
+        self.pending = None                 # (answer time, name): an answer given before the game logged in
+        self.logins = collections.deque()   # logins seen while running that nobody answered yet
         self.lock = threading.Lock()
-        self.tracker = Tracker()
+        self.tracker = Tracker(self.choices)
         self.extra = []
         self.ready = False
+        self.reread = threading.Event()
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, name="playtime", daemon=True)
 
@@ -594,11 +667,21 @@ class LivePlaytime:
                 continue
             try:
                 size = current.stat().st_size
-                if current != path or size < offset:        # new file, or the game started a fresh one
-                    path, offset, rest = current, 0, b""
+                if current != path or size < offset or self.reread.is_set():
+                    # The whole file into a fresh tracker, outside the lock: the timers keep ticking meanwhile.
+                    self.reread.clear()
+                    tracker = Tracker(self.choices)
+                    with open(current, "rb") as stream:
+                        data = stream.read(size)
+                    lines = data.split(b"\n")
+                    rest = lines.pop()
+                    for line in lines:
+                        tracker.feed(line.decode("utf-8", "replace"))
+                    tracker.on_login = self._login        # logins from now on are live
                     with self.lock:
-                        self.tracker = Tracker()
-                if size > offset:
+                        self.tracker = tracker
+                    path, offset = current, size
+                elif size > offset:
                     with open(current, "rb") as stream:
                         stream.seek(offset)
                         data = rest + stream.read(size - offset)
@@ -612,6 +695,63 @@ class LivePlaytime:
                 pass
             self.ready = True
             self.stop.wait(1)
+
+    # -- who plays ---------------------------------------------------------------------------------------------
+    def _login(self, ts):
+        """A live login (reader thread, inside the lock): an answer given before it applies to it, else ask."""
+        if self.pending is not None and ts >= self.pending[0] - 60:
+            self.choices[int(ts)] = self.pending[1]
+            self.pending = None
+            save_choices(self.choices_path, self.choices)
+        else:
+            self.logins.append(ts)
+
+    def take_login(self):
+        """The time of a live login that still waits for an answer, or None."""
+        try:
+            return self.logins.popleft()
+        except IndexError:
+            return None
+
+    def proposal(self):
+        """Who most likely plays now: the character of the log, else the one seen last."""
+        with self.lock:
+            tracker = self.tracker
+            if tracker.current:
+                return tracker.current
+            chars = [char for char in tracker.characters.values() if char.last_seen]
+            return max(chars, key=lambda char: char.last_seen).name if chars else None
+
+    def confirmed(self):
+        with self.lock:
+            return self.tracker.current if self.tracker.confirmed else None
+
+    def running_login(self, now=None):
+        """The login of the game session running now, or None (game closed or not started yet)."""
+        import time
+        now = time.time() if now is None else now
+        with self.lock:
+            tracker = self.tracker
+            if tracker.session_login is None or tracker.last_ts is None:
+                return None
+            return tracker.session_login if now - tracker.last_ts <= self.CONFIRM_LIVE else None
+
+    def choose(self, name, now=None):
+        """The player says who plays ("" = a new character). Bound to the running session's login and the log is
+        read again; without a running session it waits for the next login. Returns "bound" or "pending"."""
+        import time
+        now = time.time() if now is None else now
+        login = self.running_login(now)
+        with self.lock:
+            if login is None:
+                self.pending = (now, name)
+                return "pending"
+            self.choices[int(login)] = name
+            save_choices(self.choices_path, self.choices)
+            while self.logins and self.logins[0] <= login:      # this login is answered
+                self.logins.popleft()
+        self.reread.set()
+        return "bound"
 
     def characters(self):
         with self.lock:

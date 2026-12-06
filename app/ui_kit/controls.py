@@ -1,4 +1,4 @@
-"""Level 3 of the kit: controls made of primitives (tabs, switches, checks, icon buttons, a dropdown).
+"""Level 3 of the kit: controls made of primitives (tabs, switches, checks, buttons, icon buttons, a dropdown).
 
 Tabs are one control with several looks. A look is data (TabLook), so a new kind of tab row is a new entry in
 LOOKS, not new code:
@@ -160,6 +160,26 @@ class Check(tk.Frame):
             self.label.pack(side="left")
             parts = [self, self.mark, self.label]
         clickable(parts, lambda: on_change(not value))
+
+
+class Button(tk.Label):
+    """A text button. look "solid": filled in its tone (the main action, e.g. a green ✓); "ghost": text only.
+    tone: a colour token or value ("good", "accent" ...)."""
+
+    def __init__(self, parent, style, caption, command, *, tone="accent", look="solid", size=10, bg=None):
+        color = style.color(tone)
+        background = bg or parent.cget("bg")
+        if look == "solid":
+            fill, hot = style.tint(style.control, color, 0.3), style.tint(style.control, color, 0.48)
+            super().__init__(parent, text=caption, fg=style.text, bg=fill, font=style.font(size, "bold"),
+                             padx=style.px(14), pady=style.px(5), cursor="hand2", highlightthickness=1,
+                             highlightbackground=color, highlightcolor=color)
+            hover([self], fill, hot)
+        else:
+            super().__init__(parent, text=caption, fg=color, bg=background, font=style.font(size, "bold"),
+                             padx=style.px(6), pady=style.px(3), cursor="hand2")
+            hover([self], color, style.text, option="fg")
+        self.bind("<Button-1>", lambda _e: command())
 
 
 class IconButton(tk.Label):
