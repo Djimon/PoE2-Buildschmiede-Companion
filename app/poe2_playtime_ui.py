@@ -9,8 +9,8 @@ import tkinter as tk
 import poe2_class_symbols as classes
 from poe2_overlay_theme_art import mix_color
 from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, _last_segment, is_passive, mechanic_group
-from ui_kit import (Action, Card, Check, Column, Section, Select, Split, StatBlock, Style, Switch, Tab, TabBar,
-                    Table, ToolWindow)
+from ui_kit import (Action, Card, Check, Column, IconButton, Section, Select, Split, StatBlock, Style, Switch, Tab,
+                    TabBar, Table, ToolWindow)
 
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
@@ -71,7 +71,9 @@ class _Window:
 
 
 class PlaytimeTimers(_Window):
-    """A small bar: act, active time, passive time. Click opens the analysis, right click offers to hide it."""
+    """A small bar: act, active time, passive time. Click opens the analysis; the gear (and a right click) opens the
+    settings: analysis, character, timers, the original overlay, quitting. The bar always stays on screen, with only
+    "⏱" and the gear while there is nothing to count or the timers are switched off, so quitting stays reachable."""
 
     def __init__(self, app, live):
         super().__init__(app)
@@ -86,10 +88,16 @@ class PlaytimeTimers(_Window):
         self.act = self.label(self.frame, "", self.muted(), 9, "bold", padx=self.px(6))
         self.active = self.label(self.frame, "", ACTIVE, 10, "bold", padx=self.px(4))
         self.passive = self.label(self.frame, "", PASSIVE, 10, "bold", padx=self.px(6))
-        for widget in (self.who, self.act, self.active, self.passive):
+        self.idle = self.label(self.frame, "⏱", self.muted(), 10, padx=self.px(6))   # shown while nothing counts
+        self.counters = (self.who, self.act, self.active, self.passive)
+        # The gear has its own click: it neither drags the bar nor opens the analysis.
+        self.gear = IconButton(self.frame, self.style, "⚙", self._gear, tip="Einstellungen", size=10, padx=5)
+        self.gear.pack(side="right")
+        for widget in self.counters:
             widget.pack(side="left")
+        self.compact = False
         self._drag = None
-        for widget in (self.frame, self.who, self.act, self.active, self.passive):
+        for widget in (self.frame, self.idle, *self.counters):
             widget.bind("<ButtonPress-1>", self._press)
             widget.bind("<B1-Motion>", self._move)
             widget.bind("<ButtonRelease-1>", self._release)
@@ -140,9 +148,8 @@ class PlaytimeTimers(_Window):
             import logging
             logging.exception("Charakter-Abfrage fehlgeschlagen.")
         now = self.live.current() if self.visible_wanted() else None
-        if now is None:
-            self.win.withdraw()
-        else:
+        self._compact(now is None)
+        if now is not None:
             name, seg, active, passive = now
             confirmed = getattr(self.live, "confirmed", lambda: None)() == name
             symbol = classes.symbol(self.win, getattr(self.live, "ascendancy", lambda _n: "")(name), self.px(16))
@@ -155,13 +162,26 @@ class PlaytimeTimers(_Window):
                 self.act.configure(text=SEGMENT_LABELS[seg][self.app.language == "en"])
                 self.active.configure(text="⚔ " + clock(active))
                 self.passive.configure(text="⌂ " + clock(passive))
+        if getattr(self.app, "visible", True):
             if not self.win.winfo_viewable():
                 x, y = self.app.prefs.get("playtime_timer_pos") or (self.win.winfo_screenwidth() // 2 - self.px(120),
                                                                    self.px(6))
                 self.win.geometry(f"+{int(x)}+{int(y)}")
                 self.win.deiconify()
             self.win.lift()
+        else:
+            self.win.withdraw()
         self.job = self.win.after(1000, self.tick)
+
+    def _compact(self, compact):
+        """Nothing to count (timers off, no character yet): only "⏱" and the gear stay."""
+        if compact == self.compact:
+            return
+        self.compact = compact
+        for widget in (self.idle, *self.counters):
+            widget.pack_forget()
+        for widget in ((self.idle,) if compact else self.counters):
+            widget.pack(side="left")
 
     def _press(self, event):
         self._drag = (event.x_root, event.y_root, self.win.winfo_x(), self.win.winfo_y(), False)
@@ -181,16 +201,28 @@ class PlaytimeTimers(_Window):
         else:
             self.open_analysis()
 
-    def _menu(self, event):
-        menu = tk.Menu(self.win, tearoff=False)      # built anew: switches show their current state
+    def settings_menu(self):
+        """The settings, for the gear and the right click; built anew, so switches show their current state."""
+        theme = self.theme
+        menu = tk.Menu(self.win, tearoff=False, bg=theme.panel, fg=theme.text, activebackground=theme.active,
+                       activeforeground=theme.accent, selectcolor=theme.accent, font=self.font(9))
         menu.add_command(label="Spielzeit-Analyse öffnen", command=self.open_analysis)
         menu.add_command(label="Charakter wählen …", command=lambda: self.ask("start"))
-        menu.add_command(label="Timer ausblenden", command=lambda: self.set_visible(False))
+        if self.app.prefs.get("playtime_timers", True) is not False:
+            menu.add_command(label="Timer ausblenden (nur ⏱ und ⚙ bleiben)", command=lambda: self.set_visible(False))
+        else:
+            menu.add_command(label="Timer einblenden", command=lambda: self.set_visible(True))
         if getattr(self.app, "original", None) is not None:      # the tools as their own program: their switches
             from poe2_character_prompt import add_tool_entries
             menu.add_separator()
             add_tool_entries(menu, self.app)
-        menu.tk_popup(event.x_root, event.y_root)
+        return menu
+
+    def _menu(self, event):
+        self.settings_menu().tk_popup(event.x_root, event.y_root)
+
+    def _gear(self):
+        self.settings_menu().tk_popup(self.gear.winfo_rootx(), self.gear.winfo_rooty() + self.gear.winfo_height())
 
     def open_analysis(self):
         if self.window is None or not self.window.alive():

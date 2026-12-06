@@ -18,6 +18,11 @@ def labels(widget):
     return found
 
 
+def werkzeuge_offscreen():
+    from ui_kit import OFFSCREEN
+    return OFFSCREEN
+
+
 class ToolsAppTest(unittest.TestCase):
     """The tools as their own program: everything they need without the original overlay."""
 
@@ -103,6 +108,33 @@ class ToolsAppTest(unittest.TestCase):
         self.assertTrue(any("Suchtext dieser Phase kopieren" in text for text in texts), texts)
         self.assertTrue(window.phase_note.startswith("Phase:"))
         window.close()
+
+    def test_the_timer_bar_has_a_gear_with_quitting_even_without_timers(self):
+        from poe2_playtime_ui import PlaytimeTimers
+
+        class Live:
+            ready = False
+
+            def current(self, now=None):
+                return None
+
+        self.app.prefs["playtime_timer_pos"] = [werkzeuge_offscreen(), werkzeuge_offscreen()]   # never on screen
+        timers = PlaytimeTimers(self.app, Live())
+        self.assertEqual(timers.gear.cget("text"), "⚙")
+        self.assertTrue(timers.compact)                                   # nothing to count: only ⏱ and the gear
+        menu = timers.settings_menu()
+        labels = [menu.entrycget(index, "label") for index in range(menu.index("end") + 1)
+                  if menu.type(index) != "separator"]
+        self.assertIn("Werkzeuge beenden", labels)
+        self.assertIn("Original-Overlay (Kampagnen-Guide) dazu", labels)
+        self.app.prefs["playtime_timers"] = False
+        labels = [timers.settings_menu().entrycget(index, "label") for index in range(menu.index("end") + 1)
+                  if menu.type(index) != "separator"]
+        self.assertIn("Timer einblenden", labels)
+        self.app.prefs.pop("playtime_timers")
+        self.app.prefs.pop("playtime_timer_pos")
+        timers.win.after_cancel(timers.job)
+        timers.win.destroy()
 
     def test_bonus_hint_text_for_a_bonus_area(self):
         import server
