@@ -12,7 +12,7 @@ from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, is_passive, mecha
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
 DEATH = "#ff907f"
-SLOW = "#ff5a4a"           # the longest times in a table turn this red
+FAST = "#5fdc6a"           # the shortest times in a table turn this green; long ones stay plain
 MILESTONE_ICONS = {"created": "★", "ascend": "⬆", "first_map": "◆", "bonus": "✚", "pinnacle": "♛"}
 CAMPAIGN = tuple(key for key in SEGMENTS if key != "endgame")
 
@@ -25,6 +25,15 @@ def clock(seconds):
 def short(seconds):
     minutes = int(seconds // 60)
     return f"{minutes // 60}:{minutes % 60:02d} h" if minutes >= 60 else f"{minutes} min"
+
+
+def _green(values, index):
+    """0..1: how much greener than the plain text this time is (shortest of the table = 1, longest = 0)."""
+    counted = [value for value in values if value >= 60]
+    value = values[index]
+    if value < 60 or len(counted) < 2 or max(counted) == min(counted):
+        return 0.0
+    return (max(counted) - value) / (max(counted) - min(counted))
 
 
 class _Window:
@@ -287,8 +296,9 @@ class PlaytimeWindow(_Window):
         return row
 
     def _table(self, parent, heads, rows, *, heat=None, colors=None):
-        """A small grid: first column left, the rest right. `heat` = (column, [0..1 per row]): only that time value
-        is coloured, from the normal text colour (short) to red (the longest in the table)."""
+        """A small grid: first column left, the rest right. `heat` = (column, [seconds per row]): only that time
+        value is coloured, green for the shortest in the table, fading to the plain text colour for the longest.
+        Under a minute stays plain: an area left at once is no achievement."""
         theme = self.theme
         grid = tk.Frame(parent, bg=theme.panel)
         grid.pack(fill="x")
@@ -301,7 +311,7 @@ class PlaytimeWindow(_Window):
                 if callable(color):
                     color = color(values)
                 if heat and column == heat[0]:
-                    color = mix_color(theme.text, SLOW, max(0.0, min(1.0, heat[1][row - 1])))
+                    color = mix_color(theme.text, FAST, _green(heat[1], row - 1))
                 self.label(grid, str(value), color, 9, anchor="w" if column == 0 else "e").grid(
                     row=row, column=column, sticky="ew", ipadx=self.px(4))
         return grid
@@ -338,12 +348,11 @@ class PlaytimeWindow(_Window):
             span += f" bis {datetime.fromtimestamp(done):%d.%m. %H:%M}" if done else " bis heute"
             self.label(line, f"   {span}", self.muted(), 9).pack(side="left")
         rows = sorted(stats.areas.items(), key=lambda kv: -(kv[1].active + kv[1].passive))
-        longest = max((area.active for _, area in rows), default=0) or 1
         values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
                    short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows[:28]]
         towns = {name for name, area in rows if is_passive(area.area_id)}
         self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "⌂ passiv", "☠"), values,
-                    heat=(3, [0 if name in towns else area.active / longest for name, area in rows[:28]]),
+                    heat=(3, [0 if name in towns else area.active for name, area in rows[:28]]),
                     colors={0: lambda v: PASSIVE if v[0] in towns else self.theme.text, 5: DEATH})
         if len(rows) > 28:
             self.label(parent, f"… und {len(rows) - 28} weitere Gebiete", self.muted(), 8).pack(anchor="w")
@@ -396,14 +405,13 @@ class PlaytimeWindow(_Window):
             self.label(parent, "Keine Läufe mit diesem Filter unter den letzten 50.", self.muted(), 9).pack(anchor="w")
             return
         shown = runs[:22]
-        longest = max(run[3] for run in shown) or 1
         values = []
         for run in shown:
             tier = tier_of(run[2]) if run[6] in ("map", "special") else None
             values.append((f"{datetime.fromtimestamp(run[0]):%d.%m. %H:%M}  {run[1]}",
                            f"≈T{tier}" if tier else run[2], ", ".join(run[7]) or "–", short(run[3]), run[4] or ""))
         self._table(parent, ("Lauf", "Tier", "Mechanik", "⚔ aktiv", "☠"), values,
-                    heat=(3, [run[3] / longest for run in shown]), colors={4: DEATH, 2: self.muted()})
+                    heat=(3, [run[3] for run in shown]), colors={4: DEATH, 2: self.muted()})
 
     def _overviews(self, parent, char):
         totals = char.endgame
@@ -414,11 +422,10 @@ class PlaytimeWindow(_Window):
                 return
             self.label(parent, title, self.theme.accent, 9, "bold").pack(anchor="w", pady=(self.px(4), 0))
             average = [entry[1] / entry[0] if entry[0] else 0 for _, entry in entries]
-            longest = max(average) or 1
             values = [(label(name), entry[0], short(entry[1] / entry[0]) if entry[0] else "–", entry[2] or "")
                       for name, entry in entries]
             self._table(parent, ("", "Läufe", "Ø Zeit", "☠"), values,
-                        heat=(2, [value / longest for value in average]), colors={3: DEATH})
+                        heat=(2, average), colors={3: DEATH})
 
         if group in ("all", "kind"):
             tiers = sorted(totals["tier"].items(), key=lambda kv: -kv[0])
