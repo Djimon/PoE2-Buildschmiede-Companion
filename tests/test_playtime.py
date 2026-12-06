@@ -271,7 +271,7 @@ class PlaytimeTest(unittest.TestCase):
         self.assertIn("Begegnung: The Arbiter of Ash (The Burning Monolith)", texts)
         self.assertIn("Besiegt: Kulemak (+6 Abyss-Atlaspunkte)", texts)
         self.assertFalse(any("Sondar" in text for text in texts))         # Sondar outside a boss arena is no fight
-        self.assertTrue(any(kind == "bonus" and "Genesis Tree Ring" in text for _, kind, text in char.milestones))
+        self.assertFalse(any("Genesis Tree" in text for _, _, text in char.milestones))   # atlas tree: no bonus
 
     def test_league_hubs_are_no_runs(self):
         from poe2_playtime import run_kind

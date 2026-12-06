@@ -467,6 +467,8 @@ class Tracker:
         if char is None or self.foreign:
             return
         count = 1 if count == "a" else int(count)
+        if kind.startswith("Genesis Tree"):    # points of the atlas's Genesis Tree: no permanent bonus (user's call)
+            return
         if atlas := ATLAS_POINTS.match(kind):
             boss = PINNACLE_BOSSES.get(atlas[1], atlas[1])
             char.milestone(ts, "pinnacle", f"Besiegt: {boss} (+{count} {atlas[1]}-Atlaspunkte)")
