@@ -20,7 +20,7 @@ from poe2_crafting_view import (BuildGoal, LaterGoal, ROMAN, applicable_omens, b
                                 stage_families, tier_values)
 from poe2_item_capture import append_log, capture_item, return_focus
 from poe2_overlay_theme_art import mix_color
-from ui_kit import Action, Check, Section, Split, Tab, TabBar, ToolWindow
+from ui_kit import Action, Button, Check, Section, Select, Split, Tab, TabBar, ToolWindow
 
 RARE = "#f3d36b"
 MAGIC = "#8ea8ff"
@@ -188,6 +188,7 @@ class CraftingWindow(ToolWindow):
                 return BuildGoal(reason="Kein Build geladen.")
             level, basis = self._character_level()
             stage = companion.stage_for_level(build, level)
+            self.stage = stage
             chosen = companion.build_id == build.get("id") and companion.stage_id == stage.get("id")
             self.phase_note = f"Phase: {self._stage_name(stage)} · " + (
                 "im Build-Guide gewählt" if chosen else basis)
@@ -210,6 +211,10 @@ class CraftingWindow(ToolWindow):
     def _character_level(self):
         """(level, why). The game log or a manual entry knows the level; without them, estimate it from the
         area, so an endgame character is not compared with the build's first phase."""
+        live = getattr(self.app, "character_level", None)
+        known = live() if callable(live) else None
+        if known:                                   # the tools' own reading of the game log
+            return int(known[0]), f"Charakterstufe {int(known[0])} ({known[1]}, aus dem Spiel-Log)"
         state = getattr(self.app, "state", {}) or {}
         check = state.get("levelCheck", {})
         known = check.get("characterLevel") or state.get("progress", {}).get("level")
@@ -423,6 +428,14 @@ class CraftingWindow(ToolWindow):
         banner.pack(fill="x", pady=(0, self.px(8)))
         self.label(banner, fit.headline, color, 12, "bold", heading=True, wraplength=self.px(400), justify="left",
                    bg=banner.cget("bg"), padx=self.px(10), pady=self.px(8)).pack(anchor="w")
+        builds = getattr(self.app, "builds", None)
+        if builds is not None:                      # the tools as their own program choose the build here
+            row = tk.Frame(box, bg=theme.panel)
+            row.pack(fill="x")
+            self.label(row, "Build:", self.muted(), 8).pack(side="left")
+            current = builds.current_build()
+            Select(row, self.style, builds.options(), current["id"] if current else "", self._choose_build,
+                   size=8).pack(side="left")
         if self.goal.source:
             self.label(box, f"Verglichen mit: {self.goal.source}" + (f" ({self.goal.base})" if self.goal.base else ""),
                        self.muted(), 8, wraplength=self.px(400), justify="left").pack(anchor="w")
@@ -456,6 +469,50 @@ class CraftingWindow(ToolWindow):
             self.label(box, "✓ Build-Mod da  ·  ~ richtige Gruppe, Tier zu niedrig  ·  ★ erst später im Build  ·  ✗ fehlt. "
                        "Verglichen wird mit dem geplanten Item deiner aktuellen Build-Phase.", self.muted(), 8,
                        wraplength=self.px(400), justify="left").pack(anchor="w", pady=(self.px(8), 0))
+        self._phase_search(box)
+
+    def _choose_build(self, build_id):
+        self.app.save_preferences(build=build_id)
+        if self.item is not None:
+            self.goal = self._build_goal(self.item)
+        self.redraw()
+
+    def _phase_search(self, parent):
+        """One search text for the in-game search (Strg+F) at vendors and in the stash: every item with a modifier
+        this build phase plans lights up."""
+        stage = getattr(self, "stage", None)
+        if not stage:
+            return
+        try:
+            from poe2_build_loadout import stage_loadout
+            from poe2_build_loadout_ui import _gear_record
+            from poe2_build_regex import cached_phase_regex
+            from poe2_regex import LIMIT, query_length
+            gear = {slot.slot: _gear_record(slot) for slot in stage_loadout(stage, self.app.language).items}
+            result = cached_phase_regex(gear, "en" if self.app.language == "en" else "de")
+        except Exception:
+            return
+        if not result.query:
+            return
+        line = tk.Frame(parent, bg=self.theme.panel)
+        line.pack(fill="x", pady=(self.px(10), 0))
+        status = self.label(line, "", GOOD, 8)
+
+        def copy():
+            try:
+                self.win.clipboard_clear()
+                self.win.clipboard_append(result.query)
+                status.configure(text="Kopiert: im Spiel mit Strg+F einfügen", fg=GOOD)
+            except tk.TclError:
+                status.configure(text="Kopieren fehlgeschlagen", fg=BAD)
+
+        Button(line, self.style, "⌕  Suchtext dieser Phase kopieren", copy, tone="accent", size=9).pack(side="left")
+        notes = [f"{query_length(result.query)}/{LIMIT} Zeichen", f"{len(result.mods)} Mods"]
+        if result.dropped:
+            notes.append("weggelassen: " + ", ".join(result.dropped))
+        self.label(line, "  " + " · ".join(notes), self.muted(), 8, wraplength=self.px(260),
+                   justify="left").pack(side="left")
+        status.pack(side="left", padx=(self.px(6), 0))
 
     def _currency_bar(self, parent):
         theme = self.theme

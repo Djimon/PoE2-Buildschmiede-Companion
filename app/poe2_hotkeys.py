@@ -20,11 +20,7 @@ HUD_HOTKEYS = {1: ("HUD anzeigen / verbergen", "F8"), 2: ("HUD bearbeiten", "F9"
                12: ("Maus bei gesperrtem HUD durchlassen", ""),
                13: ("Item prüfen öffnen", ""), 14: ("Marktpreise öffnen", ""),
                15: ("Atlas öffnen", ""), 16: ("Build-Guide öffnen", ""),
-               17: ("Zurück im Runbook", ""), 18: ("Zweitmonitor-Modus umschalten", ""),
-               # Eigene Erweiterung auf Platz 99, damit neue Plätze aus dem Original nicht mit ihm kollidieren.
-               97: ("Spielzeit-Analyse", ""),
-               98: ("Passt das Item zum Build?", "Strg+Alt+B"),
-               99: ("Crafting-Check", "Strg+Alt+E")}
+               17: ("Zurück im Runbook", ""), 18: ("Zweitmonitor-Modus umschalten", "")}
 
 TIMER_HOTKEY_ACTIONS = {5, 6, 7}
 ADVANCED_HOTKEY_ACTIONS = {13, 14, 15, 16, 17, 18}

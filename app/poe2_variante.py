@@ -1,17 +1,10 @@
-"""What this Runbook variant adds when the Campaign tab is hidden under Options -> In-game view.
+"""The permanent-bonus hint of the Runbook tools: which campaign areas hold a permanent bonus, and its text.
 
-Hiding the tab there only removed its button: start, "back" and "collapse" still opened the campaign. With the tab
-hidden, the campaign counts as switched off; only areas with a permanent bonus still get a short, glowing hint.
+Shown by poe2_bonus_hint.BonusHint, a window of the tools' own (the original overlay is not changed).
 """
 
 BONUS_HINT_MS = 15000      # how long the hint stays
 BONUS_BLINKS = 6           # colour changes while it lights up
-
-
-def campaign_hidden(prefs, experience_level=""):
-    """The Campaign tab is hidden in the in-game view settings (not offered for "I'm new to PoE 2")."""
-    hidden = prefs.get("hidden_hud_tabs", ()) if isinstance(prefs, dict) else ()
-    return experience_level != "first_steps" and "quest" in hidden
 
 
 def permanent_bonuses(clues):

@@ -17,10 +17,35 @@ import tkinter as tk
 from poe2_build_art import build_icon
 import poe2_class_symbols as classes
 from poe2_playtime import SEGMENT_LABELS, _last_segment
-from ui_kit import Action, Button, Card, Select, ToolWindow
+from ui_kit import Action, Button, Card, IconButton, Select, ToolWindow
 
 NEW = ""                      # the "new character" choice
 LOGIN_TIMEOUT_MS = 90_000     # the small question disappears on its own; the proposal then stays
+
+
+def add_tool_entries(menu, app):
+    """The tools' switches in a menu (the gear here, the timers' right click): the original overlay, the bonus
+    hint, quitting. Only where the tools run as their own program."""
+    original = getattr(app, "original", None)
+    if original is None:
+        return
+    shown = tk.BooleanVar(menu, original.running() or app.prefs.get("original_overlay") is True)
+    menu.add_checkbutton(label="Original-Overlay (Kampagnen-Guide) dazu", variable=shown,
+                         command=lambda: original.set(shown.get()))
+    hint = tk.BooleanVar(menu, app.prefs.get("bonus_hint", True) is not False)
+    menu.add_checkbutton(label="Hinweis bei dauerhaften Boni", variable=hint,
+                         command=lambda: app.save_preferences(bonus_hint=hint.get()))
+    menu.add_separator()
+    menu.add_command(label="Werkzeuge beenden", command=app.quit)
+    menu._variables = (shown, hint)             # keep the variables alive as long as the menu
+
+
+def tool_menu(app, widget):
+    theme = app.theme
+    menu = tk.Menu(widget, tearoff=False, bg=theme.panel, fg=theme.text, activebackground=theme.active,
+                   activeforeground=theme.accent, selectcolor=theme.accent)
+    add_tool_entries(menu, app)
+    menu.tk_popup(widget.winfo_rootx(), widget.winfo_rooty() + widget.winfo_height())
 
 
 def duration(seconds):
@@ -113,10 +138,15 @@ class CharacterPrompt(ToolWindow):
         Select(side, style, options, self.choice, self._pick).pack(anchor="e")
         Button(side, style, "✓  Ja, weiter", self._confirm, tone="good").pack(anchor="e", pady=(self.px(10), 0))
         if big:
-            self.label(outer, "Das Spiel-Log nennt deinen Charakter erst beim nächsten Level-up. Mit deiner Bestätigung "
+            foot = tk.Frame(outer, bg=style.panel)
+            foot.pack(fill="x", padx=self.px(14), pady=(0, self.px(10)))
+            if getattr(self.app, "original", None) is not None:      # the gear: switches of the tools
+                gear = IconButton(foot, style, "⚙", lambda: tool_menu(self.app, gear), size=14, padx=2,
+                                  tip="Einstellungen: Original-Overlay, Bonus-Hinweis, Beenden")
+                gear.pack(side="right", anchor="s")
+            self.label(foot, "Das Spiel-Log nennt deinen Charakter erst beim nächsten Level-up. Mit deiner Bestätigung "
                        "zählt ab diesem Login jede Map für den richtigen. Ändern: Rechtsklick auf die Timer.",
-                       style.muted, 8, wraplength=self.px(520), justify="left").pack(
-                anchor="w", padx=self.px(14), pady=(0, self.px(10)))
+                       style.muted, 8, wraplength=self.px(480), justify="left").pack(side="left", anchor="w")
 
     def _picture(self, ascendancy, big):
         """The portrait: the ascendancy's once ascended, before that the base class's (the round class picture

@@ -1,0 +1,86 @@
+import sys
+import tempfile
+import tkinter as tk
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+
+import poe2_werkzeuge as werkzeuge  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shared_tk  # noqa: E402
+
+
+def labels(widget):
+    found = [widget] if isinstance(widget, tk.Label) else []
+    for child in widget.winfo_children():
+        found += labels(child)
+    return found
+
+
+class ToolsAppTest(unittest.TestCase):
+    """The tools as their own program: everything they need without the original overlay."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        try:
+            cls.app = werkzeuge.ToolsApp(Path(cls.folder.name), root=shared_tk.root())
+        except tk.TclError as error:
+            cls.folder.cleanup()
+            raise unittest.SkipTest(str(error))
+
+    @classmethod
+    def tearDownClass(cls):
+        for child in cls.app.root.winfo_children():
+            child.destroy()
+        cls.folder.cleanup()
+
+    def test_hotkeys_of_their_own(self):
+        bindings = werkzeuge.key_bindings({"crafting": "Strg+Alt+E", "fit": "Strg+Alt+B", "playtime": ""})
+        self.assertEqual(sorted(bindings), [1, 2])                         # an empty key is no binding
+        with self.assertRaises(ValueError):
+            werkzeuge.key_bindings({"crafting": "Strg+Alt+E", "fit": "Strg+Alt+E"})
+        self.assertEqual(self.app.keys[99], "Strg+Alt+E")                 # the crafting window's hotkey label
+
+    def test_theme_fonts_and_builds_without_the_original(self):
+        self.assertIn(self.app.theme_name, self.app.themes)
+        self.assertTrue(self.app.theme_font(heading=True))
+        build = self.app.builds.current_build()
+        self.assertIsNotNone(build)
+        stage = self.app.builds.stage_for_level(build, 70)
+        self.assertIn(stage, build["stages"])
+
+    def test_settings_are_the_tools_own(self):
+        self.app.save_preferences(original_overlay=False, bonus_hint=True)
+        saved = werkzeuge.ToolsApp._read(Path(self.folder.name) / werkzeuge.PREFS_FILE)
+        self.assertEqual((saved["original_overlay"], saved["bonus_hint"]), (False, True))
+
+    def test_crafting_and_fit_window_with_the_phase_search(self):
+        from poe2_crafting_item import parse_item
+        from poe2_crafting_window import CraftingWindow
+        item = parse_item((Path(__file__).parent / "fixtures" / "rare_boots_en.txt").read_text(encoding="utf-8"))
+        self.app.save_preferences(build="varashta-archon")      # chosen in the tools, not in the original
+        self.assertEqual(self.app.builds.current_build()["id"], "varashta-archon")
+        window = CraftingWindow(self.app)
+        window.view = "fit"
+        window.item, window.message = item, ""
+        window.goal = window._build_goal(item)
+        window.redraw()                                    # built, but not shown: no window on screen
+        texts = [label.cget("text") for label in labels(window.win)]
+        self.assertTrue(any("Suchtext dieser Phase kopieren" in text for text in texts), texts)
+        self.assertTrue(window.phase_note.startswith("Phase:"))
+        window.close()
+
+    def test_bonus_hint_text_for_a_bonus_area(self):
+        import server
+        import poe2_variante as variante
+        from poe2_bonus_hint import area_clues
+        state = server.load_state()
+        bonus = variante.permanent_bonuses(server.BUNDLED_CLUES.values())[0]
+        zone = (bonus.get("zoneMatch") or [bonus.get("zone")])[0]
+        self.assertTrue(variante.bonus_hint(area_clues(state, zone)), zone)
+
+
+if __name__ == "__main__":
+    unittest.main()

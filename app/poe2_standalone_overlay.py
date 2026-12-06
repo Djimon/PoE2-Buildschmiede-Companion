@@ -33,7 +33,6 @@ from poe2_endgame_atlas_ui import ATLAS_TABS, EndgamePanel
 from poe2_experience import (DEFAULT_GUIDE_MODE, EXPERIENCE_LEVELS, campaign_view_mode, experience_allows,
                              focus_detail_mode, saved_experience)
 from poe2_feedback import feedback_url
-import poe2_variante as variante
 from poe2_focus_route import focus_view, focus_zone_key
 from poe2_game_panels import BOSS_FIGHT, CONTROLLER_PANEL, CONTROLLER_PANEL_NAME, GamePanelDetection, PANEL_NAMES, PANEL_STATUS
 from poe2_game_settings_ui import render_game_settings, render_settings_panel
@@ -708,9 +707,7 @@ class GuideWindow:
 
     def section_available(self, section):
         if section == "quest":
-            # Hidden under Options -> In-game view, the campaign is off: start, back and collapse go elsewhere.
-            return self.welcome_sample is not None or not variante.campaign_hidden(self.app.prefs,
-                                                                                   self.experience_level)
+            return True
         if section == "build":
             return self.allows("campaign_tools") or (self.welcome_sample is None
                                                     and self.companion.current_build() is not None)
@@ -1261,7 +1258,7 @@ class GuideWindow:
             self.endgame_mode = False
             self.endgame_history.clear()
         if not self.section_available(self.guide_section):
-            self.guide_section = self._home_section()
+            self.guide_section = "quest"
         if not self.section_available("lookup") or not self.lookup_category_available(self.lookup_category):
             if self.lookup_dialog:
                 self.lookup_dialog.destroy()
@@ -1688,8 +1685,7 @@ class GuideWindow:
         if self.feedback_job:
             self.window.after_cancel(self.feedback_job)
         self.lock_reminder_visible = False
-        self.feedback.configure(text=message, width=0, wraplength=0, fg=self.theme.accent, bg=self.theme.control,
-                                font=self.ui_font(9))
+        self.feedback.configure(text=message, width=0, wraplength=0)
         self.feedback.grid(row=self._hud_row(5), column=0, sticky="w", pady=(0, 3))
         if self.layout.top_bar:
             self._fit_objective_bar()
@@ -1720,8 +1716,7 @@ class GuideWindow:
             if self.lock_reminder_visible and self.feedback.winfo_manager() and self.feedback.cget("text") == message:
                 return
             self.lock_reminder_visible = True
-            self.feedback.configure(text=message, width=1, anchor="w", justify="left", fg=self.theme.accent,
-                                    bg=self.theme.control, font=self.ui_font(9))
+            self.feedback.configure(text=message, width=1, anchor="w", justify="left")
             self.feedback.grid(row=self._hud_row(5), column=0, sticky="ew", pady=(0, 3))
         elif self.lock_reminder_visible:
             self.lock_reminder_visible = False
@@ -2768,72 +2763,25 @@ class GuideWindow:
             self._style_tabs()
             self.refresh_guide()
 
-    def _home_section(self):
-        """The campaign, or the first other tab while the act and quest help is switched off."""
-        return next((section for section in ("quest", "build", "lookup", "endgame") if self.section_available(section)),
-                    "lookup")
-
     def _main_home(self):
         if self.endgame_mode:
             self._open_endgame_home()
         else:
-            self.select_guide_section(self._home_section())
+            self.select_guide_section("quest")
 
     def _return_to_campaign(self):
         self.endgame_mode = False
         self.endgame_history.clear()
         if self.objective_details and self.guide_section != "quest":
             self.objective_details = False
-        self.select_guide_section(self._home_section())
+        self.select_guide_section("quest")
 
     def _collapse_vertical_reader(self):
         if self.showing_vertical_reader_close:
             self.search_origin = self.lookup_launch = None
             self.endgame_mode = False
             self.objective_details = False
-            self.select_guide_section(self._home_section(), preserve_lookup=True)
-
-    def _variant_bonus_hint(self, state, zone):
-        """With the act and quest help off, only areas with a permanent bonus get a short, glowing hint."""
-        if not self.welcome_sample and not self.section_available(self.guide_section):
-            self.guide_section = self._home_section()   # e.g. at startup, when the campaign tab is switched off
-            self._layout_controls()
-            self._style_tabs()
-        if self.welcome_sample or zone == getattr(self, "bonus_hint_zone", None):
-            return
-        self.bonus_hint_zone = zone
-        if not variante.campaign_hidden(self.app.prefs, self.experience_level):
-            return
-        text = variante.bonus_hint(area_clues(state, zone), self.display_language == "en")
-        if text:
-            self.show_bonus_hint(text)
-
-    def show_bonus_hint(self, text):
-        if self.feedback_job:
-            self.window.after_cancel(self.feedback_job)
-        self.lock_reminder_visible = False
-        self.feedback.configure(text=text, width=1, anchor="w", justify="left", fg=self.theme.text,
-                                bg=self.section_color(SUCCESS), font=self.ui_font(10, "bold"))
-        self.feedback.grid(row=self._hud_row(5), column=0, sticky="ew", pady=(0, 3))
-        self.feedback.configure(wraplength=max(self.layout.px(220), self.shell.winfo_width() - self.layout.px(16)))
-        if self.layout.top_bar:
-            self._fit_objective_bar()
-
-        def blink(step=0):
-            if step >= variante.BONUS_BLINKS:
-                self.feedback.configure(bg=self.section_color(SUCCESS), fg=self.theme.text)
-                self.feedback_job = self.window.after(variante.BONUS_HINT_MS, self._clear_bonus_hint)
-                return
-            on = step % 2 == 0
-            self.feedback.configure(bg=self.section_color(SUCCESS) if on else self.theme.control,
-                                    fg=self.theme.text if on else self.section_color(SUCCESS))
-            self.feedback_job = self.window.after(280, lambda: blink(step + 1))
-
-        blink()
-
-    def _clear_bonus_hint(self):
-        self.feedback.configure(fg=self.theme.accent, bg=self.theme.control, font=self.ui_font(9))
-        self._clear_feedback()
+            self.select_guide_section("quest", preserve_lookup=True)
 
     def _open_endgame_home(self):
         self.endgame_history.clear()
@@ -3442,7 +3390,6 @@ class GuideWindow:
                 self._draw_header()
         progress = state.get("progress", {})
         zone = str(progress.get("currentAct", "") or "")
-        self._variant_bonus_hint(state, zone)
         title = CATALOG.get("areas", {}).get(zone.casefold().removeprefix("the "), {}).get(self.display_language, zone)
         if self.welcome_sample:
             title = f"{APP_NAME} · Preview" if self.display_language == "en" else f"{APP_NAME} · Vorschau"
@@ -6630,8 +6577,6 @@ class StandaloneOverlay:
         self.market = MarketStore(directory)
         self.build_import_store = BuildImportStore(directory)
         self.build_import_interface = None
-        self.crafting_check = None
-        self.playtime = self.playtime_timers = None
         self._lexicon_snapshot = (None, None)
         self.term_tips = TermTooltips(self)
         self.bundled_plans = bundled_plans()
@@ -6654,7 +6599,6 @@ class StandaloneOverlay:
             self.native.start_hotkeys(self.hotkeys)
         self.hotkey_job = self.root.after(35, self.poll_hotkeys)
         self.update_job = self.root.after(500, self.update)
-        self._start_playtime()
         self.panel_job = self.root.after(PANEL_POLL_MS, self.poll_game_panels)
 
     @property
@@ -6798,7 +6742,6 @@ class StandaloneOverlay:
             self.term_tips.hide()
         self.current.refresh_experience()
         self._refresh_speedrun_hud()
-        self._refresh_crafting_check()
         if self.native:
             self.native.configure_hotkeys(self._active_bindings(timer_bindings(self.keys)))
 
@@ -7486,12 +7429,6 @@ class StandaloneOverlay:
         self.mode = server.save_guide_mode(mode)
         self._sync_campaign_view_settings()
         self.sync_state()
-        self._refresh_crafting_check()
-
-    def _refresh_crafting_check(self):
-        window = self.crafting_check.window if self.crafting_check else None
-        if window is not None:
-            window.refresh()
 
     def select_build(self, build_id):
         try:
@@ -7719,41 +7656,12 @@ class StandaloneOverlay:
                     self.current._search_back()
                 elif action == 18 and self.welcome is None:
                     self.set_second_monitor_mode(not self.second_monitor_mode)
-                elif action == 99:
-                    self.open_crafting_check()
-                elif action == 98:
-                    self.open_crafting_check(view="fit")
-                elif action == 97:
-                    self.open_playtime()
         except queue.Empty:
             pass
         except (OSError, tk.TclError):
             logging.exception("Runbook-Tastenkürzel fehlgeschlagen.")
         if not self.closed:
             self.hotkey_job = self.root.after(35, self.poll_hotkeys)
-
-    def _start_playtime(self):
-        """Play time per act and area from Client.txt, read in the background; two timers on screen."""
-        try:
-            from poe2_playtime import LivePlaytime
-            from poe2_playtime_ui import PlaytimeTimers
-            self.playtime = LivePlaytime(lambda: server.find_client_log(server.get_location_config()),
-                                         self.directory / "playtime_logs",
-                                         self.directory / "playtime_choices.json").start()
-            self.playtime_timers = PlaytimeTimers(self, self.playtime)
-        except Exception:
-            logging.exception("Spielzeit-Auswertung konnte nicht starten.")
-
-    def open_playtime(self):
-        if self.playtime_timers is not None:
-            self.playtime_timers.open_analysis()
-
-    def open_crafting_check(self, view="craft"):
-        """Crafting-Check hotkey (default Strg+Alt+E): copy the hovered item from the game and show its crafting chances."""
-        if self.crafting_check is None:
-            from poe2_crafting_window import CraftingCheck
-            self.crafting_check = CraftingCheck(self)
-        self.crafting_check.trigger(view)
 
     def _open_hotkey_tab(self, section):
         if self.welcome is not None:
@@ -10627,8 +10535,6 @@ class StandaloneOverlay:
                 hidden.update(names)
             self.save_preferences(**{key: sorted(hidden)})
         guide = self.current
-        if key == "hidden_hud_tabs":
-            guide.bonus_hint_zone = None   # hiding the campaign shows the permanent-bonus hint for this area
         tabs = [name for name, _ in guide._nav_buttons()]
         if guide.guide_section in guide.tabs and guide.guide_section not in tabs:
             guide.select_guide_section(tabs[0] if tabs else "quest")

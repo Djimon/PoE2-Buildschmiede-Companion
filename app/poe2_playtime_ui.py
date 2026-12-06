@@ -93,10 +93,6 @@ class PlaytimeTimers(_Window):
             widget.bind("<B1-Motion>", self._move)
             widget.bind("<ButtonRelease-1>", self._release)
             widget.bind("<Button-3>", self._menu)
-        self.menu = tk.Menu(self.win, tearoff=False)
-        self.menu.add_command(label="Spielzeit-Analyse öffnen", command=self.open_analysis)
-        self.menu.add_command(label="Charakter wählen …", command=lambda: self.ask("start"))
-        self.menu.add_command(label="Timer ausblenden", command=lambda: self.set_visible(False))
         self.window = None
         self.prompt = None          # the "who plays?" window, if open
         self.asked = False          # the start screen was shown
@@ -185,7 +181,15 @@ class PlaytimeTimers(_Window):
             self.open_analysis()
 
     def _menu(self, event):
-        self.menu.tk_popup(event.x_root, event.y_root)
+        menu = tk.Menu(self.win, tearoff=False)      # built anew: switches show their current state
+        menu.add_command(label="Spielzeit-Analyse öffnen", command=self.open_analysis)
+        menu.add_command(label="Charakter wählen …", command=lambda: self.ask("start"))
+        menu.add_command(label="Timer ausblenden", command=lambda: self.set_visible(False))
+        if getattr(self.app, "original", None) is not None:      # the tools as their own program: their switches
+            from poe2_character_prompt import add_tool_entries
+            menu.add_separator()
+            add_tool_entries(menu, self.app)
+        menu.tk_popup(event.x_root, event.y_root)
 
     def open_analysis(self):
         if self.window is None or not self.window.alive():

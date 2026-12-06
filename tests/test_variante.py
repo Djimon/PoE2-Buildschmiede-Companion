@@ -7,17 +7,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import poe2_variante as variante  # noqa: E402
 
 
-class CampaignHiddenTest(unittest.TestCase):
-    def test_follows_the_in_game_view_setting(self):
-        self.assertFalse(variante.campaign_hidden({}, "maps"))
-        self.assertFalse(variante.campaign_hidden({"hidden_hud_tabs": ["endgame"]}, "maps"))
-        self.assertTrue(variante.campaign_hidden({"hidden_hud_tabs": ["quest"]}, "campaign"))
-
-    def test_beginners_always_keep_the_campaign(self):
-        # The in-game view settings do not offer hiding tabs for "I'm new to PoE 2".
-        self.assertFalse(variante.campaign_hidden({"hidden_hud_tabs": ["quest"]}, "first_steps"))
-
-
 class BonusHintTest(unittest.TestCase):
     CLUES = [
         {"id": "a1-manor-route", "kind": "Pflichtweg", "cue": "Weg zum Boss", "target": "Count Geonor"},

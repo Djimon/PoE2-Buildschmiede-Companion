@@ -7,6 +7,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shared_tk  # noqa: E402
 from ui_kit import (OFFSCREEN, Check, Column, ScrollArea, Section, Split, StatBlock, Style, Switch, Tab,  # noqa: E402
                     TabBar, Table, ToolWindow)
 
@@ -44,16 +46,11 @@ class KitTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         try:                              # one Tk for all tests: many in one process can fail on Windows
-            cls.root = tk.Tk()
+            cls.root = shared_tk.root()
         except tk.TclError as error:      # no display
             raise unittest.SkipTest(str(error))
-        cls.root.withdraw()
         cls.app = app_for(cls.root)
         cls.style = Style(cls.app)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.root.destroy()
 
     def setUp(self):
         # Tk delivers clicks only to shown widgets: a window far off screen

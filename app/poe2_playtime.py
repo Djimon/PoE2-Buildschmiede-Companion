@@ -722,6 +722,17 @@ class LivePlaytime:
             chars = [char for char in tracker.characters.values() if char.last_seen]
             return max(chars, key=lambda char: char.last_seen).name if chars else None
 
+    def area(self):
+        """(area name, area id, area level, part of the game) of the area played now, or None."""
+        with self.lock:
+            return self.tracker.area
+
+    def level(self, name):
+        """The highest level the logs show for this character (0 if unknown)."""
+        with self.lock:
+            return max((tracker.characters[name].level for tracker in (self.tracker, *self.extra)
+                        if name in tracker.characters), default=0)
+
     def ascendancy(self, name):
         """The class the log last named for this character (cheap: no merging of all characters)."""
         with self.lock:
