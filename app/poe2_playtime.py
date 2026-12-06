@@ -18,7 +18,7 @@ SEGMENT_LABELS = {"act1": ("Akt 1", "Act 1"), "act2": ("Akt 2", "Act 2"), "act3"
 GAP = 300                  # seconds; a longer silence in the log is a pause, not play
 LEVEL_MARKS = (65, 80, 90, 100)
 MAP_RUNS = 50              # endgame: the last map runs one by one; older ones only count in the totals per map
-STAYS = 200                # per act and the endgame: the last stays one by one, for the "Verlauf" view
+STAYS = 200                # endgame only: the last stays one by one for the "Verlauf" view; the campaign keeps all
 
 LINE = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) ")
 OPENING = "***** LOG FILE OPENING *****"
@@ -157,18 +157,21 @@ class SegmentStats:
     active: float = 0.0
     passive: float = 0.0
     areas: dict = field(default_factory=dict)        # area name -> AreaStats
-    # The last STAYS stays: [entered, name, area id, area level, active s, passive s, deaths]
+    # Stays one by one: [entered, name, area id, area level, active s, passive s, deaths]; `limit` keeps only the
+    # last ones (the endgame); the campaign is finite and keeps every stay.
     stays: list = field(default_factory=list)
+    limit: int | None = None
 
     def stay(self, ts, name, area_id, level):
         self.stays.append([ts, name, area_id, level, 0.0, 0.0, 0])
-        del self.stays[:-STAYS]
+        if self.limit:
+            del self.stays[:-self.limit]
 
     def current_stay(self, area_id):
         return self.stays[-1] if self.stays and self.stays[-1][2] == area_id else None
 
     def add_stays(self, stays):
-        self.stays = sorted(self.stays + [list(stay) for stay in stays], key=lambda stay: stay[0])[-STAYS:]
+        self.stays = sorted(self.stays + [list(stay) for stay in stays], key=lambda stay: stay[0])[-(self.limit or 0):]
 
 
 @dataclass
@@ -187,7 +190,7 @@ class Character:
     endgame: dict = field(default_factory=lambda: {"kind": {}, "level": {}, "mechanic": {}})
 
     def segment(self, key):
-        return self.segments.setdefault(key, SegmentStats())
+        return self.segments.setdefault(key, SegmentStats(limit=STAYS if key == "endgame" else None))
 
     def milestone(self, ts, kind, text):
         self.milestones.append((ts, kind, text))

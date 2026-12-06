@@ -381,6 +381,7 @@ class PlaytimeWindow(_Window):
         passive time. `keep(area_id)` filters the rows (endgame filters)."""
         theme = self.theme
         stats = char.segments[key]
+        everything = key != "endgame"            # the campaign is finite: every area and stay
         reached = next((ts for ts, kind, _ in char.milestones if kind == f"start:{key}"), None)
         done = next((ts for ts, kind, _ in char.milestones if kind == f"done:{key}"), None)
         line = tk.Frame(parent, bg=theme.panel)
@@ -414,34 +415,37 @@ class PlaytimeWindow(_Window):
             return (keep is None or keep(area_id)) and (show_towns or not is_passive(area_id))
 
         if order:
-            self._stays(parent, [stay for stay in reversed(stats.stays) if wanted(stay[2])], show_towns)
+            self._stays(parent, [stay for stay in reversed(stats.stays) if wanted(stay[2])], show_towns, everything)
             return
         rows = sorted(((name, area) for name, area in stats.areas.items() if wanted(area.area_id)),
                       key=lambda kv: -(kv[1].active + kv[1].passive))
+        cap = len(rows) if everything else 28
         if not rows:
             self.label(parent, "Keine Gebiete mit diesem Filter.", self.muted(), 9).pack(anchor="w")
             return
         towns = {name for name, area in rows if is_passive(area.area_id)}
         if show_towns:
             values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
-                       short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows[:28]]
+                       short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows[:cap]]
             self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "⌂ passiv", "☠"), values,
-                        heat=(3, [0 if name in towns else area.active for name, area in rows[:28]]),
+                        heat=(3, [0 if name in towns else area.active for name, area in rows[:cap]]),
                         colors={0: lambda v: PASSIVE if v[0] in towns else theme.text, 5: DEATH})
         else:   # no towns, so no passive column either
             values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
-                       area.deaths or "") for name, area in rows[:28]]
+                       area.deaths or "") for name, area in rows[:cap]]
             self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "☠"), values,
-                        heat=(3, [area.active for _, area in rows[:28]]), colors={4: DEATH})
-        if len(rows) > 28:
-            self.label(parent, f"… und {len(rows) - 28} weitere Gebiete", self.muted(), 8).pack(anchor="w")
+                        heat=(3, [area.active for _, area in rows[:cap]]), colors={4: DEATH})
+        if len(rows) > cap:
+            self.label(parent, f"… und {len(rows) - cap} weitere Gebiete", self.muted(), 8).pack(anchor="w")
 
-    def _stays(self, parent, stays, show_towns):
-        """Verlauf: each stay with the time it began, newest first (the last 200 per act / endgame are kept)."""
+    def _stays(self, parent, stays, show_towns, everything=False):
+        """Verlauf: each stay with the time it began, newest first. The campaign shows every stay; the endgame keeps
+        its last 200 and shows the newest 40."""
         if not stays:
             self.label(parent, "Keine Aufenthalte mit diesem Filter.", self.muted(), 9).pack(anchor="w")
             return
-        shown = stays[:40]
+        cap = len(stays) if everything else 40
+        shown = stays[:cap]
         towns = {index for index, stay in enumerate(shown) if is_passive(stay[2])}
         names = [f"{datetime.fromtimestamp(stay[0]):%d.%m. %H:%M}  {stay[1]}" for stay in shown]
         if show_towns:
@@ -455,8 +459,8 @@ class PlaytimeWindow(_Window):
                       for i, stay in enumerate(shown)]
             self._table(parent, ("Aufenthalt", "Stufe", "⚔ aktiv", "☠"), values,
                         heat=(2, [stay[4] for stay in shown]), colors={3: DEATH})
-        if len(stays) > 40:
-            self.label(parent, f"… und {len(stays) - 40} ältere Aufenthalte", self.muted(), 8).pack(anchor="w")
+        if len(stays) > cap:
+            self.label(parent, f"… und {len(stays) - cap} ältere Aufenthalte", self.muted(), 8).pack(anchor="w")
 
     def _view(self, mode):
         self.app.save_preferences(playtime_view=mode)

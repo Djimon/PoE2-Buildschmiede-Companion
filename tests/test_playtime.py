@@ -67,6 +67,17 @@ class PlaytimeTest(unittest.TestCase):
         areas = tracker.characters["Test"].segments["act1"].areas
         self.assertEqual((areas["Clearfell"].visits, areas["Clearfell"].active), (2, 360.0))   # the sum view
 
+    def test_campaign_keeps_every_stay_endgame_the_last(self):
+        from poe2_playtime import STAYS
+        rows = [("20:00:00", "OPEN"), *enter("20:00:00", 15, "G1_town", "Clearfell Encampment"),
+                ("20:00:01", ": Test (Druid) is now level 15")]
+        for index in range(STAYS + 30):                                     # back and forth: act 1, then a map
+            minute = f"{20 + index // 60:02d}:{index % 60:02d}"
+            rows += enter(minute + ":10", 16, "G1_3", "Clearfell") + enter(minute + ":40", 30, f"Map{index}", f"Map {index}")
+        segments = log(*rows).characters["Test"].segments
+        self.assertEqual(len(segments["act1"].stays), STAYS + 31)            # the campaign: all of them
+        self.assertEqual(len(segments["endgame"].stays), STAYS)              # the endgame: only the last
+
     def test_pause_and_game_restart_are_not_play(self):
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 30, "G2_1", "Vastiri Outskirts"),
                       ("20:00:10", ": Test (Druid) is now level 30"),
