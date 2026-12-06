@@ -15,64 +15,12 @@ import sys
 import tkinter as tk
 
 from poe2_build_art import build_icon
+import poe2_class_symbols as classes
 from poe2_playtime import SEGMENT_LABELS, _last_segment
 from ui_kit import Action, Button, Card, Select, ToolWindow
 
 NEW = ""                      # the "new character" choice
 LOGIN_TIMEOUT_MS = 90_000     # the small question disappears on its own; the proposal then stays
-
-
-def class_art(ascendancy):
-    """The picture for what the log calls the character's class: after the ascendancy its ascendancy's picture,
-    before it (or if there is no picture for it) the base class's."""
-    name = (ascendancy or "").strip()
-    if not name:
-        return None
-    base = name
-    try:
-        from poe2_game_build import interchange_ids
-        base = next((base for base, ascendant in interchange_ids()["ascendancies"].values()
-                     if ascendant.casefold() == name.casefold()), name)
-    except Exception:
-        pass
-    if base.casefold() != name.casefold() and _has_art(f"art/tree/{_slug(name)}.webp"):
-        return f"art/tree/{_slug(name)}.webp"
-    return f"art/classes/{base.casefold()}.webp"
-
-
-def _slug(name):
-    return name.casefold().replace(" ", "-")
-
-
-def _has_art(ref):
-    try:
-        from poe2_build_art import _pack
-        return ref in _pack()[1]["refs"]
-    except Exception:
-        return False
-
-
-def portrait(master, ref, size):
-    """The picture as a PhotoImage. Ascendancy pictures are kept almost transparent in the art pack (the website
-    lays them faintly under the ascendancy tree); as a portrait they are shown fully opaque."""
-    if not ref or not ref.startswith("art/tree/"):
-        return build_icon(master, ref, size)
-    root = master._root()
-    cache = root.__dict__.setdefault("_poe2_portraits", {})
-    if (ref, size) not in cache:
-        try:
-            from poe2_build_art import _pack, _pixels, _png, _resize
-            images = _pixels(_pack()[1]["refs"][ref], _pack)
-            source = max(images)
-            pixels = bytearray(images[source])
-            peak = max(pixels[3::4]) or 1
-            pixels[3::4] = bytes(min(255, value * 255 // peak) for value in pixels[3::4])
-            if source != size:
-                pixels = _resize(memoryview(pixels), source, size)
-            cache[(ref, size)] = tk.PhotoImage(master=root, data=_png(pixels, size), format="png")
-        except Exception:               # the art pack's format changed: the plain picture, faint as it is
-            return build_icon(master, ref, size)
-    return cache[(ref, size)]
 
 
 def duration(seconds):
@@ -133,10 +81,10 @@ class CharacterPrompt(ToolWindow):
         big = self.mode == "start"
         card = Card(body, style)
         card.pack(side="left", anchor="n")
-        image = self._picture(char.ascendancy if char else "", self.px(84 if big else 56))
+        image = self._picture(char.ascendancy if char else "", big)
         tk.Label(card, image=image, text="" if image else "?", bg=card.cget("bg"), fg=style.muted,
-                 font=style.font(20, "bold"), width=self.px(84 if big else 56) if image else 4,
-                 height=self.px(84 if big else 56) if image else 2).pack(padx=self.px(3), pady=self.px(3))
+                 font=style.font(20, "bold"), width=4 if image is None else 0,
+                 height=2 if image is None else 0).pack(padx=self.px(3), pady=self.px(3))
         info = tk.Frame(body, bg=style.panel)
         info.pack(side="left", fill="both", expand=True, padx=(self.px(12), 0))
         if char is None:
@@ -144,7 +92,8 @@ class CharacterPrompt(ToolWindow):
             self.label(info, "Die Zeit wird gehalten, bis der erste Level-up seinen Namen zeigt.", style.muted, 9,
                        wraplength=self.px(300), justify="left").pack(anchor="w", pady=(self.px(2), 0))
         else:
-            self.label(info, char.name, style.accent, 14 if big else 12, "bold", heading=True).pack(anchor="w")
+            self.label(info, f" {char.name}", style.accent, 14 if big else 12, "bold", heading=True,
+                       **self._symbol(char.ascendancy, 24 if big else 16)).pack(anchor="w")
             level = f"Level {char.level}" if char.level else "Level unbekannt"
             self.label(info, f"{char.ascendancy or 'Klasse unbekannt'} · {level}", style.text, 10).pack(anchor="w")
             where = _last_segment(char)
@@ -157,7 +106,8 @@ class CharacterPrompt(ToolWindow):
                            8).pack(anchor="w")
         names = sorted((name for name, c in characters.items() if c.last_seen or c.level),
                        key=lambda name: -characters[name].last_seen)
-        options = [(name, name) for name in names] + [(NEW, "＋ Neuer Charakter")]
+        options = [(name, name, classes.symbol(self.win, characters[name].ascendancy, 16)) for name in names]
+        options.append((NEW, "＋ Neuer Charakter"))
         side = tk.Frame(body, bg=style.panel)
         side.pack(side="right", anchor="n", padx=(self.px(14), 0))
         Select(side, style, options, self.choice, self._pick).pack(anchor="e")
@@ -168,12 +118,22 @@ class CharacterPrompt(ToolWindow):
                        style.muted, 8, wraplength=self.px(520), justify="left").pack(
                 anchor="w", padx=self.px(14), pady=(0, self.px(10)))
 
-    def _picture(self, ascendancy, size):
-        ref = class_art(ascendancy)
-        image = portrait(self.win, ref, size) if ref else None
+    def _picture(self, ascendancy, big):
+        """The portrait: the ascendancy's once ascended, before that the base class's (the round class picture
+        while there is no portrait for it)."""
+        image = classes.portrait(self.win, ascendancy, small=not big)
+        if image is None:
+            base = classes.base_class(ascendancy)
+            ref = f"art/classes/{base.casefold()}.webp" if base else None
+            image = build_icon(self.win, ref, self.px(91 if big else 60)) if ref else None
         if image is not None:
             self.images.append(image)
         return image
+
+    def _symbol(self, ascendancy, height):
+        """Label options that put the base class symbol before a name."""
+        image = classes.symbol(self.win, ascendancy, self.px(height))
+        return {"image": image, "compound": "left"} if image is not None else {}
 
     def _pick(self, key):
         self.choice = key

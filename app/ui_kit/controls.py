@@ -195,14 +195,20 @@ class IconButton(tk.Label):
 
 
 class Select(tk.Label):
-    """A themed dropdown: shows the chosen caption with ▾, a click opens a themed menu of the options."""
+    """A themed dropdown: shows the chosen caption with ▾, a click opens a themed menu of the options.
+    options: (key, caption) or (key, caption, image) — the image (a PhotoImage) stands before the caption, in the
+    menu and in the field."""
 
     def __init__(self, parent, style, options, selected, on_select, *, size=9, bg=None):
         background = bg or parent.cget("bg")
-        caption = next((caption for key, caption in options if key == selected), str(selected or ""))
-        super().__init__(parent, text=f"{caption}  ▾", fg=style.text, bg=background, font=style.font(size),
-                         padx=style.px(6), pady=style.px(2), cursor="hand2")
-        self.style, self.options, self.on_select = style, options, on_select
+        self.options = [tuple(option) + (None,) * (3 - len(option)) for option in options]
+        caption, image = next(((caption, image) for key, caption, image in self.options if key == selected),
+                              (str(selected or ""), None))
+        super().__init__(parent, text=(" " if image is not None else "") + f"{caption}  ▾", fg=style.text,
+                         bg=background, font=style.font(size),
+                         padx=style.px(6), pady=style.px(2), cursor="hand2",
+                         **({"image": image, "compound": "left"} if image is not None else {}))
+        self.style, self.on_select = style, on_select
         self.bind("<Button-1>", lambda _e: self._open())
         hover([self], background, style.hover(background))
 
@@ -210,10 +216,11 @@ class Select(tk.Label):
         style = self.style
         menu = tk.Menu(self, tearoff=False, bg=style.panel, fg=style.text, activebackground=style.active,
                        activeforeground=style.accent, font=style.font(9), bd=0)
-        for key, caption in self.options:
+        for key, caption, image in self.options:
             # Not from inside the menu's own callback: the redraw may replace the window that owns the menu.
-            menu.add_command(label=caption, command=lambda key=key: self._root().after_idle(
-                lambda: self.on_select(key)))
+            extra = {"image": image, "compound": "left"} if image is not None else {}
+            menu.add_command(label=f" {caption}" if image is not None else caption, **extra,
+                             command=lambda key=key: self._root().after_idle(lambda: self.on_select(key)))
         menu.tk_popup(self.winfo_rootx(), self.winfo_rooty() + self.winfo_height())
 
 

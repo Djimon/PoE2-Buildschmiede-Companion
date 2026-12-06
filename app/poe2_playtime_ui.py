@@ -6,6 +6,7 @@ from datetime import datetime
 import time
 import tkinter as tk
 
+import poe2_class_symbols as classes
 from poe2_overlay_theme_art import mix_color
 from poe2_playtime import (RUN_KINDS, SEGMENT_LABELS, SEGMENTS, _last_segment, id_mechanic, is_passive,
                            mechanic_group, run_kind)
@@ -147,7 +148,8 @@ class PlaytimeTimers(_Window):
         else:
             name, seg, active, passive = now
             confirmed = getattr(self.live, "confirmed", lambda: None)() == name
-            self.who.configure(text=f"{name} {'✓' if confirmed else '?'}")
+            symbol = classes.symbol(self.win, getattr(self.live, "ascendancy", lambda _n: "")(name), self.px(16))
+            self.who.configure(text=f" {name} {'✓' if confirmed else '?'}", image=symbol or "", compound="left")
             if seg is None:     # after the game started, in a hideout: counting starts with the first real area
                 self.act.configure(text="⏸ startet im ersten Gebiet")
                 self.active.configure(text="")
@@ -238,8 +240,9 @@ class PlaytimeWindow(ToolWindow):
             self.part = "endgame" if has_endgame and self.segment == "endgame" else "campaign"
         head = tk.Frame(outer, bg=theme.panel)
         head.pack(fill="x", padx=self.px(12), pady=(self.px(8), self.px(4)))
-        self.label(head, f"{char.name} · {char.ascendancy} · Level {char.level}", theme.accent, 12, "bold",
-                   heading=True).pack(side="left")
+        symbol = classes.symbol(self.win, char.ascendancy, self.px(24))
+        self.label(head, f" {char.name} · {char.ascendancy} · Level {char.level}", theme.accent, 12, "bold",
+                   heading=True, **({"image": symbol, "compound": "left"} if symbol else {})).pack(side="left")
         active = sum(s.active for s in char.segments.values())
         passive = sum(s.passive for s in char.segments.values())
         self.label(head, f"Gesamt  ⚔ {short(active)}   ⌂ {short(passive)}   ☠ {char.deaths}", self.muted(), 10
@@ -275,7 +278,8 @@ class PlaytimeWindow(ToolWindow):
                             actions=[Action("✕", self.close), Action("⟳", self.redraw, tip="Neu einlesen", padx=4)])
         if len(characters) > 1:
             names = sorted(characters, key=lambda n: -characters[n].last_seen)
-            Select(bar, self.style, [(name, name) for name in names], self.character or names[0],
+            Select(bar, self.style, [(name, name, classes.symbol(self.win, characters[name].ascendancy, self.px(16)))
+                                     for name in names], self.character or names[0],
                    lambda name: self._set(character=name)).pack(side="left", padx=self.px(6))
 
     def _set(self, *, character=None, part=None, segment=None, filter=None):

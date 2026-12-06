@@ -722,6 +722,15 @@ class LivePlaytime:
             chars = [char for char in tracker.characters.values() if char.last_seen]
             return max(chars, key=lambda char: char.last_seen).name if chars else None
 
+    def ascendancy(self, name):
+        """The class the log last named for this character (cheap: no merging of all characters)."""
+        with self.lock:
+            for tracker in (self.tracker, *self.extra):
+                char = tracker.characters.get(name)
+                if char is not None and char.ascendancy:
+                    return char.ascendancy
+        return ""
+
     def confirmed(self):
         with self.lock:
             return self.tracker.current if self.tracker.confirmed else None

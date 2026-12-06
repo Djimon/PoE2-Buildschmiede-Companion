@@ -193,13 +193,19 @@ class PlaytimeTest(unittest.TestCase):
             finally:
                 again.stop.set()
 
-    def test_the_picture_follows_the_ascendancy(self):
-        from poe2_character_prompt import class_art
-        self.assertEqual(class_art("Druid"), "art/classes/druid.webp")              # not ascended yet
-        self.assertEqual(class_art("Oracle"), "art/tree/oracle.webp")               # ascended: its own picture
-        self.assertEqual(class_art("Disciple of Varashta"), "art/tree/disciple-of-varashta.webp")
-        self.assertEqual(class_art("Abyssal Lich"), "art/classes/witch.webp")       # no picture: the base class
-        self.assertIsNone(class_art(""))
+    def test_symbol_of_the_base_class_portrait_of_the_ascendancy(self):
+        import poe2_class_symbols as classes
+        self.assertEqual(classes.base_class("Oracle"), "Druid")
+        self.assertEqual(classes.base_class("Druid"), "Druid")
+        self.assertTrue(classes.ascended("Disciple of Varashta"))
+        self.assertFalse(classes.ascended("Witch"))
+        art = classes.ART
+        for name in ("Druid", "Oracle", "Disciple of Varashta", "Mercenary"):
+            self.assertTrue((art / "symbols" / f"{classes.slug(classes.base_class(name))}_16.png").is_file(), name)
+        for ascendancy in classes._ascendancies():
+            key = classes.PORTRAIT_ALIASES.get(classes.slug(ascendancy), classes.slug(ascendancy))
+            self.assertTrue((art / "portraits" / f"{key}.png").is_file(), ascendancy)
+            self.assertTrue((art / "portraits" / f"{key}_s.png").is_file(), ascendancy)
 
     def test_pause_and_game_restart_are_not_play(self):
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 30, "G2_1", "Vastiri Outskirts"),
