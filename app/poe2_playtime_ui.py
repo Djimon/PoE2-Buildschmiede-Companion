@@ -243,6 +243,8 @@ class PlaytimeWindow(ToolWindow):
         self.part = None            # "campaign" or "endgame"
         self.segment = None         # act tab in the campaign
         self.side = app.prefs.get("playtime_side", "stats")    # endgame, left: "stats" or "milestones"
+        # campaign, left: "stats" (totals and milestones) or "bonuses" (permanent rewards found and missing)
+        self.campaign_side = app.prefs.get("playtime_side_campaign", "stats")
 
     def show(self):
         now = self.live.current()
@@ -302,7 +304,7 @@ class PlaytimeWindow(ToolWindow):
             self.timers.set_visible(shown)
         self.redraw()
 
-    def _set(self, *, character=None, part=None, segment=None, side=None):
+    def _set(self, *, character=None, part=None, segment=None, side=None, campaign_side=None):
         if character is not None:
             self.character, self.segment = character, None
         if part is not None:
@@ -312,6 +314,9 @@ class PlaytimeWindow(ToolWindow):
         if side is not None:
             self.side = side
             self.app.save_preferences(playtime_side=side)
+        if campaign_side is not None:
+            self.campaign_side = campaign_side
+            self.app.save_preferences(playtime_side_campaign=campaign_side)
         self.redraw()
 
     def _table(self, parent, heads, rows, *, heat=None, colors=None):
@@ -361,14 +366,51 @@ class PlaytimeWindow(ToolWindow):
         return section
 
     def _campaign_left(self, parent, char):
+        side = self.campaign_side if self.campaign_side in ("stats", "bonuses") else "stats"
+        TabBar(parent, self.style, [Tab("stats", "Statistik & Meilensteine"), Tab("bonuses", "Boni und Punkte")],
+               side, lambda key: self._set(campaign_side=key), look="panel", size=9).pack(
+            fill="x", padx=(0, self.px(10)), pady=(self.px(10), self.px(2)))
+        if side == "bonuses":
+            self._campaign_bonuses(parent, char)
+            return
         active = sum(char.segments[key].active for key in CAMPAIGN if key in char.segments)
         passive = sum(char.segments[key].passive for key in CAMPAIGN if key in char.segments)
         self._section(parent, "Kampagne gesamt")
         StatBlock(parent, self.style, short(active + passive), "Gesamtzeit",
                   parts=[(f"⚔ {short(active)}", ACTIVE), (f"⌂ {short(passive)}", PASSIVE)]).pack(anchor="w")
-        campaign = [m for m in char.milestones if m[1] in ("created", "ascend", "bonus")
+        campaign = [m for m in char.milestones if m[1] in ("created", "ascend")
                     or m[1].startswith(("done:", "level")) and not m[1].startswith("done:endgame")]
         self._milestones(parent, char, campaign, "Meilensteine")
+
+    def _campaign_bonuses(self, parent, char):
+        """The campaign's permanent rewards: how many of the 24 weapon set points and of the other bonuses the log
+        shows; below, only if something is missing, where to get it; then every bonus with its play time."""
+        from poe2_bonus_items import campaign_bonuses
+        style = self.style
+        result = campaign_bonuses(char)
+        self._section(parent, "Zusammenfassung")
+        for caption, found, total in (("Waffen-Set-Punkte", result["points"], result["points_total"]),
+                                      ("Dauerhafte Boni", result["bonuses"], result["bonuses_total"])):
+            line = tk.Frame(parent, bg=style.panel)
+            line.pack(fill="x", padx=(0, self.px(10)))
+            done = found >= total
+            self.label(line, caption, style.text, 10).pack(side="left")
+            self.label(line, ("✓ " if done else "") + f"{found}/{total}", style.color("good") if done else ACTIVE,
+                       11, "bold").pack(side="right")
+        if result["missing"]:
+            self._section(parent, "Fehlt noch")
+            for entry in result["missing"]:
+                reached = entry["reached"]
+                head = f"{entry['act']} · {entry['area']}" + ("" if reached else "  (noch nicht erreicht)")
+                more = f"  (noch {entry['remaining']})" if entry["remaining"] > 1 else ""
+                self.label(parent, head, style.color("warn") if reached else style.muted, 9,
+                           "bold" if reached else "normal", wraplength=self.px(270), justify="left").pack(anchor="w")
+                self.label(parent, f"{entry['objective']} → {entry['reward']}{more}",
+                           style.text if reached else style.muted, 8, wraplength=self.px(260),
+                           justify="left").pack(anchor="w", padx=(self.px(10), 0), pady=(0, self.px(3)))
+        bonus = [m for m in char.milestones if m[1] == "bonus"]
+        if bonus:
+            self._bonus_list(parent, char, bonus)
 
     def _endgame_left(self, parent, char):
         TabBar(parent, self.style, [Tab("stats", "Statistik"), Tab("milestones", "Bosse & Meilensteine")],
@@ -530,14 +572,22 @@ class PlaytimeWindow(ToolWindow):
                        "bold" if strong else "normal", anchor="w", justify="left", wraplength=self.px(200)).grid(
                 row=row, column=1, sticky="w", padx=(self.px(4), 0))
         if bonus:
-            # Skill points (from quests) in their own colour; other bonuses with the item or place they came from
-            # (the log only names where the item was used).
-            from poe2_bonus_items import item_for, skill_points
-            visited = [(stay[0], stay[1]) for segment in char.segments.values() for stay in segment.stays]
-            self._section(parent, f"Boni und Punkte ({len(bonus)})")
-            for ts, kind, text in bonus:
-                points = skill_points(text)
-                source = "" if points else item_for(text, ts, visited)
-                self.label(parent, f"{played(ts, kind)}  {'◆' if points else '✚'} {text}"
-                           + (f"  ({source})" if source else ""), POINTS if points else ACTIVE, 8,
-                           wraplength=self.px(270), justify="left").pack(anchor="w")
+            self._bonus_list(parent, char, bonus)
+
+    def _bonus_list(self, parent, char, bonus):
+        """Skill points (from quests) in their own colour; other bonuses with the item or place they came from (the
+        log only names where the item was used)."""
+        from poe2_bonus_items import item_for, skill_points
+
+        def played(ts, kind):
+            seconds = char.played_at.get((ts, kind))
+            return stamp(seconds) if seconds is not None else "–"
+
+        visited = [(stay[0], stay[1]) for segment in char.segments.values() for stay in segment.stays]
+        self._section(parent, f"Boni und Punkte ({len(bonus)})")
+        for ts, kind, text in bonus:
+            points = skill_points(text)
+            source = "" if points else item_for(text, ts, visited)
+            self.label(parent, f"{played(ts, kind)}  {'◆' if points else '✚'} {text}"
+                       + (f"  ({source})" if source else ""), POINTS if points else ACTIVE, 8,
+                       wraplength=self.px(270), justify="left").pack(anchor="w")

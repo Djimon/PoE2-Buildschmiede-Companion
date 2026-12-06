@@ -1,5 +1,5 @@
 {
- "source": "Path of Exile 2 Wiki: Quest item → Permanent character bonuses (https://www.poe2wiki.net/wiki/Quest_item#Permanent_character_bonuses) and List of quest rewards (https://www.poe2wiki.net/wiki/List_of_quest_rewards), CC BY-NC 3.0; checked 2026-12-06",
+ "source": "Path of Exile 2 Wiki: Quest item → Permanent character bonuses (https://www.poe2wiki.net/wiki/Quest_item#Permanent_character_bonuses) and List of quest rewards (also the reward list) (https://www.poe2wiki.net/wiki/List_of_quest_rewards), CC BY-NC 3.0; checked 2026-12-06",
  "items": [
   {
    "item": "Head of the Winter Wolf",
@@ -255,6 +255,251 @@
     "Qimah"
    ],
    "kind": "place"
+  }
+ ],
+ "rewards": [
+  {
+   "act": "Akt 1",
+   "area": "Clearfell",
+   "objective": "Kill Beira of the Rotten Pack",
+   "reward": "+10% to Cold Resistance",
+   "kind": "bonus",
+   "items": [
+    "Head of the Winter Wolf"
+   ]
+  },
+  {
+   "act": "Akt 1",
+   "area": "Hunting Grounds",
+   "objective": "Kill The Crowbell",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Akt 1",
+   "area": "Freythorn",
+   "objective": "Kill The King in the Mists",
+   "reward": "+30 to Spirit",
+   "kind": "bonus",
+   "items": [
+    "Gembloom Skull"
+   ]
+  },
+  {
+   "act": "Akt 1",
+   "area": "Ogham Farmlands",
+   "objective": "Find Una's Lute and deliver it to Una",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Akt 1",
+   "area": "Ogham Manor",
+   "objective": "Kill Candlemass, the Living Rite",
+   "reward": "+20 to maximum Life",
+   "kind": "bonus",
+   "items": [
+    "Candlemass' Essence"
+   ]
+  },
+  {
+   "act": "Akt 2",
+   "area": "Keth",
+   "objective": "Kill Kabala, Constrictor Queen",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Akt 2",
+   "area": "Valley of the Titans",
+   "objective": "Deliver the Kabala Clan Relic and Sun Clan Relic to the altar",
+   "reward": "+1 Charm Slot and a chosen bonus",
+   "kind": "bonus",
+   "items": [
+    "Ancient Vows"
+   ]
+  },
+  {
+   "act": "Akt 2",
+   "area": "Deshar",
+   "objective": "Find the Final Letter and deliver it to Shambrin",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Akt 2",
+   "area": "The Spires of Deshar",
+   "objective": "Interact with the Sisters of Garukhan monument",
+   "reward": "+10% to Lightning Resistance",
+   "kind": "bonus",
+   "items": [
+    "Sisters of Garukhan"
+   ]
+  },
+  {
+   "act": "Akt 3",
+   "area": "Jungle Ruins",
+   "objective": "Kill Mighty Silverfist",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Akt 3",
+   "area": "The Azak Bog",
+   "objective": "Kill Ignagduk, the Bog Witch",
+   "reward": "+30 to Spirit",
+   "kind": "bonus",
+   "items": [
+    "Gemrot Skull"
+   ]
+  },
+  {
+   "act": "Akt 3",
+   "area": "The Venom Crypts",
+   "objective": "Find the Corpse-snake Venom and deliver it to Servi",
+   "reward": "one of three permanent options",
+   "kind": "bonus",
+   "items": [
+    "Corpse-snake Venom: Venom Draught of Stone",
+    "Corpse-snake Venom: Venom Draught of the Veil",
+    "Corpse-snake Venom: Venom Draught of Clarity"
+   ]
+  },
+  {
+   "act": "Akt 3",
+   "area": "Jiquani's Machinarium",
+   "objective": "Kill Blackjaw, the Remnant",
+   "reward": "+10% to Fire Resistance",
+   "kind": "bonus",
+   "items": [
+    "The Flame Core"
+   ]
+  },
+  {
+   "act": "Akt 3",
+   "area": "Aggorat",
+   "objective": "Acquire Sacrificial Heart by killing enemies, sacrifice it at the altar",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Akt 4",
+   "area": "Journey's End",
+   "objective": "Kill Captain Hartlin then free Freya Hartlin",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Akt 4",
+   "area": "Whakapanu Island",
+   "objective": "Kill Great White One and hand over the Shark Fin to Kaimana",
+   "reward": "one of two options",
+   "kind": "bonus",
+   "items": [
+    "Shark Fin: Kaom's Lesson",
+    "Shark Fin: Rakiata's Lesson"
+   ]
+  },
+  {
+   "act": "Akt 4",
+   "area": "Eye of Hinekora",
+   "objective": "Navali's Rest",
+   "reward": "5% increased maximum Mana",
+   "kind": "bonus",
+   "items": [
+    "Navali's Rest"
+   ]
+  },
+  {
+   "act": "Akt 4",
+   "area": "Halls of the Dead",
+   "objective": "Obtain Ancestral Tattoos",
+   "reward": "3 tattoos: resistance or attribute",
+   "kind": "bonus",
+   "items": [
+    "Cold Tattoo of Tasalio",
+    "Fire Tattoo of Ngamahu",
+    "Lightning Tattoo of Tawhoa",
+    "Strength Tattoo of Ngamahu",
+    "Dexterity Tattoo of Tawhoa",
+    "Intelligence Tattoo of Tasalio"
+   ],
+   "count": 3
+  },
+  {
+   "act": "Akt 4",
+   "area": "Halls of the Dead",
+   "objective": "Kill Yama the White",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Akt 4",
+   "area": "Abandoned Prison",
+   "objective": "Goddess of Justice",
+   "reward": "30% increased Life or Mana Recovery from Flasks",
+   "kind": "bonus",
+   "items": [
+    "Goddess of Justice"
+   ]
+  },
+  {
+   "act": "Interludium",
+   "area": "Wolvenhold",
+   "objective": "Kill Oswin, The Dread Warden",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Interludium",
+   "area": "The Khari Crossing",
+   "objective": "Molten Shrine",
+   "reward": "5% increased maximum Life",
+   "kind": "bonus",
+   "items": [
+    "Molten One's Gift"
+   ]
+  },
+  {
+   "act": "Interludium",
+   "area": "The Khari Crossing",
+   "objective": "Kill Akthi, the Final Sting and Anundr, the Sandworm",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Interludium",
+   "area": "Qimah",
+   "objective": "Kochai's Pillar",
+   "reward": "one of seven options",
+   "kind": "bonus",
+   "items": [
+    "Kochai's Pillar"
+   ]
+  },
+  {
+   "act": "Interludium",
+   "area": "Kriar Village",
+   "objective": "Kill Lythara, The Wayward Spear",
+   "reward": "+40 to Spirit",
+   "kind": "bonus",
+   "items": [
+    "Gemcrust Skull"
+   ]
+  },
+  {
+   "act": "Interludium",
+   "area": "Howling Caves",
+   "objective": "Kill The Abominable Yeti",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Interludium",
+   "area": "Kingsmarch",
+   "objective": "Complete all Interludes",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
   }
  ]
 }

@@ -26,5 +26,52 @@ class BonusItemTest(unittest.TestCase):
         self.assertFalse(skill_points("+30 to Spirit"))
 
 
+class CampaignBonusesTest(unittest.TestCase):
+    def character(self, stays, bonuses, endgame_stays=()):
+        from poe2_playtime import Character
+        char = Character("Test")
+        for ts, name in stays:
+            char.segment("act1").stays.append([ts, name, "G1_x", 1, 0.0, 0.0, 0])
+        for ts, name in endgame_stays:
+            char.segment("endgame").stays.append([ts, name, "Map", 80, 0.0, 0.0, 0])
+        for ts, text in bonuses:
+            char.milestone(ts, "bonus", text)
+        return char
+
+    def test_totals_are_24_points_and_17_bonuses(self):
+        from poe2_bonus_items import campaign_bonuses
+        result = campaign_bonuses(self.character([], []))
+        self.assertEqual((result["points_total"], result["bonuses_total"]), (24, 17))
+        self.assertEqual(len(result["missing"]), 12 + 15)        # the tattoos are one entry with 3 to get
+        self.assertFalse(any(entry["reached"] for entry in result["missing"]))
+
+    def test_found_points_and_bonuses_take_their_source_off_the_list(self):
+        from poe2_bonus_items import campaign_bonuses
+        char = self.character([(10, "Clearfell"), (20, "Hunting Grounds"), (30, "Clearfell Encampment")],
+                              [(25, "+2 Weapon Set Passive Skill Points"), (31, "+10% to Cold Resistance")])
+        result = campaign_bonuses(char)
+        self.assertEqual((result["points"], result["bonuses"]), (2, 1))
+        areas = [entry["area"] for entry in result["missing"]]
+        self.assertNotIn("Hunting Grounds", areas)                 # the point went to the area entered last
+        self.assertNotIn("Clearfell", areas)                       # Head of the Winter Wolf
+        self.assertEqual(len([e for e in result["missing"] if e["kind"] == "weapon_set"]), 11)
+
+    def test_endgame_points_do_not_count(self):
+        from poe2_bonus_items import campaign_bonuses
+        char = self.character([(10, "Clearfell")], [(50, "+1 Weapon Set Passive Skill Point")],
+                              endgame_stays=[(40, "Savannah")])
+        self.assertEqual(campaign_bonuses(char)["points"], 0)
+
+    def test_choices_count_once_tattoos_three_times(self):
+        from poe2_bonus_items import campaign_bonuses
+        char = self.character([(10, "Valley of the Titans"), (20, "Halls of the Dead")],
+                              [(11, "+1 Charm Slot"), (12, "30% increased Charm Charges gained"),
+                               (21, "+5% to Cold Resistance"), (22, "+5 to Strength")])
+        result = campaign_bonuses(char)
+        self.assertEqual(result["bonuses"], 3)                      # Ancient Vows once, two of three tattoos
+        tattoos = next(e for e in result["missing"] if e["objective"] == "Obtain Ancestral Tattoos")
+        self.assertEqual((tattoos["remaining"], tattoos["reached"]), (1, True))
+
+
 if __name__ == "__main__":
     unittest.main()
