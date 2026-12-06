@@ -351,19 +351,36 @@ class PlaytimeWindow(_Window):
             self.label(line, f"   {span}", self.muted(), 9).pack(side="left")
         if extra:
             self.label(line, f"   {extra}", self.muted(), 9).pack(side="left")
-        rows = sorted(((name, area) for name, area in stats.areas.items() if keep is None or keep(area)),
+        # Towns, hideouts and hubs can be hidden on both pages; the passive total above stays.
+        show_towns = self.app.prefs.get("playtime_show_towns", True) is not False
+        shown = tk.BooleanVar(self.win, show_towns)
+        tk.Checkbutton(line, text="⌂ Städte/Verstecke zeigen", variable=shown, bg=self.theme.panel, fg=PASSIVE,
+                       selectcolor=self.theme.control, activebackground=self.theme.panel, activeforeground=PASSIVE,
+                       font=self.font(9), command=lambda: self._show_towns(shown.get())).pack(side="right")
+        rows = sorted(((name, area) for name, area in stats.areas.items()
+                       if (keep is None or keep(area)) and (show_towns or not is_passive(area.area_id))),
                       key=lambda kv: -(kv[1].active + kv[1].passive))
         if not rows:
             self.label(parent, "Keine Gebiete mit diesem Filter.", self.muted(), 9).pack(anchor="w")
             return
-        values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
-                   short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows[:28]]
         towns = {name for name, area in rows if is_passive(area.area_id)}
-        self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "⌂ passiv", "☠"), values,
-                    heat=(3, [0 if name in towns else area.active for name, area in rows[:28]]),
-                    colors={0: lambda v: PASSIVE if v[0] in towns else self.theme.text, 5: DEATH})
+        if show_towns:
+            values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
+                       short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows[:28]]
+            self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "⌂ passiv", "☠"), values,
+                        heat=(3, [0 if name in towns else area.active for name, area in rows[:28]]),
+                        colors={0: lambda v: PASSIVE if v[0] in towns else self.theme.text, 5: DEATH})
+        else:   # no towns, so no passive column either
+            values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
+                       area.deaths or "") for name, area in rows[:28]]
+            self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "☠"), values,
+                        heat=(3, [area.active for _, area in rows[:28]]), colors={4: DEATH})
         if len(rows) > 28:
             self.label(parent, f"… und {len(rows) - 28} weitere Gebiete", self.muted(), 8).pack(anchor="w")
+
+    def _show_towns(self, shown):
+        self.app.save_preferences(playtime_show_towns=bool(shown))
+        self.draw()
 
     # -- endgame ------------------------------------------------------------------------------------------
     def _endgame(self, parent, char):
