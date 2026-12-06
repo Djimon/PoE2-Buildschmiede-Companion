@@ -21,7 +21,7 @@ MAP_RUNS = 50              # endgame: the last map runs one by one; older ones o
 
 LINE = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) ")
 OPENING = "***** LOG FILE OPENING *****"
-GENERATED = re.compile(r'Generating level (\d+) area "([^"]+)"')
+GENERATED = re.compile(r'Generating level (\d+) area "([^"]+)"(?: with seed (\d+))?')
 SCENE = re.compile(r"\[SCENE\] Set Source \[(.+)\]$")
 ENTERED = re.compile(r"\] : (?:You have entered|Ihr habt) (.+?)(?: betreten)?\.$")
 NO_AREA = {"(null)", "(unknown)"}
@@ -30,10 +30,41 @@ SLAIN = re.compile(r"\] : (\S+) (?:has been slain|wurde getötet)")
 RECEIVED = re.compile(r"\] : (\S+) (?:has received|hat erhalten:?) (.+?)\.?$")
 AFK = re.compile(r"\] : AFK mode is now (ON|OFF)|\] : AFK-Modus ist jetzt (AN|AUS)")
 MARKUP = re.compile(r"\[[^|\]]*\|([^\]]*)\]|\[([^\]|]*)\]")
+POINTS = re.compile(r"\] : You have received (a|\d+) (.+?) Skill Points?\.")
+ATLAS_POINTS = re.compile(r"(\w+) Atlas$")
+SPEAKER = re.compile(r"\[\w+ Client \d+\] ([A-Z][^:\[#$&%@]{1,44}): ")
+
+# Endgame areas besides normal maps (from the area id).
+SPECIAL_MAPS = ("MapUnique", "MapMothersoul", "MapPrecursorTower", "MapVaalVault", "Map_HildaCampsite")
+LEAGUE_AREAS = {"Abyss_": "Abyss", "BreachDomain": "Breach", "ChayulaLeague": "Breach", "Delirium_": "Delirium",
+                "Expedition": "Expedition", "Incursion": "Temple", "RitualLeague": "Ritual", "Sanctum_": "Sekhemas",
+                "G3_10": "Trial of Chaos"}
+RUN_KINDS = {"map": ("Maps", "Maps"), "special": ("Sondermaps", "Special maps"),
+             "boss": ("Boss-Arenen", "Boss arenas"), "league": ("Liga-Gebiete", "League areas")}
+# League NPCs and bosses that speak when their mechanic is in the area.
+MECHANIC_SPEAKERS = {
+    "Delwyn": "Azmeri", "Ailith": "Breach", "Xesht, We That Are One": "Breach", "It That Was Tul": "Breach",
+    "It That Was Esh": "Breach", "The Raven": "Delirium", "Strange Voice": "Delirium", "Elder Madox": "Delirium",
+    "Kulemak": "Abyss", "Lurking Creature": "Abyss", "Lord of the Pit": "Abyss", "Alva": "Temple", "Atziri": "Temple",
+    "Xipocado, Royal Architect": "Temple", "Aoife": "Ritual", "The Goddess": "Ritual", "The Mhacha": "Ritual",
+    "The King in the Mists": "Ritual", "Tujen": "Expedition", "Rog": "Expedition", "Gwennen": "Expedition",
+    "Dannig": "Expedition", "The Trialmaster": "Trial of Chaos", "Balbala, the Advisor": "Sekhemas",
+}
+# Bosses whose voice marks an encounter (a kill is only certain where the game hands out Atlas points).
+BOSS_SPEAKERS = ("The Arbiter of Ash", "The Arbiter of Divinity", "Geonor, the Putrid Wolf", "Manoki, the Fevered",
+                 "Manoki, the Defiled", "Manoki, the Chosen", "Sondar, The Stormbinder", "Kalandra", "Xesht, We That Are One",
+                 "Kulemak", "The King in the Mists", "Atziri", "Olroth, Origin of the Fall", "Medved",
+                 "Vorana, Last to Fall", "Uhtred")
+# Arenas where a boss voice means a boss fight (elsewhere these voices also appear in normal maps).
+BOSS_AREAS = ("MapUberBoss", "Abyss_Pinnacle", "BreachDomain", "RitualLeagueBoss", "IncursionTemple")
+PINNACLE_BOSSES = {"Breach": "Xesht", "Abyss": "Kulemak", "Temple": "Atziri", "Delirium": "Delirium-Pinnacle",
+                   "Ritual": "Ritual-Pinnacle"}
 
 
 def segment_of(area_id, current=None):
     """The part of the game an area belongs to; hideouts and trials belong to wherever the player is."""
+    if area_id == "G3_10":                     # Trial of Chaos: entered from wherever the player is
+        return current or "act3"
     if match := re.match(r"G(\d)_", area_id):
         return f"act{match[1]}" if f"act{match[1]}" in SEGMENTS else current
     if re.match(r"P\d_", area_id):
@@ -43,10 +74,36 @@ def segment_of(area_id, current=None):
     return current or "act1"
 
 
+def run_kind(area_id):
+    """What kind of endgame run an area is: a map, a special map, a boss arena, a league area, or none."""
+    if area_id.startswith("MapUberBoss"):
+        return "boss"
+    if area_id.startswith(SPECIAL_MAPS):
+        return "special"
+    if area_id.startswith("Map"):
+        return "map"
+    if any(area_id.startswith(prefix) for prefix in LEAGUE_AREAS):
+        return "league"
+    return None
+
+
+def area_mechanic(area_id):
+    return next((name for prefix, name in LEAGUE_AREAS.items() if area_id.startswith(prefix)), None)
+
+
+def tier_of(level):
+    """Waystone tier estimated from the area level: 65 is tier 1, 80 is tier 16 (shown as an estimate)."""
+    return min(16, level - 64) if level >= 65 else None
+
+
 def is_passive(area_id):
     """Towns, hideouts and hubs: time there is spent trading, crafting, sorting."""
     lowered = area_id.lower()
     return "town" in lowered or lowered.startswith("hideout") or area_id == "Abyss_Hub"
+
+
+def seg_is_endgame(area):
+    return bool(area) and area[3] == "endgame"
 
 
 def _plain(text):
@@ -80,13 +137,29 @@ class Character:
     deaths: int = 0
     first_seen: float = 0.0
     last_seen: float = 0.0
-    map_runs: list = field(default_factory=list)     # [start, map name, area level, active seconds, deaths, area id]
+    # [start, name, area level, active s, deaths, area id, kind, mechanics, visits, seed]; the last MAP_RUNS only
+    map_runs: list = field(default_factory=list)
+    # Complete endgame totals: {"kind"|"tier"|"mechanic": {key: [runs, active seconds, deaths]}}
+    endgame: dict = field(default_factory=lambda: {"kind": {}, "tier": {}, "mechanic": {}})
 
     def segment(self, key):
         return self.segments.setdefault(key, SegmentStats())
 
     def milestone(self, ts, kind, text):
         self.milestones.append((ts, kind, text))
+
+    def run_keys(self, run):
+        keys = [("kind", run[6])]
+        if run[6] in ("map", "special") and (tier := tier_of(run[2])) is not None:
+            keys.append(("tier", tier))
+        return keys + [("mechanic", name) for name in run[7]]
+
+    def count_run(self, run, keys=None, runs=1, active=0.0, deaths=0):
+        for group, key in keys or self.run_keys(run):
+            entry = self.endgame[group].setdefault(key, [0, 0.0, 0])
+            entry[0] += runs
+            entry[1] += active
+            entry[2] += deaths
 
 
 class Tracker:
@@ -101,6 +174,7 @@ class Tracker:
         self.last_ts: float | None = None
         self.foreign = False                     # the area cannot be the current character's: someone else
         self.limbo = Character("?")              # time of a character whose name the log has not shown yet
+        self.seed = None                         # instance seed of the last generated area
 
     # -- time ---------------------------------------------------------------------------------------------
     def _account(self, ts):
@@ -117,10 +191,17 @@ class Tracker:
                 else:
                     stats.active += spent
                     area.active += spent
-                    if area_id.startswith("Map") and char.map_runs and char.map_runs[-1][5] == area_id:
-                        char.map_runs[-1][3] += spent
+                    run = self._run(char, area_id)
+                    if run is not None:
+                        run[3] += spent
+                        char.count_run(run, runs=0, active=spent)
                 char.last_seen = ts
         self.last_ts = ts
+
+    def _run(self, char, area_id):
+        """The run being played if the player is in its area."""
+        run = char.map_runs[-1] if char.map_runs else None
+        return run if run is not None and run[5] == area_id and seg_is_endgame(self.area) else None
 
     def now_spent(self, now):
         """Seconds of the ongoing stay that are not booked yet (for a ticking timer)."""
@@ -146,6 +227,7 @@ class Tracker:
         self._account(ts)
         if generated := GENERATED.search(line):
             # Entered as soon as it is generated, under its id; the name follows a moment later (not in old logs).
+            self.seed = generated[3]
             self._enter(ts, generated[2], int(generated[1]), generated[2])
             self.pending = generated[2]
             return
@@ -170,8 +252,16 @@ class Tracker:
                 if self.area:
                     name, area_id, level, seg = self.area
                     char.segment(seg).areas.setdefault(name, AreaStats(area_id, level)).deaths += 1
-                    if area_id.startswith("Map") and char.map_runs and char.map_runs[-1][5] == area_id:
-                        char.map_runs[-1][4] += 1
+                    run = self._run(char, area_id)
+                    if run is not None:
+                        run[4] += 1
+                        char.count_run(run, runs=0, deaths=1)
+            return
+        if points := POINTS.search(line):
+            self._points(ts, points[1], points[2])
+            return
+        if speaker := SPEAKER.search(line):
+            self._speaker(ts, speaker[1].strip())
             return
         if received := RECEIVED.search(line):
             char = self.characters.get(received[1])
@@ -204,12 +294,22 @@ class Tracker:
             char.milestone(ts, f"start:{seg}", f"{label} erreicht ({name})")
         if area_id.startswith("Map") and "first_map" not in reached:
             char.milestone(ts, "first_map", f"Erste Map: {name} (Stufe {level})")
-        if area_id.startswith("Map"):
-            # A new run unless the player only went back into the same map (portal from the hideout).
+        kind = run_kind(area_id)
+        if kind and seg == "endgame":
+            # A new run unless the player went back into the same instance (portal: same area, same seed).
             last = char.map_runs[-1] if char.map_runs else None
-            if last is None or last[5] != area_id or ts - last[0] > 3600:
-                char.map_runs.append([ts, name, level, 0.0, 0, area_id])
+            same = last is not None and last[5] == area_id and (
+                last[9] == self.seed if self.seed and last[9] else ts - last[0] <= 3600)
+            if same:
+                last[8] += 1
+            else:
+                mechanics = [m for m in (area_mechanic(area_id),) if m]
+                if area_id.endswith("_Quest"):
+                    mechanics.append("Quest")
+                run = [ts, name, level, 0.0, 0, area_id, kind, mechanics, 1, self.seed]
+                char.map_runs.append(run)
                 del char.map_runs[:-MAP_RUNS]
+                char.count_run(run)
 
     def _rename(self, area_id, name):
         """Give the area entered under its id its real name, in the stats and the milestones of that entry."""
@@ -233,6 +333,36 @@ class Tracker:
                 mine.deaths += held.deaths
             char.milestones = [(ts, kind, text.replace(f"({area_id})", f"({name})").replace(f": {area_id} ", f": {name} "))
                                for ts, kind, text in char.milestones]
+
+    def _speaker(self, ts, speaker):
+        """League NPCs mark a mechanic in the run; boss voices mark an encounter."""
+        char = self.characters.get(self.current)
+        if char is None or self.foreign or not self.area:
+            return
+        run = self._run(char, self.area[1])
+        if run is None:
+            return
+        mechanic = MECHANIC_SPEAKERS.get(speaker)
+        if mechanic and mechanic not in run[7]:
+            run[7].append(mechanic)
+            char.count_run(run, keys=[("mechanic", mechanic)], active=run[3], deaths=run[4])
+        if speaker in BOSS_SPEAKERS and (run[5].startswith(BOSS_AREAS) or "Boss" in run[5]):
+            kind = f"encounter:{speaker}:{run[0]}"
+            if all(k != kind for _, k, _ in char.milestones[-20:]):
+                char.milestone(ts, kind, f"Begegnung: {speaker} ({run[1]})")
+
+    def _points(self, ts, count, kind):
+        """'You have received …' names nobody: it is the current character's."""
+        char = self.characters.get(self.current)
+        if char is None or self.foreign:
+            return
+        count = 1 if count == "a" else int(count)
+        if atlas := ATLAS_POINTS.match(kind):
+            boss = PINNACLE_BOSSES.get(atlas[1], atlas[1])
+            char.milestone(ts, "pinnacle", f"Besiegt: {boss} (+{count} {atlas[1]}-Atlaspunkte)")
+        else:
+            where = f" ({self.area[0]})" if self.area else ""
+            char.milestone(ts, "bonus", f"+{count} {kind} Skill Point{'s' if count > 1 else ''}{where}")
 
     def _level_up(self, ts, name, ascendancy, level):
         char = self.characters.get(name)
@@ -296,12 +426,20 @@ def merged(trackers):
                     held.passive += area.passive
                     held.deaths += area.deaths
             mine.milestones += char.milestones
-            mine.map_runs = sorted(mine.map_runs + [list(run) for run in char.map_runs])[-MAP_RUNS:]
+            mine.map_runs = sorted(mine.map_runs + [list(run) for run in char.map_runs],
+                                   key=lambda run: run[0])[-MAP_RUNS:]
+            for group, values in char.endgame.items():
+                for key, (runs, active, deaths) in values.items():
+                    entry = mine.endgame[group].setdefault(key, [0, 0.0, 0])
+                    entry[0] += runs
+                    entry[1] += active
+                    entry[2] += deaths
     for char in result.values():
         first = {}
         for ts, kind, text in sorted(char.milestones):
-            if kind == "bonus" or kind not in first:
-                first.setdefault(kind if kind != "bonus" else (kind, text), (ts, kind, text))
+            repeated = kind in ("bonus", "pinnacle") or kind.startswith("encounter:")
+            if repeated or kind not in first:
+                first.setdefault((kind, text, ts) if repeated else kind, (ts, kind, text))
         char.milestones = sorted(first.values())
     return result
 

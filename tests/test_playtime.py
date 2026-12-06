@@ -88,6 +88,35 @@ class PlaytimeTest(unittest.TestCase):
         self.assertNotIn("endgame", char.segments)
         self.assertEqual(char.deaths, 0)
 
+    def test_endgame_runs_kinds_mechanics_tiers_and_kills(self):
+        def gen(time, level, area_id, seed):
+            return (time, f'Generating level {level} area "{area_id}" with seed {seed}')
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "G_Endgame_Town", "The Ziggurat Refuge"),
+                      ("20:00:01", ": Test (Lich) is now level 80"),
+                      gen("20:01:00", 80, "MapSavanna", 11), ("20:01:00", "[SCENE] Set Source [Savannah]"),
+                      ("20:02:00", "Delwyn: The Spirit is near."),
+                      ("20:03:00", "Sondar, The Stormbinder: Thunder!"),
+                      gen("20:05:00", 65, "HideoutCanal", 1), ("20:05:00", "[SCENE] Set Source [Canal Hideout]"),
+                      gen("20:06:00", 80, "MapSavanna", 11), ("20:06:00", "[SCENE] Set Source [Savannah]"),
+                      gen("20:09:00", 82, "MapUberBoss_Monolith", 5), ("20:09:00", "[SCENE] Set Source [The Burning Monolith]"),
+                      ("20:10:00", "The Arbiter of Ash: The Mother Soul..."),
+                      gen("20:12:00", 82, "Abyss_Pinnacle", 7), ("20:12:00", "[SCENE] Set Source [The Well of Souls]"),
+                      ("20:13:00", ": You have received 6 Abyss Atlas Skill Points."),
+                      ("20:14:00", ": You have received 2 Genesis Tree Ring Skill Points."))
+        char = tracker.characters["Test"]
+        runs = char.map_runs
+        self.assertEqual([(run[1], run[6], run[8]) for run in runs],
+                         [("Savannah", "map", 2), ("The Burning Monolith", "boss", 1), ("The Well of Souls", "league", 1)])
+        self.assertEqual(runs[0][7], ["Azmeri"])                         # Delwyn speaks: an Azmeri spirit
+        self.assertEqual(runs[2][7], ["Abyss"])                          # the area says so
+        self.assertEqual(char.endgame["tier"], {16: [1, 420.0, 0]})       # 4 + 3 min; only maps get a tier, ≈ level − 64
+        self.assertEqual(char.endgame["mechanic"]["Azmeri"][0], 1)
+        texts = [text for _, kind, text in char.milestones if kind == "pinnacle" or kind.startswith("encounter:")]
+        self.assertIn("Begegnung: The Arbiter of Ash (The Burning Monolith)", texts)
+        self.assertIn("Besiegt: Kulemak (+6 Abyss-Atlaspunkte)", texts)
+        self.assertFalse(any("Sondar" in text for text in texts))         # Sondar outside a boss arena is no fight
+        self.assertTrue(any(kind == "bonus" and "Genesis Tree Ring" in text for _, kind, text in char.milestones))
+
     def test_two_logs_add_up(self):
         first = log(("20:00:00", "OPEN"), *enter("20:00:00", 5, "G1_2", "Clearfell"),
                     ("20:00:01", ": Test (Druid) is now level 5"), ("20:05:00", "tick"))

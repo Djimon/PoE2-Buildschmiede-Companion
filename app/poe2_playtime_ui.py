@@ -7,12 +7,13 @@ import time
 import tkinter as tk
 
 from poe2_overlay_theme_art import mix_color
-from poe2_playtime import SEGMENT_LABELS, SEGMENTS, is_passive
+from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, is_passive, tier_of
 
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
 DEATH = "#ff907f"
-MILESTONE_ICONS = {"created": "★", "ascend": "⬆", "first_map": "◆", "bonus": "✚"}
+MILESTONE_ICONS = {"created": "★", "ascend": "⬆", "first_map": "◆", "bonus": "✚", "pinnacle": "♛"}
+CAMPAIGN = tuple(key for key in SEGMENTS if key != "endgame")
 
 
 def clock(seconds):
@@ -132,7 +133,8 @@ class PlaytimeTimers(_Window):
 
 
 class PlaytimeWindow(_Window):
-    """Each act on its own tab: the areas with their summed active time, plus the character's milestones."""
+    """Campaign and endgame apart. Campaign: each act on its own tab with its areas. Endgame: filters by run type
+    and league mechanic, overviews by estimated tier, mechanic and type, the last map runs, kills and encounters."""
 
     def __init__(self, app, live, timers=None):
         super().__init__(app)
@@ -144,7 +146,9 @@ class PlaytimeWindow(_Window):
         self.win.attributes("-topmost", True)
         self.win.bind("<Escape>", lambda _e: self.close())
         self.character = None
-        self.segment = None
+        self.part = None            # "campaign" or "endgame"
+        self.segment = None         # act tab in the campaign
+        self.filter = ("all", None)  # endgame: ("kind", "map"), ("mechanic", "Abyss") ...
         self._drag = None
 
     def alive(self):
@@ -163,15 +167,16 @@ class PlaytimeWindow(_Window):
         now = self.live.current()
         if now is not None:
             self.character, self.segment = now[0], now[1]
+            self.part = "endgame" if now[1] == "endgame" else "campaign"
         self.draw()
         self.win.update_idletasks()
         if not self.win.winfo_viewable():
             width = self.win.winfo_reqwidth()
-            self.win.geometry(f"+{(self.win.winfo_screenwidth() - width) // 2}+{self.px(80)}")
+            self.win.geometry(f"+{(self.win.winfo_screenwidth() - width) // 2}+{self.px(60)}")
             self.win.deiconify()
         self.win.lift()
 
-    # -- drawing ------------------------------------------------------------------------------------------
+    # -- frame --------------------------------------------------------------------------------------------
     def draw(self):
         for child in self.win.winfo_children():
             child.destroy()
@@ -188,36 +193,34 @@ class PlaytimeWindow(_Window):
             text = "Spielzeit wird noch gelesen …" if not self.live.ready else "Im Spiel-Log ist noch kein Charakter."
             self.label(outer, text, self.muted(), 10, padx=self.px(14), pady=self.px(14)).pack()
             return
-        segments = [key for key in SEGMENTS if key in char.segments]
-        if self.segment not in segments:
-            self.segment = segments[-1] if segments else None
-        active = sum(s.active for s in char.segments.values())
-        passive = sum(s.passive for s in char.segments.values())
+        has_endgame = "endgame" in char.segments
+        if self.part not in ("campaign", "endgame") or (self.part == "endgame" and not has_endgame):
+            self.part = "endgame" if has_endgame and self.segment == "endgame" else "campaign"
         head = tk.Frame(outer, bg=theme.panel)
         head.pack(fill="x", padx=self.px(12), pady=(self.px(8), self.px(4)))
         self.label(head, f"{char.name} · {char.ascendancy} · Level {char.level}", theme.accent, 12, "bold",
                    heading=True).pack(side="left")
-        self.label(head, f"⚔ {short(active)}   ⌂ {short(passive)}   ☠ {char.deaths}", self.muted(), 10).pack(side="right")
-        tabs = tk.Frame(outer, bg=theme.panel)
-        tabs.pack(fill="x", padx=self.px(10))
-        for key in segments:
-            chosen = key == self.segment
-            tab = self.label(tabs, SEGMENT_LABELS[key][self.app.language == "en"], theme.accent if chosen else self.muted(),
-                             10, "bold" if chosen else "normal", bg=theme.control if chosen else theme.panel,
-                             padx=self.px(9), pady=self.px(4), cursor="" if chosen else "hand2")
-            tab.pack(side="left", padx=(0, self.px(2)))
+        active = sum(s.active for s in char.segments.values())
+        passive = sum(s.passive for s in char.segments.values())
+        self.label(head, f"Gesamt  ⚔ {short(active)}   ⌂ {short(passive)}   ☠ {char.deaths}", self.muted(), 10
+                   ).pack(side="right")
+        parts = tk.Frame(outer, bg=theme.panel)
+        parts.pack(fill="x", padx=self.px(10), pady=(self.px(2), 0))
+        for key, title in (("campaign", "Kampagne"), ("endgame", "Endgame")):
+            if key == "endgame" and not has_endgame:
+                continue
+            chosen = key == self.part
+            tab = self.label(parts, title, theme.accent if chosen else self.muted(), 12, "bold", heading=True,
+                             bg=theme.control if chosen else theme.panel, padx=self.px(14), pady=self.px(5),
+                             cursor="" if chosen else "hand2")
+            tab.pack(side="left", padx=(0, self.px(3)))
             if not chosen:
-                tab.bind("<Button-1>", lambda _e, key=key: self._select(key))
-        tk.Frame(outer, bg=theme.edge, height=1).pack(fill="x", padx=self.px(10))
-        body = tk.Frame(outer, bg=theme.panel)
-        body.pack(fill="both", expand=True, padx=self.px(12), pady=self.px(8))
-        left = tk.Frame(body, bg=theme.panel)
-        left.pack(side="left", fill="both", expand=True)
-        right = tk.Frame(body, bg=theme.panel)
-        right.pack(side="left", fill="y", padx=(self.px(14), 0))
-        if self.segment:
-            self._areas(left, char, self.segment)
-        self._milestones(right, char)
+                tab.bind("<Button-1>", lambda _e, key=key: self._set(part=key))
+        tk.Frame(outer, bg=theme.edge, height=2).pack(fill="x", padx=self.px(10))
+        if self.part == "endgame":
+            self._endgame(outer, char)
+        else:
+            self._campaign(outer, char)
         bottom = tk.Frame(outer, bg=theme.panel)
         bottom.pack(fill="x", padx=self.px(12), pady=(0, self.px(8)))
         shown = tk.BooleanVar(self.win, self.app.prefs.get("playtime_timers", True) is not False)
@@ -225,7 +228,7 @@ class PlaytimeWindow(_Window):
                        selectcolor=theme.control, activebackground=theme.panel, activeforeground=theme.text,
                        font=self.font(9), command=lambda: self.timers and self.timers.set_visible(shown.get())
                        ).pack(side="left")
-        self.label(bottom, "⚔ aktiv (Gebiete, Maps)  ·  ⌂ passiv (Städte, Verstecke)  ·  AFK zählt nicht",
+        self.label(bottom, "⚔ aktiv  ·  ⌂ passiv (Städte, Verstecke)  ·  AFK zählt nicht  ·  ≈ Tier aus der Gebietsstufe",
                    self.muted(), 8).pack(side="right")
 
     def _titlebar(self, parent, characters):
@@ -238,7 +241,7 @@ class PlaytimeWindow(_Window):
         if len(characters) > 1:
             names = sorted(characters, key=lambda n: -characters[n].last_seen)
             choice = tk.StringVar(self.win, self.character or names[0])
-            menu = tk.OptionMenu(bar, choice, *names, command=self._choose)
+            menu = tk.OptionMenu(bar, choice, *names, command=lambda name: self._set(character=name))
             menu.configure(bg=theme.control, fg=theme.text, activebackground=theme.panel, activeforeground=theme.text,
                            highlightthickness=0, bd=0, font=self.font(9))
             menu["menu"].configure(bg=theme.panel, fg=theme.text, font=self.font(9))
@@ -255,89 +258,197 @@ class PlaytimeWindow(_Window):
             widget.bind("<B1-Motion>", lambda e: self._drag and self.win.geometry(
                 f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}"))
 
-    def _choose(self, name):
-        self.character, self.segment = name, None
+    def _set(self, *, character=None, part=None, segment=None, filter=None):
+        if character is not None:
+            self.character, self.segment, self.filter = character, None, ("all", None)
+        if part is not None:
+            self.part = part
+        if segment is not None:
+            self.segment = segment
+        if filter is not None:
+            self.filter = filter
         self.draw()
 
-    def _select(self, key):
-        self.segment = key
-        self.draw()
-
-    def _areas(self, parent, char, key):
+    def _tabs(self, parent, items, chosen, on_pick, size=10):
         theme = self.theme
-        stats = char.segments[key]
-        reached = next((ts for ts, kind, _ in char.milestones if kind == f"start:{key}"), None)
-        done = next((ts for ts, kind, _ in char.milestones if kind == f"done:{key}"), None)
-        span = ""
-        if reached:
-            span = f"{datetime.fromtimestamp(reached):%d.%m. %H:%M}"
-            span += f" bis {datetime.fromtimestamp(done):%d.%m. %H:%M}" if done else " bis heute"
-        line = tk.Frame(parent, bg=theme.panel)
-        line.pack(fill="x", pady=(0, self.px(6)))
-        self.label(line, f"⚔ {short(stats.active)}", ACTIVE, 11, "bold").pack(side="left")
-        self.label(line, f"   ⌂ {short(stats.passive)}", PASSIVE, 11, "bold").pack(side="left")
-        if span:
-            self.label(line, f"   {span}", self.muted(), 9).pack(side="left")
-        if key == "endgame" and char.map_runs:
-            self._runs(parent, char)
-            return
+        row = tk.Frame(parent, bg=theme.panel)
+        row.pack(fill="x", padx=self.px(10), pady=(self.px(6), 0))
+        for key, title in items:
+            active = key == chosen
+            tab = self.label(row, title, theme.accent if active else self.muted(), size, "bold" if active else "normal",
+                             bg=theme.control if active else theme.panel, padx=self.px(8), pady=self.px(3),
+                             cursor="" if active else "hand2")
+            tab.pack(side="left", padx=(0, self.px(2)), pady=1)
+            if not active:
+                tab.bind("<Button-1>", lambda _e, key=key: on_pick(key))
+        return row
+
+    def _table(self, parent, heads, rows, *, highlight=None, colors=None):
+        """A small grid: first column left, the rest right; `highlight` gives each row's warmth (0..1)."""
+        theme = self.theme
         grid = tk.Frame(parent, bg=theme.panel)
         grid.pack(fill="x")
-        heads = ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "⌂ passiv", "☠")
         for column, text in enumerate(heads):
             self.label(grid, text, self.muted(), 8, "bold", anchor="w" if column == 0 else "e").grid(
                 row=0, column=column, sticky="ew", padx=self.px(4))
+        for row, values in enumerate(rows, 1):
+            warmth = highlight[row - 1] if highlight else 0
+            bg = mix_color(theme.panel, ACTIVE, 0.05 + 0.22 * warmth) if highlight else theme.panel
+            for column, value in enumerate(values):
+                color = (colors or {}).get(column, theme.text)
+                if callable(color):
+                    color = color(values)
+                self.label(grid, str(value), color, 9, bg=bg, anchor="w" if column == 0 else "e").grid(
+                    row=row, column=column, sticky="ew", ipadx=self.px(4))
+        return grid
+
+    # -- campaign -----------------------------------------------------------------------------------------
+    def _campaign(self, parent, char):
+        segments = [key for key in CAMPAIGN if key in char.segments]
+        if self.segment not in segments:
+            self.segment = segments[-1] if segments else None
+        self._tabs(parent, [(key, SEGMENT_LABELS[key][self.app.language == "en"]) for key in segments], self.segment,
+                   lambda key: self._set(segment=key))
+        body = tk.Frame(parent, bg=self.theme.panel)
+        body.pack(fill="both", expand=True, padx=self.px(12), pady=self.px(8))
+        left = tk.Frame(body, bg=self.theme.panel)
+        left.pack(side="left", fill="both", expand=True)
+        right = tk.Frame(body, bg=self.theme.panel)
+        right.pack(side="left", fill="y", padx=(self.px(14), 0))
+        if self.segment:
+            self._areas(left, char, self.segment)
+        campaign = [m for m in char.milestones if m[1] in ("created", "ascend", "bonus")
+                    or m[1].startswith(("done:", "level")) and not m[1].startswith("done:endgame")]
+        self._milestones(right, campaign, "Meilensteine Kampagne")
+
+    def _areas(self, parent, char, key):
+        stats = char.segments[key]
+        reached = next((ts for ts, kind, _ in char.milestones if kind == f"start:{key}"), None)
+        done = next((ts for ts, kind, _ in char.milestones if kind == f"done:{key}"), None)
+        line = tk.Frame(parent, bg=self.theme.panel)
+        line.pack(fill="x", pady=(0, self.px(6)))
+        self.label(line, f"⚔ {short(stats.active)}", ACTIVE, 11, "bold").pack(side="left")
+        self.label(line, f"   ⌂ {short(stats.passive)}", PASSIVE, 11, "bold").pack(side="left")
+        if reached:
+            span = f"{datetime.fromtimestamp(reached):%d.%m. %H:%M}"
+            span += f" bis {datetime.fromtimestamp(done):%d.%m. %H:%M}" if done else " bis heute"
+            self.label(line, f"   {span}", self.muted(), 9).pack(side="left")
         rows = sorted(stats.areas.items(), key=lambda kv: -(kv[1].active + kv[1].passive))
         longest = max((area.active for _, area in rows), default=0) or 1
-        for row, (name, area) in enumerate(rows[:28], 1):
-            town = is_passive(area.area_id)
-            bg = mix_color(theme.panel, ACTIVE, 0.06 + 0.22 * area.active / longest) if not town else theme.panel
-            values = (name, area.level or "", area.visits, short(area.active) if area.active else "–",
-                      short(area.passive) if area.passive else "–", area.deaths or "")
-            for column, value in enumerate(values):
-                color = PASSIVE if town and column == 0 else DEATH if column == 5 else theme.text
-                self.label(grid, str(value), color, 9, "bold" if column == 3 and not town else "normal", bg=bg,
-                           anchor="w" if column == 0 else "e").grid(row=row, column=column, sticky="ew",
-                                                                    padx=0, ipadx=self.px(4))
+        values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
+                   short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows[:28]]
+        towns = {name for name, area in rows if is_passive(area.area_id)}
+        self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "⌂ passiv", "☠"), values,
+                    highlight=[0 if name in towns else area.active / longest for name, area in rows[:28]],
+                    colors={0: lambda v: PASSIVE if v[0] in towns else self.theme.text, 5: DEATH})
         if len(rows) > 28:
             self.label(parent, f"… und {len(rows) - 28} weitere Gebiete", self.muted(), 8).pack(anchor="w")
 
-    def _runs(self, parent, char):
-        theme = self.theme
-        self.label(parent, f"Die letzten {len(char.map_runs)} Maps", theme.accent, 9, "bold").pack(anchor="w")
-        grid = tk.Frame(parent, bg=theme.panel)
-        grid.pack(fill="x")
-        for column, text in enumerate(("Start", "Map", "Stufe", "⚔ aktiv", "☠")):
-            self.label(grid, text, self.muted(), 8, "bold", anchor="w" if column < 2 else "e").grid(
-                row=0, column=column, sticky="ew", padx=self.px(4))
-        runs = list(reversed(char.map_runs))[:24]
-        longest = max((run[3] for run in runs), default=0) or 1
-        for row, run in enumerate(runs, 1):
-            bg = mix_color(theme.panel, ACTIVE, 0.06 + 0.22 * run[3] / longest)
-            values = (f"{datetime.fromtimestamp(run[0]):%d.%m. %H:%M}", run[1], run[2], short(run[3]), run[4] or "")
-            for column, value in enumerate(values):
-                self.label(grid, str(value), DEATH if column == 4 else theme.text, 9, bg=bg,
-                           anchor="w" if column < 2 else "e").grid(row=row, column=column, sticky="ew", ipadx=self.px(4))
-        totals = char.segments["endgame"].areas
-        maps = sorted(((n, a) for n, a in totals.items() if a.area_id.startswith("Map")), key=lambda kv: -kv[1].visits)
-        if maps:
-            self.label(parent, "Am häufigsten: " + ", ".join(f"{n} {a.visits}×" for n, a in maps[:6]),
-                       self.muted(), 8, wraplength=self.px(430), justify="left").pack(anchor="w", pady=(self.px(6), 0))
+    # -- endgame ------------------------------------------------------------------------------------------
+    def _endgame(self, parent, char):
+        theme, totals = self.theme, char.endgame
+        stats = char.segments["endgame"]
+        runs = sum(entry[0] for entry in totals["kind"].values())
+        deaths = sum(entry[2] for entry in totals["kind"].values())
+        start = next((ts for ts, kind, _ in char.milestones if kind == "start:endgame"), None)
+        line = tk.Frame(parent, bg=theme.panel)
+        line.pack(fill="x", padx=self.px(12), pady=(self.px(8), 0))
+        self.label(line, f"⚔ {short(stats.active)}", ACTIVE, 11, "bold").pack(side="left")
+        self.label(line, f"   ⌂ {short(stats.passive)}", PASSIVE, 11, "bold").pack(side="left")
+        self.label(line, f"   {runs} Läufe · ☠ {deaths}" + (f" · seit {datetime.fromtimestamp(start):%d.%m.%Y}"
+                                                             if start else ""), self.muted(), 9).pack(side="left")
+        filters = [(("all", None), "Alle")]
+        filters += [(("kind", key), RUN_KINDS[key][0]) for key in RUN_KINDS if key in totals["kind"]]
+        filters += [(("mechanic", key), key) for key, _ in sorted(totals["mechanic"].items(), key=lambda kv: -kv[1][0])]
+        self._tabs(parent, filters, self.filter, lambda key: self._set(filter=key), size=9)
+        body = tk.Frame(parent, bg=theme.panel)
+        body.pack(fill="both", expand=True, padx=self.px(12), pady=self.px(8))
+        left = tk.Frame(body, bg=theme.panel)
+        left.pack(side="left", fill="both", expand=True)
+        middle = tk.Frame(body, bg=theme.panel)
+        middle.pack(side="left", fill="y", padx=(self.px(14), 0))
+        right = tk.Frame(body, bg=theme.panel)
+        right.pack(side="left", fill="y", padx=(self.px(14), 0))
+        self._run_list(left, char)
+        self._overviews(middle, char)
+        endgame = [m for m in char.milestones if m[1] in ("first_map", "pinnacle") or m[1].startswith("encounter:")
+                   or m[1] in ("level80", "level90", "level100")]
+        self._milestones(right, endgame, "Bosse und Meilensteine", limit=22)
 
-    def _milestones(self, parent, char):
+    def _matches(self, run):
+        group, key = self.filter
+        return group == "all" or (group == "kind" and run[6] == key) or (group == "mechanic" and key in run[7])
+
+    def _run_list(self, parent, char):
+        runs = [run for run in reversed(char.map_runs) if self._matches(run)]
+        title = f"Letzte {len(runs)} Läufe" if self.filter[0] != "all" else f"Die letzten {len(runs)} Läufe"
+        self.label(parent, title + (" (von den letzten 50)" if self.filter[0] != "all" else ""), self.theme.accent, 9,
+                   "bold").pack(anchor="w")
+        if not runs:
+            self.label(parent, "Keine Läufe mit diesem Filter unter den letzten 50.", self.muted(), 9).pack(anchor="w")
+            return
+        shown = runs[:22]
+        longest = max(run[3] for run in shown) or 1
+        values = []
+        for run in shown:
+            tier = tier_of(run[2]) if run[6] in ("map", "special") else None
+            values.append((f"{datetime.fromtimestamp(run[0]):%d.%m. %H:%M}  {run[1]}",
+                           f"≈T{tier}" if tier else run[2], ", ".join(run[7]) or "–", short(run[3]), run[4] or ""))
+        self._table(parent, ("Lauf", "Tier", "Mechanik", "⚔ aktiv", "☠"), values,
+                    highlight=[run[3] / longest for run in shown], colors={4: DEATH, 2: self.muted()})
+
+    def _overviews(self, parent, char):
+        totals = char.endgame
+        group, key = self.filter
+
+        def block(title, entries, label):
+            if not entries:
+                return
+            self.label(parent, title, self.theme.accent, 9, "bold").pack(anchor="w", pady=(self.px(4), 0))
+            longest = max(entry[1] for _, entry in entries) or 1
+            values = [(label(name), entry[0], short(entry[1] / entry[0]) if entry[0] else "–", entry[2] or "")
+                      for name, entry in entries]
+            self._table(parent, ("", "Läufe", "Ø Zeit", "☠"), values,
+                        highlight=[entry[1] / longest for _, entry in entries], colors={3: DEATH})
+
+        if group in ("all", "kind"):
+            tiers = sorted(totals["tier"].items(), key=lambda kv: -kv[0])
+            block("Maps nach Tier (≈)", tiers, lambda tier: f"≈ T{tier}")
+        if group == "all":
+            block("Nach Art", [(k, v) for k, v in totals["kind"].items()], lambda kind: RUN_KINDS[kind][0])
+            block("Nach Mechanik", sorted(totals["mechanic"].items(), key=lambda kv: -kv[1][0]), str)
+        else:
+            entry = totals[group].get(key)
+            if entry:
+                self.label(parent, f"{key if group == 'mechanic' else RUN_KINDS[key][0]}: {entry[0]} Läufe, "
+                           f"⚔ {short(entry[1])}, ☠ {entry[2]}", self.theme.text, 9, "bold").pack(anchor="w")
+            names = {}
+            for run in char.map_runs:
+                if self._matches(run):
+                    names[run[1]] = names.get(run[1], 0) + 1
+            if names:
+                self.label(parent, "Häufigste Gebiete (letzte 50 Läufe)", self.theme.accent, 9, "bold").pack(
+                    anchor="w", pady=(self.px(6), 0))
+                for name, count in sorted(names.items(), key=lambda kv: -kv[1])[:8]:
+                    self.label(parent, f"{name}  {count}×", self.theme.text, 9).pack(anchor="w")
+
+    # -- milestones ---------------------------------------------------------------------------------------
+    def _milestones(self, parent, milestones, title, limit=16):
         theme = self.theme
-        self.label(parent, "Meilensteine", theme.accent, 10, "bold", heading=True).pack(anchor="w")
-        main = [(ts, kind, text) for ts, kind, text in char.milestones if kind != "bonus" and not kind.startswith("start:")]
-        bonus = [(ts, kind, text) for ts, kind, text in char.milestones if kind == "bonus"]
-        for ts, kind, text in main[-16:]:
-            icon = MILESTONE_ICONS.get(kind, "✔" if kind.startswith("done:") else "•")
+        self.label(parent, title, theme.accent, 10, "bold", heading=True).pack(anchor="w")
+        main = [m for m in milestones if m[1] != "bonus"]
+        bonus = [m for m in milestones if m[1] == "bonus"]
+        for ts, kind, text in main[-limit:]:
+            icon = MILESTONE_ICONS.get(kind, "✔" if kind.startswith("done:") else "⚑" if kind.startswith("encounter:")
+                                       else "•")
+            strong = kind.startswith("done:") or kind == "pinnacle"
+            color = ACTIVE if kind == "pinnacle" else self.muted() if kind.startswith("encounter:") else theme.text
             line = tk.Frame(parent, bg=theme.panel)
             line.pack(fill="x", anchor="w")
             self.label(line, f"{datetime.fromtimestamp(ts):%d.%m. %H:%M}", self.muted(), 8).pack(side="left")
-            self.label(line, f" {icon} {text}", theme.text, 9, "bold" if kind.startswith("done:") else "normal").pack(
-                side="left")
+            self.label(line, f" {icon} {text}", color, 9, "bold" if strong else "normal").pack(side="left")
         if bonus:
-            self.label(parent, f"Dauerhafte Boni ({len(bonus)})", theme.accent, 9, "bold").pack(anchor="w",
+            self.label(parent, f"Boni und Punkte ({len(bonus)})", theme.accent, 9, "bold").pack(anchor="w",
                                                                                                pady=(self.px(8), 0))
-            for ts, _, text in bonus[-10:]:
+            for _, _, text in bonus[-12:]:
                 self.label(parent, f"✚ {text}", ACTIVE, 8, wraplength=self.px(300), justify="left").pack(anchor="w")
