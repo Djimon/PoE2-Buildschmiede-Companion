@@ -33,6 +33,9 @@ RECEIVED = re.compile(r"\] : (\S+) (?:has received|hat erhalten:?) (.+?)\.?$")
 # Connecting to the login server: at every game start and every return from the character select (also after a
 # lost connection). From here on the character may be another one; the log does not say which.
 LOGIN = re.compile(r"Async connecting to \S*login\.pathofexile")
+# A character comes into the world: only after a login (a character chosen), not on area changes. The login line
+# above already appears when the character select opens, so the player is asked only from this line on.
+ENTERED_WORLD = "Got Instance Details from login server"
 AFK = re.compile(r"\] : AFK mode is now (ON|OFF)|\] : AFK-Modus ist jetzt (AN|AUS)")
 MARKUP = re.compile(r"\[[^|\]]*\|([^\]]*)\]|\[([^\]|]*)\]")
 POINTS = re.compile(r"\] : You have received (a|\d+) (.+?) Skill Points?\.")
@@ -244,8 +247,9 @@ class Tracker:
     def __init__(self, choices=None):
         # The player's answers "who plays from this login on": {login second: name, "" = a new character}
         self.choices: dict[int, str] = choices if choices is not None else {}
-        self.on_login = None                     # called with the login time before its choice is looked up
+        self.on_login = None                     # called (login time, entering time) when a character comes in
         self.session_login: float | None = None  # the login the current game session started with
+        self.awaiting: float | None = None       # a login whose character has not come into the world yet
         self.confirmed = False                   # the player confirmed the character of this session
         self.characters: dict[str, Character] = {}
         self.current: str | None = None          # character the log currently belongs to
@@ -311,11 +315,14 @@ class Tracker:
             self._account(ts)
             self.area, self.pending, self.afk, self.last_ts, self.foreign = None, None, False, None, False
             self.limbo = Character("?")
-            self.session_login, self.confirmed = None, False
+            self.session_login, self.confirmed, self.awaiting = None, False, None
             return
         self._account(ts)
         if LOGIN.search(line):
             self._login(ts)
+            return
+        if ENTERED_WORLD in line:
+            self._entered(ts)
             return
         if generated := GENERATED.search(line):
             # Entered as soon as it is generated, under its id; the name follows a moment later (not in old logs).
@@ -476,13 +483,27 @@ class Tracker:
             char.milestone(ts, "bonus", f"+{count} {kind} Skill Point{'s' if count > 1 else ''}")
 
     def _login(self, ts):
-        """A login: the character may have changed. The player's answer for this login, if any, says who it is."""
-        self.session_login, self.confirmed = ts, False
+        """A login (also on opening the character select): the character may change. The player's answer for this
+        login, if any, says who it is."""
+        self.session_login, self.confirmed, self.awaiting = ts, False, ts
+        self._apply_choice(ts)
+
+    def _entered(self, ts):
+        """The chosen character comes into the world: now (not in the character select) the player is asked."""
+        login, self.awaiting = self.awaiting, None
+        if login is None:
+            return
         if self.on_login is not None:
-            self.on_login(ts)
-        choice = self.choices.get(int(ts))
+            known = int(login) in self.choices
+            self.on_login(login, ts)
+            if not known and int(login) in self.choices:   # answered just now (before the game logged in)
+                self._apply_choice(login)
+
+    def _apply_choice(self, login):
+        choice = self.choices.get(int(login))
         if choice is None:
             return                               # no answer: the character of before, until a level-up says else
+        ts = login
         self.confirmed, self.foreign = True, False
         if choice == "":                         # a new character: held until its first level-up names it
             self.current = None
@@ -698,14 +719,15 @@ class LivePlaytime:
             self.stop.wait(1)
 
     # -- who plays ---------------------------------------------------------------------------------------------
-    def _login(self, ts):
-        """A live login (reader thread, inside the lock): an answer given before it applies to it, else ask."""
-        if self.pending is not None and ts >= self.pending[0] - 60:
-            self.choices[int(ts)] = self.pending[1]
+    def _login(self, login, entered):
+        """A character came into the world after a login (reader thread, inside the lock): an answer given before
+        applies to this login, else the timers ask."""
+        if self.pending is not None and entered >= self.pending[0] - 60:
+            self.choices[int(login)] = self.pending[1]
             self.pending = None
             save_choices(self.choices_path, self.choices)
         else:
-            self.logins.append(ts)
+            self.logins.append(login)
 
     def take_login(self):
         """The time of a live login that still waits for an answer, or None."""

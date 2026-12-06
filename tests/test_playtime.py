@@ -24,6 +24,7 @@ def enter(time, level, area_id, name):
 
 
 LOGIN = "Async connecting to fra.login.pathofexile2.com:21267"
+INSTANCE = "Got Instance Details from login server"
 
 
 def at(time):
@@ -129,10 +130,13 @@ class PlaytimeTest(unittest.TestCase):
 
     def test_the_login_hook_can_answer_before_the_choice_is_looked_up(self):
         tracker = Tracker()
-        tracker.on_login = lambda ts: tracker.choices.setdefault(int(ts), "Main")
-        for time, text in (("20:00:00", "OPEN"), ("20:00:01", LOGIN), ("20:00:02", ": Main (Lich) is now level 91")):
+        seen = []
+        tracker.on_login = lambda login, entered: (seen.append(entered), tracker.choices.setdefault(int(login), "Main"))
+        for time, text in (("20:00:00", "OPEN"), ("20:00:01", LOGIN), ("20:00:20", INSTANCE),
+                           ("20:00:22", ": Main (Lich) is now level 91")):
             tracker.feed(("2026/11/12 " + time + " ***** LOG FILE OPENING *****") if text == "OPEN"
                          else P.format(time) + text)
+        self.assertEqual(seen, [at("20:00:20")])                       # asked when the character came in
         self.assertEqual(tracker.current, "Main")
         self.assertEqual(tracker.characters["Main"].level, 91)
         self.assertFalse(any(kind.startswith("level") for _, kind, _ in tracker.characters["Main"].milestones))
@@ -175,12 +179,17 @@ class PlaytimeTest(unittest.TestCase):
                 # Answered before the next login: it applies to that login, no question.
                 self.assertEqual(live.choose("Alt", now=now + 4000), "pending")
                 with open(log_path, "a", encoding="utf-8") as stream:
-                    stream.write("\n".join([line(4010, "OPEN"), line(4011, LOGIN), ""]))
+                    stream.write("\n".join([line(4010, "OPEN"), line(4011, LOGIN), line(4020, INSTANCE), ""]))
                 self.assertTrue(wait(lambda: live.confirmed() == "Alt"))
                 self.assertIsNone(live.take_login())
-                # A login nobody answered yet: the timers ask.
+                # The character select alone (a login without a character coming in) asks nothing ...
                 with open(log_path, "a", encoding="utf-8") as stream:
                     stream.write(line(4050, LOGIN) + "\n")
+                time.sleep(1.5)
+                self.assertIsNone(live.take_login())
+                # ... the chosen character coming into the world does.
+                with open(log_path, "a", encoding="utf-8") as stream:
+                    stream.write(line(4060, INSTANCE) + "\n")
                 self.assertTrue(wait(lambda: bool(live.logins)))
                 self.assertIsNotNone(live.take_login())
             finally:
