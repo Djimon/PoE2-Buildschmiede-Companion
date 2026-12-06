@@ -43,7 +43,7 @@ RUN_KINDS = {"map": ("Maps", "Maps"), "special": ("Sondermaps", "Special maps"),
              "boss": ("Boss-Arenen", "Boss arenas"), "league": ("Liga-Gebiete", "League areas")}
 # League NPCs and bosses that speak when their mechanic is in the area.
 MECHANIC_SPEAKERS = {
-    "Delwyn": "Azmeri", "Ailith": "Breach", "Xesht, We That Are One": "Breach", "It That Was Tul": "Breach",
+    "Delwyn": "Azmeri-Geist", "Ailith": "Breach", "Xesht, We That Are One": "Breach", "It That Was Tul": "Breach",
     "It That Was Esh": "Breach", "The Raven": "Delirium", "Strange Voice": "Delirium", "Elder Madox": "Delirium",
     "Kulemak": "Abyss", "Lurking Creature": "Abyss", "Lord of the Pit": "Abyss", "Alva": "Temple", "Atziri": "Temple",
     "Xipocado, Royal Architect": "Temple", "Aoife": "Ritual", "The Goddess": "Ritual", "The Mhacha": "Ritual",
@@ -257,6 +257,11 @@ class Tracker:
                         run[4] += 1
                         char.count_run(run, runs=0, deaths=1)
             return
+        if "(RitualRules)" in line:
+            # Silent otherwise: the game sets up its Ritual rules in areas with Ritual altars (73 of 370 maps,
+            # in the campaign only Freythorn and Hunting Grounds, where the campaign's rituals are).
+            self._mechanic("Ritual")
+            return
         if points := POINTS.search(line):
             self._points(ts, points[1], points[2])
             return
@@ -334,18 +339,25 @@ class Tracker:
             char.milestones = [(ts, kind, text.replace(f"({area_id})", f"({name})").replace(f": {area_id} ", f": {name} "))
                                for ts, kind, text in char.milestones]
 
-    def _speaker(self, ts, speaker):
-        """League NPCs mark a mechanic in the run; boss voices mark an encounter."""
+    def _current_run(self):
         char = self.characters.get(self.current)
         if char is None or self.foreign or not self.area:
-            return
-        run = self._run(char, self.area[1])
-        if run is None:
-            return
-        mechanic = MECHANIC_SPEAKERS.get(speaker)
-        if mechanic and mechanic not in run[7]:
+            return None, None
+        return char, self._run(char, self.area[1])
+
+    def _mechanic(self, mechanic):
+        char, run = self._current_run()
+        if run is not None and mechanic not in run[7]:
             run[7].append(mechanic)
             char.count_run(run, keys=[("mechanic", mechanic)], active=run[3], deaths=run[4])
+
+    def _speaker(self, ts, speaker):
+        """League NPCs mark a mechanic in the run; boss voices mark an encounter."""
+        char, run = self._current_run()
+        if run is None:
+            return
+        if mechanic := MECHANIC_SPEAKERS.get(speaker):
+            self._mechanic(mechanic)
         if speaker in BOSS_SPEAKERS and (run[5].startswith(BOSS_AREAS) or "Boss" in run[5]):
             kind = f"encounter:{speaker}:{run[0]}"
             if all(k != kind for _, k, _ in char.milestones[-20:]):

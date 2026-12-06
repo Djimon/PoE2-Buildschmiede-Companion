@@ -96,6 +96,7 @@ class PlaytimeTest(unittest.TestCase):
                       gen("20:01:00", 80, "MapSavanna", 11), ("20:01:00", "[SCENE] Set Source [Savannah]"),
                       ("20:02:00", "Delwyn: The Spirit is near."),
                       ("20:03:00", "Sondar, The Stormbinder: Thunder!"),
+                      ("20:04:00", "Failed to create ruleset 12 (RitualRules)"),
                       gen("20:05:00", 65, "HideoutCanal", 1), ("20:05:00", "[SCENE] Set Source [Canal Hideout]"),
                       gen("20:06:00", 80, "MapSavanna", 11), ("20:06:00", "[SCENE] Set Source [Savannah]"),
                       gen("20:09:00", 82, "MapUberBoss_Monolith", 5), ("20:09:00", "[SCENE] Set Source [The Burning Monolith]"),
@@ -107,10 +108,10 @@ class PlaytimeTest(unittest.TestCase):
         runs = char.map_runs
         self.assertEqual([(run[1], run[6], run[8]) for run in runs],
                          [("Savannah", "map", 2), ("The Burning Monolith", "boss", 1), ("The Well of Souls", "league", 1)])
-        self.assertEqual(runs[0][7], ["Azmeri"])                         # Delwyn speaks: an Azmeri spirit
+        self.assertEqual(runs[0][7], ["Azmeri-Geist", "Ritual"])         # Delwyn: Azmeri spirit; RitualRules: altars
         self.assertEqual(runs[2][7], ["Abyss"])                          # the area says so
         self.assertEqual(char.endgame["tier"], {16: [1, 420.0, 0]})       # 4 + 3 min; only maps get a tier, ≈ level − 64
-        self.assertEqual(char.endgame["mechanic"]["Azmeri"][0], 1)
+        self.assertEqual(char.endgame["mechanic"]["Azmeri-Geist"][0], 1)
         texts = [text for _, kind, text in char.milestones if kind == "pinnacle" or kind.startswith("encounter:")]
         self.assertIn("Begegnung: The Arbiter of Ash (The Burning Monolith)", texts)
         self.assertIn("Besiegt: Kulemak (+6 Abyss-Atlaspunkte)", texts)
