@@ -108,10 +108,10 @@ class PlaytimeTest(unittest.TestCase):
         runs = char.map_runs
         self.assertEqual([(run[1], run[6], run[8]) for run in runs],
                          [("Savannah", "map", 2), ("The Burning Monolith", "boss", 1), ("The Well of Souls", "boss", 1)])
-        self.assertEqual(runs[0][7], ["Ritual"])                         # RitualRules; Delwyn counts for nothing
+        self.assertEqual(runs[0][7], [])                                 # no guessing from voices or RitualRules
         self.assertEqual(runs[2][7], ["Abyss"])                          # the area says so
         self.assertEqual(char.endgame["level"], {80: [1, 420.0, 0]})      # 4 + 3 min; only maps count by area level
-        self.assertEqual(char.endgame["mechanic"]["Ritual"][0], 1)
+        self.assertEqual(set(char.endgame["mechanic"]), {"Abyss"})        # only the league area, by its id
         texts = [text for _, kind, text in char.milestones if kind == "pinnacle" or kind.startswith("encounter:")]
         self.assertIn("Begegnung: The Arbiter of Ash (The Burning Monolith)", texts)
         self.assertIn("Besiegt: Kulemak (+6 Abyss-Atlaspunkte)", texts)

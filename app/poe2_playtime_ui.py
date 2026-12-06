@@ -475,7 +475,7 @@ class PlaytimeWindow(_Window):
         if group == "all":
             block("Nach Art", [(k, v) for k, v in totals["kind"].items()], lambda kind: RUN_KINDS[kind][0])
             mechanics = sorted(totals["mechanic"].items(), key=lambda kv: -kv[1][0])
-            block("Liga-Mechaniken", [m for m in mechanics if mechanic_group(m[0]) == "league"], str)
+            block("Liga-Gebiete", [m for m in mechanics if mechanic_group(m[0]) == "league"], str)
             block("Prüfungen", [m for m in mechanics if mechanic_group(m[0]) == "trial"], str)
             block("Map-Mechaniken", [m for m in mechanics if mechanic_group(m[0]) == "map"], str)
             block("Quest-Gebiete", [m for m in mechanics if mechanic_group(m[0]) == "quest"], str)

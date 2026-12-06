@@ -64,15 +64,6 @@ LEAGUE_HUBS = ("Abyss_Hub", "ChayulaLeague", "IncursionHub", "IncursionHubEndgam
 # League areas that are a boss fight (pinnacles and their kin), counted with the boss arenas.
 LEAGUE_BOSSES = ("Abyss_Pinnacle", "Abyss_Boss", "BreachDomain", "ChayulaLeague_TowerBoss", "Delirium_HungerBoss",
                  "RitualLeagueBoss")
-# League NPCs and bosses that speak when their mechanic is in the area.
-MECHANIC_SPEAKERS = {
-    "Ailith": "Breach", "Xesht, We That Are One": "Breach", "It That Was Tul": "Breach",
-    "It That Was Esh": "Breach", "The Raven": "Delirium", "Strange Voice": "Delirium", "Elder Madox": "Delirium",
-    "Kulemak": "Abyss", "Lurking Creature": "Abyss", "Lord of the Pit": "Abyss", "Alva": "Temple", "Atziri": "Temple",
-    "Xipocado, Royal Architect": "Temple", "Aoife": "Ritual", "The Goddess": "Ritual", "The Mhacha": "Ritual",
-    "The King in the Mists": "Ritual", "Tujen": "Expedition", "Rog": "Expedition", "Gwennen": "Expedition",
-    "Dannig": "Expedition", "The Trialmaster": "Trial of Chaos", "Balbala, the Advisor": "Sekhemas",
-}
 # Bosses whose voice marks an encounter (a kill is only certain where the game hands out Atlas points).
 BOSS_SPEAKERS = ("The Arbiter of Ash", "The Arbiter of Divinity", "Geonor, the Putrid Wolf", "Manoki, the Fevered",
                  "Manoki, the Defiled", "Manoki, the Chosen", "Sondar, The Stormbinder", "Kalandra", "Xesht, We That Are One",
@@ -292,11 +283,6 @@ class Tracker:
                         run[4] += 1
                         char.count_run(run, runs=0, deaths=1)
             return
-        if "(RitualRules)" in line:
-            # Silent otherwise: the game sets up its Ritual rules in areas with Ritual altars (73 of 370 maps,
-            # in the campaign only Freythorn and Hunting Grounds, where the campaign's rituals are).
-            self._mechanic("Ritual")
-            return
         if points := POINTS.search(line):
             self._points(ts, points[1], points[2])
             return
@@ -381,22 +367,12 @@ class Tracker:
             return None, None
         return char, self._run(char, self.area[1])
 
-    def _mechanic(self, mechanic):
-        char, run = self._current_run()
-        if run is not None and mechanic not in run[7]:
-            run[7].append(mechanic)
-            char.count_run(run, keys=[("mechanic", mechanic)], active=run[3], deaths=run[4])
-            area = char.segment(self.area[3]).areas.get(self.area[0])
-            if area is not None:
-                area.mechanics[mechanic] = area.mechanics.get(mechanic, 0) + 1
-
     def _speaker(self, ts, speaker):
-        """League NPCs mark a mechanic in the run; boss voices mark an encounter."""
+        """Boss voices in boss arenas mark an encounter. Mechanics inside normal maps are not read from voices:
+        that was guesswork (an NPC speaking says nothing certain about what the map holds)."""
         char, run = self._current_run()
         if run is None:
             return
-        if mechanic := MECHANIC_SPEAKERS.get(speaker):
-            self._mechanic(mechanic)
         if speaker in BOSS_SPEAKERS and (run[5].startswith(BOSS_AREAS) or "Boss" in run[5]):
             kind = f"encounter:{speaker}:{run[0]}"
             if all(k != kind for _, k, _ in char.milestones[-20:]):
