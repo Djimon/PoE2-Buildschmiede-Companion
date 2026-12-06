@@ -20,7 +20,7 @@ from poe2_crafting_view import (BuildGoal, LaterGoal, ROMAN, applicable_omens, b
                                 stage_families, tier_values)
 from poe2_item_capture import append_log, capture_item, return_focus
 from poe2_overlay_theme_art import mix_color
-from poe2_theme_scrollbar import ThemeScrollbar
+from ui_kit import Action, Check, Section, Split, Tab, TabBar, ToolWindow
 
 RARE = "#f3d36b"
 MAGIC = "#8ea8ff"
@@ -39,7 +39,6 @@ DESECRATED_EDGE = "#80981e"
 DESECRATED_GLOW = "#4c6400"
 DESECRATED_TINT = "#3c5a08"
 HOLD_MS = 350
-OFFSCREEN = -20000   # where the next frame of the window is drawn before it replaces the visible one
 # The two views of the window, each with its own hotkey slot (poe2_hotkeys.HUD_HOTKEYS) and default key.
 VIEWS = {"craft": ("⚒ Crafting", 99, "Strg+Alt+E"), "fit": ("✓ Passt zum Build?", 98, "Strg+Alt+B")}
 LATER_GOLD = "#e8c25a"   # mods the build only wants in a later phase: worth keeping
@@ -101,12 +100,9 @@ class CraftingCheck:
         self.app.root.after(60, return_focus)
 
 
-class CraftingWindow:
+class CraftingWindow(ToolWindow):
     def __init__(self, app):
-        self.app = app
-        self.layout = app.current.layout
-        self.px = self.layout.px
-        self.win = self._toplevel()
+        super().__init__(app)
         self.images = []
         self.weights = load_weights()
         self.item = None
@@ -128,17 +124,9 @@ class CraftingWindow:
         self.show_other = False
         self.target = None
         self.data = None
-        self._drag = None
         self.list_host = None
-        self.scroll_canvas = None
-        self._drawing = False
-        self._pending = False
 
     # -- helpers -------------------------------------------------------------------------------------------
-    @property
-    def theme(self):
-        return self.app.theme
-
     @property
     def detailed(self):
         """Help texts follow the guide's Ausführlich/Kompakt switch, like the rest of the companion. In the Fokus
@@ -160,35 +148,11 @@ class CraftingWindow:
         if not self.allows("crafting"):
             self.advanced, self.omens = False, []
         if self.win.winfo_viewable():
-            self._draw()
+            self.redraw()
 
     def hotkey(self, view=None):
         _, slot, default = VIEWS[view or self.view]
         return str(getattr(self.app, "keys", {}).get(slot) or default)
-
-    def _toplevel(self):
-        win = tk.Toplevel(self.app.root)
-        win.withdraw()
-        win.overrideredirect(True)
-        win.attributes("-topmost", True)
-        win.bind("<Escape>", lambda _e: self.close())
-        return win
-
-    def alive(self):
-        try:
-            return bool(self.win.winfo_exists())
-        except tk.TclError:
-            return False
-
-    def font(self, points, weight="normal", heading=False):
-        return self.layout.font(self.app.theme_font(heading=heading), points, weight)
-
-    def muted(self):
-        return mix_color(self.theme.panel, self.theme.text, 0.62)
-
-    def label(self, parent, text, fg=None, size=9, weight="normal", heading=False, bg=None, **options):
-        return tk.Label(parent, text=text, fg=fg or self.theme.text, bg=bg or parent.cget("bg"),
-                        font=self.font(size, weight, heading), **options)
 
     def icon(self, ref, size):
         image = build_icon(self.win, ref, size) if ref else None
@@ -196,32 +160,11 @@ class CraftingWindow:
             self.images.append(image)
         return image
 
-    def tooltip(self, widget, text):
-        tip = {}
-
-        def show(_event):
-            if not text:
-                return
-            top = tk.Toplevel(self.win)
-            top.overrideredirect(True)
-            top.attributes("-topmost", True)
-            tk.Label(top, text=text, bg=self.theme.panel, fg=self.theme.text, font=self.font(8), justify="left",
-                     highlightthickness=1, highlightbackground=self.theme.edge, padx=6, pady=3).pack()
-            top.geometry(f"+{widget.winfo_rootx()}+{widget.winfo_rooty() + widget.winfo_height() + 2}")
-            tip["top"] = top
-
-        def hide(_event):
-            if tip.get("top"):
-                tip.pop("top").destroy()
-
-        widget.bind("<Enter>", show, add="+")
-        widget.bind("<Leave>", hide, add="+")
-
     # -- entry points --------------------------------------------------------------------------------------
     def show_message(self, text):
         self.item, self.message = None, text
-        self._draw()
-        self._place()
+        self.redraw()
+        self.place_near_pointer()
 
     def show_item(self, item):
         same = self.item is not None and (self.item.name, self.item.base) == (item.name, item.base)
@@ -234,14 +177,8 @@ class CraftingWindow:
             self.omens, self.target, self.open, self.open_zero = [], None, set(), set()
         if self.mode == "build" and not self.goal.targets:
             self.mode = "all"
-        self._draw()
-        self._place()
-
-    def close(self):
-        try:
-            self.win.destroy()
-        except tk.TclError:
-            pass
+        self.redraw()
+        self.place_near_pointer()
 
     def _build_goal(self, item):
         try:
@@ -310,141 +247,29 @@ class CraftingWindow:
         return name.split(" · ", 1)[-1] if name.startswith("Level ") and " · " in name else name
 
     # -- window frame --------------------------------------------------------------------------------------
-    def _place(self):
-        self.win.update_idletasks()
-        width, height = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
-        x, y = self.win.winfo_pointerxy()
-        left, top, right, bottom = 0, 0, self.win.winfo_screenwidth(), self.win.winfo_screenheight()
-        native = getattr(self.app, "native", None)
-        if native:
-            try:
-                area = native.work_area(point=(x, y))
-                if area:
-                    left, top, right, bottom = area
-            except Exception:
-                pass
-        gap = self.px(28)
-        nx = x + gap if x + gap + width <= right else x - gap - width
-        nx = max(left, min(nx, right - width))
-        ny = max(top, min(y - self.px(40), bottom - height))
-        self.win.geometry(f"+{nx}+{ny}")
-        self.win.deiconify()
-        self.win.lift()
-
     def _titlebar(self, parent):
-        theme = self.theme
-        bar = tk.Frame(parent, bg=theme.control)
-        bar.pack(fill="x")
-        title = tk.Frame(bar, bg=theme.control)
-        title.pack(side="left")
-        # The two views are real tabs, like "Dein Build | Alle Mods" below: each its own box, the open one filled
-        # and underlined in the accent colour, each with its own hotkey.
-        for view, (caption, _, _) in VIEWS.items():
-            active = view == self.view
-            fill = theme.active if active else theme.control
-            tab = tk.Frame(title, bg=fill, cursor="" if active else "hand2")
-            tab.pack(side="left", padx=(0, 1), fill="y")
-            line = tk.Frame(tab, bg=theme.accent if active else fill, height=2)
-            line.pack(side="bottom", fill="x")
-            row = tk.Frame(tab, bg=fill)
-            row.pack(padx=self.px(10), pady=(self.px(4), self.px(2)))
-            name = self.label(row, caption, theme.accent if active else self.muted(), 10, "bold", heading=True,
-                              bg=fill)
-            name.pack(side="left")
-            keys = self.label(row, self.hotkey(view), mix_color(fill, theme.text, 0.45), 7, bg=fill)
-            keys.pack(side="left", padx=(self.px(6), 0), pady=(self.px(2), 0))
-            if not active:
-                hover = mix_color(theme.control, theme.text, 0.08)
-                parts = (tab, line, row, name, keys)
-                for widget in parts:
-                    widget.bind("<Button-1>", lambda _e, view=view: self._set_view(view))
-                    widget.bind("<Enter>", lambda _e, parts=parts, hover=hover: [w.configure(bg=hover) for w in parts])
-                    widget.bind("<Leave>", lambda _e, parts=parts, fill=fill: [w.configure(bg=fill) for w in parts])
-        close = self.label(bar, "✕", self.muted(), 11, cursor="hand2", padx=self.px(8))
-        close.pack(side="right")
-        close.bind("<Button-1>", lambda _e: self.close())
-        switch = self.label(bar, "⇅" if self.orientation == "horizontal" else "⇆", self.muted(), 11, cursor="hand2",
-                            padx=self.px(4))
-        switch.pack(side="right")
-        switch.bind("<Button-1>", lambda _e: self._toggle_orientation())
-        self.tooltip(switch, "Ansicht wechseln: horizontal / vertikal")
-        for widget in (bar, title):
-            widget.bind("<ButtonPress-1>", self._drag_start)
-            widget.bind("<B1-Motion>", self._drag_move)
-        tk.Frame(parent, bg=theme.edge, height=1).pack(fill="x")
-
-    def _drag_start(self, event):
-        self._drag = (event.x_root - self.win.winfo_x(), event.y_root - self.win.winfo_y())
-
-    def _drag_move(self, event):
-        if self._drag:
-            self.win.geometry(f"+{event.x_root - self._drag[0]}+{event.y_root - self._drag[1]}")
+        # The two views are real tabs, like "Dein Build | Alle Mods" below, each with its own hotkey.
+        tabs = [Tab(view, caption, hint=self.hotkey(view)) for view, (caption, _, _) in VIEWS.items()]
+        switch = Action("⇅" if self.orientation == "horizontal" else "⇆", self._toggle_orientation,
+                        tip="Ansicht wechseln: horizontal / vertikal", padx=4)
+        self.titlebar(parent, tabs=tabs, selected=self.view, on_tab=self._set_view,
+                      actions=[Action("✕", self.close), switch])
 
     def _set_view(self, view):
         self.view = view
-        self._draw()
+        self.redraw()
 
     def _toggle_orientation(self):
         self.orientation = "vertical" if self.orientation == "horizontal" else "horizontal"
         self.app.save_preferences(crafting_layout=self.orientation)
-        self._draw()
+        self.redraw()
 
     # -- drawing -------------------------------------------------------------------------------------------
-    def _draw(self, keep_scroll=False):
-        """Draw the window. While it is on screen, the next state is drawn into a second window off screen
-        and then swapped in: rebuilding the visible one left it blank for up to 150 ms on every click."""
-        if self._drawing:            # a click that arrived while the next frame was being painted
-            self._pending = True
-            return
-        old = self.win if self.alive() and self.win.winfo_viewable() else None
-        scroll = self.scroll_canvas.yview()[0] if keep_scroll and self._has_scroll() else 0.0
-        self._drawing = True
-        try:
-            if old is None:
-                for child in self.win.winfo_children():
-                    child.destroy()
-            else:
-                self.win = self._toplevel()
-            self._build()
-            if old is not None:
-                self._swap(old, scroll)
-        finally:
-            self._drawing = False
-        if self._pending:
-            self._pending = False
-            self.win.after_idle(self._draw)
-
-    def _has_scroll(self):
-        try:
-            return self.scroll_canvas is not None and bool(self.scroll_canvas.winfo_exists())
-        except tk.TclError:
-            return False
-
-    def _swap(self, old, scroll):
-        new = self.win
-        x, y = old.winfo_x(), old.winfo_y()
-        new.geometry(f"+{OFFSCREEN}+{OFFSCREEN}")
-        new.deiconify()
-        new.update_idletasks()
-        if scroll and self._has_scroll():
-            self.scroll_canvas.yview_moveto(scroll)
-        new.update()                 # lets Windows paint the hidden frame completely
-        for _ in range(3):           # a late move event of the off-screen step can undo the move back: check
-            new.geometry(f"+{x}+{y}")
-            new.lift()
-            new.update()             # painted at its place, on top of the old one ...
-            if (new.winfo_x(), new.winfo_y()) == (x, y):
-                break
-        old.destroy()                # ... and only then the old one goes
-
-    def _build(self):
+    def build(self):
         theme = self.theme
         self.images = []
         self.list_host = None
-        self.scroll_canvas = None
-        self.win.configure(bg=theme.edge)
-        outer = tk.Frame(self.win, bg=theme.panel)
-        outer.pack(fill="both", expand=True, padx=1, pady=1)
+        outer = self.frame()
         self._titlebar(outer)
         if self.item is None:
             self.label(outer, self.message or "Kein Item.", BAD, 10, wraplength=self.px(360), justify="left",
@@ -458,17 +283,9 @@ class CraftingWindow:
         self.data = overview(self.item, self.currency, self.omens, self.goal,
                              self.target if self.mode == "all" else None, self.weights) \
             if self.currency and self.view == "craft" else None
-        body = tk.Frame(outer, bg=theme.panel)
+        body = Split(outer, self.style, orientation=self.orientation, left_width=300, right_width=470)
         body.pack(fill="both", expand=True)
-        if self.orientation == "horizontal":
-            left = tk.Frame(body, bg=theme.panel, width=self.px(300))
-            left.pack(side="left", fill="y")
-            tk.Frame(body, bg=theme.edge, width=1).pack(side="left", fill="y")
-            right = tk.Frame(body, bg=theme.panel, width=self.px(470))
-            right.pack(side="left", fill="both", expand=True)
-        else:
-            left = right = tk.Frame(body, bg=theme.panel, width=self.px(470))
-            left.pack(fill="both", expand=True)
+        left, right = body.left, body.right
         self._item_card(left)
         if self.view == "fit":
             self._fit_panel(right)
@@ -642,18 +459,15 @@ class CraftingWindow:
 
     def _currency_bar(self, parent):
         theme = self.theme
-        head = tk.Frame(parent, bg=theme.panel)
+        head = Section(parent, self.style, "WÄHRUNG", line=False)
         head.pack(fill="x", padx=self.px(10), pady=(self.px(4), 0))
-        self.label(head, "WÄHRUNG", theme.accent, 8, "bold", heading=True).pack(side="left")
         if self.item.corrupted:
             self.label(parent, "Keine Währung möglich: Das Item ist corrupted (verderbt).", BAD, 9,
                        wraplength=self.px(280), justify="left").pack(anchor="w", padx=self.px(10), pady=self.px(6))
             return
         if self.allows("crafting"):   # "Ich bin neu in PoE 2": fewer buttons, no omens
-            toggle = self.label(head, ("● " if self.advanced else "○ ") + "Omen",
-                                theme.accent if self.advanced else self.muted(), 9, cursor="hand2")
-            toggle.pack(side="right")
-            toggle.bind("<Button-1>", lambda _e: self._toggle_omens())
+            Check(head, self.style, "Omen", self.advanced, lambda _on: self._toggle_omens(), look="dot").pack(
+                side="right")
         row = tk.Frame(parent, bg=theme.panel)
         row.pack(fill="x", padx=self.px(8), pady=self.px(4))
         options = {key: (name, ok, reason) for key, name, ok, reason in currency_options(self.item)}
@@ -743,13 +557,13 @@ class CraftingWindow:
     def _select(self, key):
         if key != self.currency:
             self.currency, self.omens, self.target = key, [], None
-        self._draw()
+        self.redraw()
 
     def _toggle_omens(self):
         self.advanced = not self.advanced
         if not self.advanced:
             self.omens = []
-        self._draw()
+        self.redraw()
 
     def _omen_button(self, parent, key, name, usable, reason):
         theme = self.theme
@@ -771,23 +585,17 @@ class CraftingWindow:
 
     def _toggle_omen(self, key):
         self.omens = [o for o in self.omens if o != key] if key in self.omens else self.omens + [key]
-        self._draw()
+        self.redraw()
 
     # -- results -------------------------------------------------------------------------------------------
     def _results(self, parent):
         theme, data = self.theme, self.data
-        tabs = tk.Frame(parent, bg=theme.edge)
-        tabs.pack(fill="x", padx=self.px(10), pady=(self.px(8), self.px(2)))
         ok = data is not None and data.result.applicable
         build_count = len(self.goal.targets)
         all_count = sum(1 for row in data.result.outcomes if row.chance) if ok else 0
-        for mode, text in (("build", f"Dein Build  {build_count}"), ("all", f"Alle Mods  {all_count}")):
-            active = self.mode == mode
-            tab = tk.Label(tabs, text=text, bg=theme.active if active else theme.control,
-                           fg=theme.accent if active else self.muted(), font=self.font(10, "bold", heading=True),
-                           pady=self.px(5), cursor="hand2")
-            tab.pack(side="left", fill="x", expand=True, padx=(0 if mode == "build" else 1, 0))
-            tab.bind("<Button-1>", lambda _e, mode=mode: self._set_mode(mode))
+        tabs = TabBar(parent, self.style, [Tab("build", "Dein Build", build_count), Tab("all", "Alle Mods", all_count)],
+                      self.mode, self._set_mode, look="panel")
+        tabs.pack(fill="x", padx=self.px(10), pady=(self.px(8), self.px(2)))
         if self.mode == "all":
             search = tk.Frame(parent, bg=theme.field_color, highlightthickness=1, highlightbackground=theme.edge)
             search.pack(fill="x", padx=self.px(10), pady=self.px(4))
@@ -805,27 +613,12 @@ class CraftingWindow:
         self.mode = mode
         self.target = None
         self.app.save_preferences(crafting_mode=mode)
-        self._draw()
+        self.redraw()
 
     def _scroll_area(self, parent):
-        theme = self.theme
-        canvas = tk.Canvas(parent, bg=theme.panel, highlightthickness=0, height=self.px(330), width=self.px(450))
-        bar = ThemeScrollbar(parent, theme, canvas.yview, width=self.px(8))
-        inner = tk.Frame(canvas, bg=theme.panel)
-        window = canvas.create_window(0, 0, anchor="nw", window=inner)
-        canvas.configure(yscrollcommand=bar.set)
-        self.scroll_canvas = canvas
-        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
-        canvas.pack(side="left", fill="both", expand=True, padx=(self.px(6), 0))
-        bar.pack(side="right", fill="y")
-
-        def wheel(event):
-            canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
-
-        canvas.bind("<Enter>", lambda _e: canvas.bind_all("<MouseWheel>", wheel))
-        canvas.bind("<Leave>", lambda _e: canvas.unbind_all("<MouseWheel>"))
-        return inner
+        area = self.scroll_area(parent, "list", width=self.px(450), height=self.px(330), pad_left=self.px(6))
+        area.pack(fill="both", expand=True)
+        return area.inner
 
     def _draw_list(self):
         if self.list_host is None or not self.list_host.winfo_exists():
@@ -947,10 +740,7 @@ class CraftingWindow:
                             else "", row.chance)
 
     def _section(self, parent, text):
-        line = tk.Frame(parent, bg=self.theme.panel)
-        line.pack(fill="x", pady=(self.px(6), self.px(2)))
-        self.label(line, text, self.theme.accent, 8, "bold", heading=True).pack(side="left", padx=self.px(4))
-        tk.Frame(line, bg=self.theme.edge, height=1).pack(side="left", fill="x", expand=True, padx=self.px(4))
+        Section(parent, self.style, text).pack(fill="x", pady=(self.px(6), self.px(2)))
 
     def _build_rows(self, inner):
         result, goal, data = self.data.result, self.goal, self.data
@@ -1008,7 +798,7 @@ class CraftingWindow:
 
     def _toggle_other(self):
         self.show_other = not self.show_other
-        self._draw(keep_scroll=True)
+        self.redraw(keep_scroll=True)
 
     def _all_rows(self, inner):
         result = self.data.result
@@ -1033,7 +823,7 @@ class CraftingWindow:
 
     def _toggle_zero(self, reason):
         self.open_zero ^= {reason}
-        self._draw(keep_scroll=True)
+        self.redraw(keep_scroll=True)
 
     def _family_row(self, inner, family, best, chance):
         is_target = (self.mode == "all" and self.target == family.group) or (self.mode == "build")
@@ -1096,11 +886,11 @@ class CraftingWindow:
 
     def _toggle_open(self, group):
         self.open ^= {group}
-        self._draw(keep_scroll=True)
+        self.redraw(keep_scroll=True)
 
     def _toggle_target(self, group):
         self.target = None if self.target == group else group
-        self._draw(keep_scroll=True)
+        self.redraw(keep_scroll=True)
 
     def _footer(self, parent):
         theme, data = self.theme, self.data

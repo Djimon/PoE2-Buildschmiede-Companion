@@ -9,7 +9,7 @@ import tkinter as tk
 from poe2_overlay_theme_art import mix_color
 from poe2_playtime import (RUN_KINDS, SEGMENT_LABELS, SEGMENTS, _last_segment, id_mechanic, is_passive,
                            mechanic_group, run_kind)
-from poe2_theme_scrollbar import ThemeScrollbar
+from ui_kit import Action, Check, Column, Select, Style, Switch, Tab, TabBar, TabLook, Table, ToolWindow
 
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
@@ -18,8 +18,6 @@ FAST = "#5fdc6a"           # the shortest times in a table turn this green; long
 MILESTONE_ICONS = {"created": "★", "ascend": "⬆", "first_map": "◆", "bonus": "✚", "pinnacle": "♛"}
 CAMPAIGN = tuple(key for key in SEGMENTS if key != "endgame")
 
-
-OFFSCREEN = -20000   # where the next frame is drawn before it replaces the visible one
 
 
 def clock(seconds):
@@ -48,22 +46,22 @@ def _green(values, index):
 
 
 class _Window:
-    """Shared look: themed fonts and colours of the overlay."""
+    """The timer bar's look: the overlay theme through the UI kit's Style."""
 
     def __init__(self, app):
         self.app = app
-        self.layout = app.current.layout
-        self.px = self.layout.px
+        self.style = Style(app)
+        self.px = self.style.px
 
     @property
     def theme(self):
         return self.app.theme
 
     def font(self, points, weight="normal", heading=False):
-        return self.layout.font(self.app.theme_font(heading=heading), points, weight)
+        return self.style.font(points, weight, heading)
 
     def muted(self):
-        return mix_color(self.theme.panel, self.theme.text, 0.62)
+        return self.style.muted
 
     def label(self, parent, text, fg=None, size=9, weight="normal", heading=False, bg=None, **options):
         return tk.Label(parent, text=text, fg=fg or self.theme.text, bg=bg or parent.cget("bg"),
@@ -158,7 +156,11 @@ class PlaytimeTimers(_Window):
         self.window.show()
 
 
-class PlaytimeWindow(_Window):
+# Kampagne / Endgame: big tabs over the page (a TabLook of the kit, until the redesign moves them to the title bar)
+PART_TABS = TabLook(size=12, fill_on="control", fill_off="panel", gap=(0, 3), label_pad=(14, 5))
+
+
+class PlaytimeWindow(ToolWindow):
     """Campaign and endgame apart. Campaign: each act on its own tab with its areas. Endgame: filters by run type
     and league mechanic, overviews by area level, mechanic and type, the last map runs, kills and encounters."""
 
@@ -166,33 +168,10 @@ class PlaytimeWindow(_Window):
         super().__init__(app)
         self.live = live
         self.timers = timers
-        self.win = self._toplevel()
-        self._drawing = self._pending = False
         self.character = None
         self.part = None            # "campaign" or "endgame"
         self.segment = None         # act tab in the campaign
         self.filter = ("all", None)  # endgame: ("kind", "map"), ("mechanic", "Abyss") ...
-        self._drag = None
-
-    def _toplevel(self):
-        win = tk.Toplevel(self.app.root)
-        win.withdraw()
-        win.overrideredirect(True)
-        win.attributes("-topmost", True)
-        win.bind("<Escape>", lambda _e: self.close())
-        return win
-
-    def alive(self):
-        try:
-            return bool(self.win.winfo_exists())
-        except tk.TclError:
-            return False
-
-    def close(self):
-        try:
-            self.win.destroy()
-        except tk.TclError:
-            pass
 
     def show(self):
         now = self.live.current()
@@ -203,62 +182,17 @@ class PlaytimeWindow(_Window):
             if seg is not None:
                 self.segment = seg
                 self.part = "endgame" if seg == "endgame" else "campaign"
-        self.draw()
-        self.win.update_idletasks()
-        if not self.win.winfo_viewable():
-            width = self.win.winfo_reqwidth()
-            self.win.geometry(f"+{(self.win.winfo_screenwidth() - width) // 2}+{self.px(60)}")
-            self.win.deiconify()
-        self.win.lift()
+        self.redraw()
+        self.place_top_center(60)
 
     # -- frame --------------------------------------------------------------------------------------------
-    def draw(self):
-        """Draw the window. While it is on screen, the next state is drawn into a second window off screen and then
-        swapped in (as in the crafting window): rebuilding the visible one made it flicker on every click."""
-        if self._drawing:            # a click that arrived while the next frame was being painted
-            self._pending = True
-            return
-        old = self.win if self.alive() and self.win.winfo_viewable() else None
-        self._drawing = True
-        try:
-            if old is None:
-                for child in self.win.winfo_children():
-                    child.destroy()
-            else:
-                self.win = self._toplevel()
-            self._build()
-            if old is not None:
-                self._swap(old)
-        finally:
-            self._drawing = False
-        if self._pending:
-            self._pending = False
-            self.win.after_idle(self.draw)
-
-    def _swap(self, old):
-        new = self.win
-        x, y = old.winfo_x(), old.winfo_y()
-        new.geometry(f"+{OFFSCREEN}+{OFFSCREEN}")
-        new.deiconify()
-        new.update_idletasks()
-        new.update()                 # lets Windows paint the hidden frame completely
-        for _ in range(3):           # a late move event of the off-screen step can undo the move back: check
-            new.geometry(f"+{x}+{y}")
-            new.lift()
-            new.update()             # painted at its place, on top of the old one ...
-            if (new.winfo_x(), new.winfo_y()) == (x, y):
-                break
-        old.destroy()                # ... and only then the old one goes
-
-    def _build(self):
+    def build(self):
         theme = self.theme
         characters = self.live.characters()
         if self.character not in characters and characters:
             self.character = max(characters.values(), key=lambda c: c.last_seen).name
         char = characters.get(self.character)
-        self.win.configure(bg=theme.edge)
-        outer = tk.Frame(self.win, bg=theme.panel)
-        outer.pack(fill="both", expand=True, padx=1, pady=1)
+        outer = self.frame()
         self._titlebar(outer, characters)
         if char is None:
             text = "Spielzeit wird noch gelesen …" if not self.live.ready else "Im Spiel-Log ist noch kein Charakter."
@@ -275,99 +209,39 @@ class PlaytimeWindow(_Window):
         passive = sum(s.passive for s in char.segments.values())
         self.label(head, f"Gesamt  ⚔ {short(active)}   ⌂ {short(passive)}   ☠ {char.deaths}", self.muted(), 10
                    ).pack(side="right")
-        parts = tk.Frame(outer, bg=theme.panel)
-        parts.pack(fill="x", padx=self.px(10), pady=(self.px(2), 0))
-        for key, title in (("campaign", "Kampagne"), ("endgame", "Endgame")):
-            if key == "endgame" and not has_endgame:
-                continue
-            chosen = key == self.part
-            tab = self.label(parts, title, theme.accent if chosen else self.muted(), 12, "bold", heading=True,
-                             bg=theme.control if chosen else theme.panel, padx=self.px(14), pady=self.px(5),
-                             cursor="" if chosen else "hand2")
-            tab.pack(side="left", padx=(0, self.px(3)))
-            if not chosen:
-                tab.bind("<Button-1>", lambda _e, key=key: self._set(part=key))
+        parts = [Tab("campaign", "Kampagne")] + ([Tab("endgame", "Endgame")] if has_endgame else [])
+        TabBar(outer, self.style, parts, self.part, lambda key: self._set(part=key), look=PART_TABS).pack(
+            fill="x", padx=self.px(10), pady=(self.px(2), 0))
         tk.Frame(outer, bg=theme.edge, height=2).pack(fill="x", padx=self.px(10))
-        page = self._scroll_page(outer)
+        area = self.scroll_area(outer, "page", stretch=False)
+        area.pack(fill="both", expand=True)
         if self.part == "endgame":
-            self._endgame(page, char)
+            self._endgame(area.inner, char)
         else:
-            self._campaign(page, char)
-        self._fit_page(page)
-        bottom = tk.Frame(outer, bg=theme.panel)
-        bottom.pack(fill="x", padx=self.px(12), pady=(0, self.px(8)))
-        shown = tk.BooleanVar(self.win, self.app.prefs.get("playtime_timers", True) is not False)
-        tk.Checkbutton(bottom, text="Timer im Spiel anzeigen", variable=shown, bg=theme.panel, fg=theme.text,
-                       selectcolor=theme.control, activebackground=theme.panel, activeforeground=theme.text,
-                       font=self.font(9), command=lambda: self.timers and self.timers.set_visible(shown.get())
-                       ).pack(side="left")
-        self.label(bottom, "⚔ aktiv  ·  ⌂ passiv (Städte, Verstecke)  ·  AFK zählt nicht",
-                   self.muted(), 8).pack(side="right")
-
-    def _scroll_page(self, parent):
-        """The page below the tabs scrolls when the window would be taller than the screen (e.g. 1080 px)."""
-        theme = self.theme
-        holder = tk.Frame(parent, bg=theme.panel)
-        holder.pack(fill="both", expand=True)
-        canvas = tk.Canvas(holder, bg=theme.panel, highlightthickness=0, bd=0)
-        canvas.pack(side="left", fill="both", expand=True)
-        page = tk.Frame(canvas, bg=theme.panel)
-        canvas.create_window(0, 0, window=page, anchor="nw")
-        page.canvas, page.holder = canvas, holder
-        return page
-
-    def _fit_page(self, page):
-        canvas = page.canvas
-        page.update_idletasks()
-        width, height = page.winfo_reqwidth(), page.winfo_reqheight()
+            self._campaign(area.inner, char)
         # Title, head, tabs and footer take about 190 px; keep a margin to the screen edges. Tk only knows the main
         # monitor's height, so plan for at most 1080 px: the window then also fits a second Full HD screen.
         screen = min(self.win.winfo_screenheight(), 1080)
-        room = max(self.px(300), screen - self.px(190) - self.px(120))
-        canvas.configure(width=width, height=min(height, room), scrollregion=(0, 0, width, height))
-        if height <= room:
-            return
-        bar = ThemeScrollbar(page.holder, self.theme, canvas.yview, width=self.px(8))
-        bar.pack(side="right", fill="y")
-        canvas.configure(yscrollcommand=bar.set)
+        area.fit(max_height=max(self.px(300), screen - self.px(190) - self.px(120)))
+        bottom = tk.Frame(outer, bg=theme.panel)
+        bottom.pack(fill="x", padx=self.px(12), pady=(self.px(4), self.px(8)))
+        Check(bottom, self.style, "Timer im Spiel anzeigen", self.app.prefs.get("playtime_timers", True) is not False,
+              self._show_timers).pack(side="left")
+        self.label(bottom, "⚔ aktiv  ·  ⌂ passiv (Städte, Verstecke)  ·  AFK zählt nicht",
+                   self.muted(), 8).pack(side="right")
 
-        def wheel(event):
-            canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
-
-        def bind(widget):
-            widget.bind("<MouseWheel>", wheel)
-            for child in widget.winfo_children():
-                bind(child)
-
-        bind(page)
-        canvas.bind("<MouseWheel>", wheel)
+    def _show_timers(self, shown):
+        if self.timers:
+            self.timers.set_visible(shown)
+        self.redraw()
 
     def _titlebar(self, parent, characters):
-        theme = self.theme
-        bar = tk.Frame(parent, bg=theme.control)
-        bar.pack(fill="x")
-        title = self.label(bar, "⏱ Spielzeit-Analyse", theme.accent, 10, "bold", heading=True,
-                           padx=self.px(8), pady=self.px(4))
-        title.pack(side="left")
+        bar = self.titlebar(parent, title="⏱ Spielzeit-Analyse", line=False,
+                            actions=[Action("✕", self.close), Action("⟳", self.redraw, tip="Neu einlesen", padx=4)])
         if len(characters) > 1:
             names = sorted(characters, key=lambda n: -characters[n].last_seen)
-            choice = tk.StringVar(self.win, self.character or names[0])
-            menu = tk.OptionMenu(bar, choice, *names, command=lambda name: self._set(character=name))
-            menu.configure(bg=theme.control, fg=theme.text, activebackground=theme.panel, activeforeground=theme.text,
-                           highlightthickness=0, bd=0, font=self.font(9))
-            menu["menu"].configure(bg=theme.panel, fg=theme.text, font=self.font(9))
-            menu.pack(side="left", padx=self.px(6))
-        close = self.label(bar, "✕", self.muted(), 11, cursor="hand2", padx=self.px(8))
-        close.pack(side="right")
-        close.bind("<Button-1>", lambda _e: self.close())
-        refresh = self.label(bar, "⟳", self.muted(), 11, cursor="hand2", padx=self.px(4))
-        refresh.pack(side="right")
-        refresh.bind("<Button-1>", lambda _e: self.draw())
-        for widget in (bar, title):
-            widget.bind("<ButtonPress-1>", lambda e: setattr(self, "_drag", (e.x_root - self.win.winfo_x(),
-                                                                              e.y_root - self.win.winfo_y())))
-            widget.bind("<B1-Motion>", lambda e: self._drag and self.win.geometry(
-                f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}"))
+            Select(bar, self.style, [(name, name) for name in names], self.character or names[0],
+                   lambda name: self._set(character=name)).pack(side="left", padx=self.px(6))
 
     def _set(self, *, character=None, part=None, segment=None, filter=None):
         if character is not None:
@@ -378,62 +252,29 @@ class PlaytimeWindow(_Window):
             self.segment = segment
         if filter is not None:
             self.filter = filter
-        self.draw()
+        self.redraw()
 
     def _tabs(self, parent, items, chosen, on_pick, size=10, prefix=""):
-        theme = self.theme
-        row = tk.Frame(parent, bg=theme.panel)
+        row = TabBar(parent, self.style, [Tab(key, title) for key, title in items], chosen, on_pick, look="chips",
+                     size=size, prefix=prefix)
         row.pack(fill="x", padx=self.px(10), pady=(self.px(6) if not prefix else self.px(2), 0))
-        if prefix:
-            self.label(row, prefix, self.muted(), 8, "bold", width=6, anchor="w").pack(side="left")
-        for key, title in items:
-            active = key == chosen
-            tab = self.label(row, title, theme.accent if active else self.muted(), size, "bold" if active else "normal",
-                             bg=theme.control if active else theme.panel, padx=self.px(8), pady=self.px(3),
-                             cursor="" if active else "hand2")
-            tab.pack(side="left", padx=(0, self.px(2)), pady=1)
-            if not active:
-                tab.bind("<Button-1>", lambda _e, key=key: on_pick(key))
         return row
 
     def _table(self, parent, heads, rows, *, heat=None, colors=None):
-        """A small grid: first column left, the rest right. `heat` = (column, [seconds per row]): only that time
-        value is coloured, green for the shortest in the table, fading to the plain text colour for the longest.
-        Under a minute stays plain: an area left at once is no achievement.
-        Drawn as text on one canvas: a label per cell made long tables (hundreds of rows) slow to build and to
-        tear down on every click."""
+        """The kit's table; `heat` = (column, [seconds per row]): only that time value is coloured, green for the
+        shortest in the table, fading to the plain text colour for the longest. Under a minute stays plain: an area
+        left at once is no achievement."""
         theme = self.theme
-        head_font, cell_font = self.font(8, "bold"), self.font(9)
-        pad = self.px(4)
-        texts = [[str(value) for value in values] for values in rows]
-        widths = [max([head_font.measure(head)] + [cell_font.measure(row[column]) for row in texts]) + 2 * pad
-                  for column, head in enumerate(heads)]
-        head_height = head_font.metrics("linespace") + self.px(2)
-        line = cell_font.metrics("linespace") + self.px(5)
-        canvas = tk.Canvas(parent, bg=theme.panel, highlightthickness=0, bd=0, width=sum(widths),
-                           height=head_height + line * len(rows))
-        canvas.pack(anchor="w")
-        lefts = [sum(widths[:column]) for column in range(len(heads))]
+        columns = [Column(head, color=(colors or {}).get(index)) for index, head in enumerate(heads)]
 
-        def put(column, y, text, color, font):
-            if column == 0:
-                canvas.create_text(lefts[0] + pad, y, text=text, fill=color, font=font, anchor="w")
-            else:
-                canvas.create_text(lefts[column] + widths[column] - pad, y, text=text, fill=color, font=font,
-                                   anchor="e")
+        def cell_color(row, column, _values):
+            if heat and column == heat[0]:
+                return mix_color(theme.text, FAST, _green(heat[1], row))
+            return None
 
-        for column, text in enumerate(heads):
-            put(column, head_height // 2, text, self.muted(), head_font)
-        for row, values in enumerate(rows):
-            y = head_height + line * row + line // 2
-            for column, value in enumerate(values):
-                color = (colors or {}).get(column, theme.text)
-                if callable(color):
-                    color = color(values)
-                if heat and column == heat[0]:
-                    color = mix_color(theme.text, FAST, _green(heat[1], row))
-                put(column, y, texts[row][column], color, cell_font)
-        return canvas
+        table = Table(parent, self.style, columns, rows, cell_color=cell_color)
+        table.pack(anchor="w")
+        return table
 
     # -- campaign -----------------------------------------------------------------------------------------
     def _campaign(self, parent, char):
@@ -473,21 +314,12 @@ class PlaytimeWindow(_Window):
         if extra:
             self.label(line, f"   {extra}", self.muted(), 9).pack(side="left")
         order = self.app.prefs.get("playtime_view") == "order"
-        for mode, title in (("order", "↓ Verlauf"), ("sum", "Σ Summe")):          # packed right to left
-            chosen = (mode == "order") == order
-            tab = self.label(line, title, theme.accent if chosen else self.muted(), 9, "bold" if chosen else "normal",
-                             bg=theme.control if chosen else theme.panel, padx=self.px(6), pady=self.px(1),
-                             cursor="" if chosen else "hand2")
-            tab.pack(side="right")
-            if not chosen:
-                tab.bind("<Button-1>", lambda _e, mode=mode: self._view(mode))
+        Switch(line, self.style, [("sum", "Σ Summe"), ("order", "↓ Verlauf")], "order" if order else "sum",
+               self._view).pack(side="right")
         # Towns, hideouts and hubs can be hidden on both pages; the passive total above stays.
         show_towns = self.app.prefs.get("playtime_show_towns", True) is not False
-        shown = tk.BooleanVar(self.win, show_towns)
-        tk.Checkbutton(line, text="⌂ Städte/Verstecke", variable=shown, bg=theme.panel, fg=PASSIVE,
-                       selectcolor=theme.control, activebackground=theme.panel, activeforeground=PASSIVE,
-                       font=self.font(9), command=lambda: self._show_towns(shown.get())).pack(side="right",
-                                                                                            padx=(0, self.px(8)))
+        Check(line, self.style, "⌂ Städte/Verstecke", show_towns, self._show_towns, color=PASSIVE).pack(
+            side="right", padx=(0, self.px(8)))
 
         def wanted(area_id):
             return (keep is None or keep(area_id)) and (show_towns or not is_passive(area_id))
@@ -535,11 +367,11 @@ class PlaytimeWindow(_Window):
 
     def _view(self, mode):
         self.app.save_preferences(playtime_view=mode)
-        self.draw()
+        self.redraw()
 
     def _show_towns(self, shown):
         self.app.save_preferences(playtime_show_towns=bool(shown))
-        self.draw()
+        self.redraw()
 
     # -- endgame ------------------------------------------------------------------------------------------
     def _endgame(self, parent, char):
