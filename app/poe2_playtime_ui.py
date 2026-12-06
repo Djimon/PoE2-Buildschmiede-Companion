@@ -7,7 +7,7 @@ import time
 import tkinter as tk
 
 from poe2_overlay_theme_art import mix_color
-from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, is_passive, tier_of
+from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, is_passive, mechanic_group, tier_of
 
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
@@ -269,10 +269,12 @@ class PlaytimeWindow(_Window):
             self.filter = filter
         self.draw()
 
-    def _tabs(self, parent, items, chosen, on_pick, size=10):
+    def _tabs(self, parent, items, chosen, on_pick, size=10, prefix=""):
         theme = self.theme
         row = tk.Frame(parent, bg=theme.panel)
-        row.pack(fill="x", padx=self.px(10), pady=(self.px(6), 0))
+        row.pack(fill="x", padx=self.px(10), pady=(self.px(6) if not prefix else self.px(2), 0))
+        if prefix:
+            self.label(row, prefix, self.muted(), 8, "bold", width=6, anchor="w").pack(side="left")
         for key, title in items:
             active = key == chosen
             tab = self.label(row, title, theme.accent if active else self.muted(), size, "bold" if active else "normal",
@@ -357,10 +359,14 @@ class PlaytimeWindow(_Window):
         self.label(line, f"   ⌂ {short(stats.passive)}", PASSIVE, 11, "bold").pack(side="left")
         self.label(line, f"   {runs} Läufe · ☠ {deaths}" + (f" · seit {datetime.fromtimestamp(start):%d.%m.%Y}"
                                                              if start else ""), self.muted(), 9).pack(side="left")
-        filters = [(("all", None), "Alle")]
-        filters += [(("kind", key), RUN_KINDS[key][0]) for key in RUN_KINDS if key in totals["kind"]]
-        filters += [(("mechanic", key), key) for key, _ in sorted(totals["mechanic"].items(), key=lambda kv: -kv[1][0])]
-        self._tabs(parent, filters, self.filter, lambda key: self._set(filter=key), size=9)
+        kinds = [(("all", None), "Alle")]
+        kinds += [(("kind", key), RUN_KINDS[key][0]) for key in RUN_KINDS if key in totals["kind"]]
+        self._tabs(parent, kinds, self.filter, lambda key: self._set(filter=key), size=9, prefix="Art")
+        mechanics = sorted(totals["mechanic"].items(), key=lambda kv: -kv[1][0])
+        for group, title in (("league", "Liga"), ("map", "Map"), ("quest", "Quest")):
+            chips = [(("mechanic", name), name) for name, _ in mechanics if mechanic_group(name) == group]
+            if chips:
+                self._tabs(parent, chips, self.filter, lambda key: self._set(filter=key), size=9, prefix=title)
         body = tk.Frame(parent, bg=theme.panel)
         body.pack(fill="both", expand=True, padx=self.px(12), pady=self.px(8))
         left = tk.Frame(body, bg=theme.panel)
@@ -416,7 +422,10 @@ class PlaytimeWindow(_Window):
             block("Maps nach Tier (≈)", tiers, lambda tier: f"≈ T{tier}")
         if group == "all":
             block("Nach Art", [(k, v) for k, v in totals["kind"].items()], lambda kind: RUN_KINDS[kind][0])
-            block("Nach Mechanik", sorted(totals["mechanic"].items(), key=lambda kv: -kv[1][0]), str)
+            mechanics = sorted(totals["mechanic"].items(), key=lambda kv: -kv[1][0])
+            block("Liga-Mechaniken", [m for m in mechanics if mechanic_group(m[0]) == "league"], str)
+            block("Map-Mechaniken", [m for m in mechanics if mechanic_group(m[0]) == "map"], str)
+            block("Quest-Gebiete", [m for m in mechanics if mechanic_group(m[0]) == "quest"], str)
         else:
             entry = totals[group].get(key)
             if entry:

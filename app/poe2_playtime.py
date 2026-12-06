@@ -39,6 +39,15 @@ SPECIAL_MAPS = ("MapUnique", "MapMothersoul", "MapPrecursorTower", "MapVaalVault
 LEAGUE_AREAS = {"Abyss_": "Abyss", "BreachDomain": "Breach", "ChayulaLeague": "Breach", "Delirium_": "Delirium",
                 "Expedition": "Expedition", "Incursion": "Temple", "RitualLeague": "Ritual", "Sanctum_": "Sekhemas",
                 "G3_10": "Trial of Chaos"}
+# Mechanics inside maps that are no league of their own (like strongboxes or shrines, which the log does not show).
+MAP_MECHANICS = ("Azmeri-Geist",)
+
+
+def mechanic_group(name):
+    """"league" (Abyss, Breach ...), "map" (Azmeri spirits) or "quest"."""
+    return "quest" if name == "Quest" else "map" if name in MAP_MECHANICS else "league"
+
+
 RUN_KINDS = {"map": ("Maps", "Maps"), "special": ("Sondermaps", "Special maps"),
              "boss": ("Boss-Arenen", "Boss arenas"), "league": ("Liga-Gebiete", "League areas")}
 # League NPCs and bosses that speak when their mechanic is in the area.
