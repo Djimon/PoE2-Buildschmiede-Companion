@@ -85,11 +85,22 @@ PINNACLE_BOSSES = {"Breach": "Xesht", "Abyss": "Kulemak", "Temple": "Atziri", "D
                    "Ritual": "Ritual-Pinnacle"}
 
 
+# The ascendancy trials belong to their act, wherever the character comes from (user's call): the Trial of the
+# Sekhemas (antechamber G2_13, rooms Sanctum_…) to act 2, the Trial of Chaos (G3_10…, antechamber G3_10_Airlock)
+# to act 3. Hideouts and towns after a trial do not inherit its act.
+TRIALS_BY_ACT = (("G2_13", "act2"), ("Sanctum_", "act2"), ("G3_10", "act3"))
+
+
+def trial_act(area_id):
+    """The act an ascendancy trial area belongs to, or None for any other area."""
+    return next((act for prefix, act in TRIALS_BY_ACT if area_id.startswith(prefix)), None)
+
+
 def segment_of(area_id, current=None):
-    """The part of the game an area belongs to; hideouts and trials belong to wherever the player is.
+    """The part of the game an area belongs to; hideouts and hubs belong to wherever the player is.
     None while that is not known yet: a hideout right after the game started."""
-    if area_id.startswith(("G3_10", "G2_13")):  # the trials' antechambers (Chaos; Sekhemas): entered from anywhere
-        return current
+    if act := trial_act(area_id):
+        return act
     if match := re.match(r"G(\d)_", area_id):
         return f"act{match[1]}" if f"act{match[1]}" in SEGMENTS else current
     if re.match(r"P\d_", area_id):
@@ -137,10 +148,15 @@ def is_passive(area_id):
 
 
 def _last_segment(char):
-    """The part of the game the character's newest stay was in."""
+    """The part of the game the character's newest stay was in (ascendancy trials do not count: they belong to
+    their act, wherever the character comes from)."""
     if char is None:
         return None
-    newest = [(stats.stays[-1][0], key) for key, stats in char.segments.items() if stats.stays]
+    newest = []
+    for key, stats in char.segments.items():
+        stay = next((stay for stay in reversed(stats.stays) if not trial_act(stay[2])), None)
+        if stay is not None:
+            newest.append((stay[0], key))
     return max(newest)[1] if newest else None
 
 
@@ -266,6 +282,7 @@ class Tracker:
         self.foreign = False                     # the area cannot be the current character's: someone else
         self.limbo = Character("?")              # time of a character whose name the log has not shown yet
         self.seed = None                         # instance seed of the last generated area
+        self.outside: str | None = None          # segment of the last area that was no ascendancy trial
 
     # -- time ---------------------------------------------------------------------------------------------
     def _account(self, ts):
@@ -320,6 +337,7 @@ class Tracker:
         if OPENING in line:
             self._account(ts)
             self.area, self.pending, self.afk, self.last_ts, self.foreign = None, None, False, None, False
+            self.outside = None
             self.limbo = Character("?")
             self.session_login, self.confirmed, self.awaiting = None, False, None
             return
@@ -379,10 +397,14 @@ class Tracker:
 
     def _enter(self, ts, name, level, area_id):
         char = self.characters.get(self.current)
-        previous = self.area[3] if self.area else None
+        # Hideouts and hubs inherit the part of the game the player came from, but not a trial's act.
+        previous = self.outside
         seg = segment_of(area_id, previous)
-        if seg is None and not is_passive(area_id):   # a trial or league area: where this character last was
+        if seg is None and not is_passive(area_id):   # a league area right after the start: where last played
             seg = _last_segment(char) or "act1"
+        trial = trial_act(area_id) is not None
+        if seg is not None and not trial:
+            self.outside = seg
         # The log names a character only when it levels, dies or gets a bonus. Maps far above the known
         # character, or the first campaign area while it is already high, belong to someone else.
         new_start = area_id == "G1_1" and char is not None and char.level > 10
@@ -406,7 +428,9 @@ class Tracker:
         stats.areas.setdefault(name, AreaStats(area_id, level)).visits += 1
         stats.stay(ts, name, area_id, level)
         reached = {kind for _, kind, _ in char.milestones}
-        if f"start:{seg}" not in reached:
+        # A trial entered from later in the game says nothing about the campaign's progress: no milestones.
+        later = trial and any(f"start:{key}" in reached for key in SEGMENTS[SEGMENTS.index(seg):])
+        if f"start:{seg}" not in reached and not later:
             label = SEGMENT_LABELS[seg][0]
             for earlier in SEGMENTS[:SEGMENTS.index(seg)]:
                 if f"start:{earlier}" in reached and f"done:{earlier}" not in reached:

@@ -218,6 +218,40 @@ class PlaytimeTest(unittest.TestCase):
             self.assertTrue((art / "portraits" / f"{key}.png").is_file(), ascendancy)
             self.assertTrue((art / "portraits" / f"{key}_s.png").is_file(), ascendancy)
 
+    def test_trials_belong_to_their_act_and_leave_no_trace_in_the_endgame(self):
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "HideoutCanal", "Canal Hideout"),
+                      ("20:00:01", ": Test (Lich) is now level 80"),
+                      *enter("20:01:00", 80, "MapSavanna", "Savannah"),
+                      *enter("20:05:00", 65, "HideoutCanal", "Canal Hideout"),
+                      *enter("20:06:00", 22, "G2_13", "Trial of the Sekhemas"),
+                      *enter("20:07:00", 61, "Sanctum_2_Foyer_3", "Trial of the Sekhemas"),
+                      *enter("20:11:00", 65, "HideoutCanal", "Canal Hideout"),
+                      *enter("20:12:00", 65, "G3_10_Airlock", "The Temple of Chaos"),
+                      *enter("20:13:00", 75, "G3_10", "The Trial of Chaos"),
+                      *enter("20:17:00", 65, "HideoutCanal", "Canal Hideout"), ("20:19:00", "tick"))
+        char = tracker.characters["Test"]
+        self.assertEqual(char.segments["act2"].active, 60 + 240)             # antechamber and rooms
+        self.assertEqual(char.segments["act3"].active, 240)                  # the Trial of Chaos
+        self.assertEqual(char.segments["act3"].passive, 60)                  # its antechamber stays passive
+        # the hideouts after the trials stay in the endgame (the first one, right after the start, waits)
+        self.assertEqual(char.segments["endgame"].passive, 60 + 60 + 120)
+        self.assertEqual(char.segments["endgame"].active, 240)
+        self.assertEqual([run[1] for run in char.map_runs], ["Savannah"])  # trials are no endgame runs
+        self.assertNotIn("Trial of Chaos", char.endgame["mechanic"])
+        self.assertNotIn("Sekhemas", char.endgame["mechanic"])
+        kinds = [kind for _, kind, _ in char.milestones]
+        self.assertNotIn("start:act2", kinds)                                # no campaign milestones from trials
+        self.assertNotIn("start:act3", kinds)
+
+    def test_trials_in_the_campaign_count_for_their_act(self):
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 30, "G2_1", "Vastiri Outskirts"),
+                      ("20:00:01", ": Test (Druid) is now level 30"),
+                      *enter("20:02:00", 22, "G2_13", "Trial of the Sekhemas"),
+                      *enter("20:05:00", 32, "G2_town", "The Ardura Caravan"), ("20:06:00", "tick"))
+        segments = tracker.characters["Test"].segments
+        self.assertEqual(segments["act2"].active, 120 + 180)
+        self.assertEqual(segments["act2"].passive, 60)
+
     def test_pause_and_game_restart_are_not_play(self):
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 30, "G2_1", "Vastiri Outskirts"),
                       ("20:00:10", ": Test (Druid) is now level 30"),
@@ -302,8 +336,9 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(run_kind("Abyss_Pinnacle"), "boss")             # The Well of Souls as Kulemak's arena
         self.assertEqual(run_kind("ExpeditionSubArea_OlrothBoss"), "boss")
         self.assertEqual(run_kind("ChayulaLeague_Tower"), "league")
-        self.assertEqual(segment_of("G3_10_Airlock", "endgame"), "endgame")
-        self.assertEqual(segment_of("G2_13", "endgame"), "endgame")       # Sekhemas antechamber from the endgame
+        self.assertEqual(segment_of("G3_10_Airlock", "endgame"), "act3")          # Trial of Chaos: act 3
+        self.assertEqual(segment_of("G2_13", "endgame"), "act2")                  # Sekhemas: act 2, from anywhere
+        self.assertEqual(segment_of("Sanctum_2_Foyer_3", "endgame"), "act2")
         self.assertEqual(segment_of("G2_13", "act2"), "act2")
         self.assertEqual(run_kind("G3_10"), "trial")                     # Trial of Chaos: a trial, no league
         self.assertEqual(run_kind("Sanctum_2_Foyer_3"), "trial")
