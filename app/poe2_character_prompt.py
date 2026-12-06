@@ -125,7 +125,7 @@ class CharacterPrompt(ToolWindow):
         if image is None:
             base = classes.base_class(ascendancy)
             ref = f"art/classes/{base.casefold()}.webp" if base else None
-            image = build_icon(self.win, ref, self.px(91 if big else 60)) if ref else None
+            image = build_icon(self.win, ref, self.px(96 if big else 64)) if ref else None
         if image is not None:
             self.images.append(image)
         return image
