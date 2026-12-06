@@ -387,7 +387,6 @@ class PlaytimeWindow(_Window):
         passive time. `keep(area_id)` filters the rows (endgame filters)."""
         theme = self.theme
         stats = char.segments[key]
-        everything = key != "endgame"            # the campaign is finite: every area and stay
         reached = next((ts for ts, kind, _ in char.milestones if kind == f"start:{key}"), None)
         done = next((ts for ts, kind, _ in char.milestones if kind == f"done:{key}"), None)
         line = tk.Frame(parent, bg=theme.panel)
@@ -425,24 +424,21 @@ class PlaytimeWindow(_Window):
             return
         rows = sorted(((name, area) for name, area in stats.areas.items() if wanted(area.area_id)),
                       key=lambda kv: -(kv[1].active + kv[1].passive))
-        cap = len(rows) if everything else 28
         if not rows:
             self.label(parent, "Keine Gebiete mit diesem Filter.", self.muted(), 9).pack(anchor="w")
             return
         towns = {name for name, area in rows if is_passive(area.area_id)}
         if show_towns:
             values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
-                       short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows[:cap]]
+                       short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows]
             self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "⌂ passiv", "☠"), values,
-                        heat=(3, [0 if name in towns else area.active for name, area in rows[:cap]]),
+                        heat=(3, [0 if name in towns else area.active for name, area in rows]),
                         colors={0: lambda v: PASSIVE if v[0] in towns else theme.text, 5: DEATH})
         else:   # no towns, so no passive column either
             values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
-                       area.deaths or "") for name, area in rows[:cap]]
+                       area.deaths or "") for name, area in rows]
             self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "☠"), values,
-                        heat=(3, [area.active for _, area in rows[:cap]]), colors={4: DEATH})
-        if len(rows) > cap:
-            self.label(parent, f"… und {len(rows) - cap} weitere Gebiete", self.muted(), 8).pack(anchor="w")
+                        heat=(3, [area.active for _, area in rows]), colors={4: DEATH})
 
     def _stays(self, parent, stays, show_towns):
         """Verlauf: each stay with the time it began, newest first; every stay kept (the endgame keeps its last 200)."""
@@ -499,7 +495,7 @@ class PlaytimeWindow(_Window):
         self._overviews(middle, char)
         endgame = [m for m in char.milestones if m[1] in ("first_map", "pinnacle") or m[1].startswith("encounter:")
                    or m[1] in ("level80", "level90", "level100")]
-        self._milestones(right, char, endgame, "Bosse und Meilensteine", limit=22)
+        self._milestones(right, char, endgame, "Bosse und Meilensteine")
 
     def _matches(self, run):
         group, key = self.filter
@@ -545,7 +541,7 @@ class PlaytimeWindow(_Window):
                     self.label(parent, f"{name}  {count}×", self.theme.text, 9).pack(anchor="w")
 
     # -- milestones ---------------------------------------------------------------------------------------
-    def _milestones(self, parent, char, milestones, title, limit=16):
+    def _milestones(self, parent, char, milestones, title):
         """Each milestone with the play time it was reached at (active + passive, no AFK); the date is secondary."""
         theme = self.theme
         self.label(parent, title, theme.accent, 10, "bold", heading=True).pack(anchor="w")
@@ -556,7 +552,7 @@ class PlaytimeWindow(_Window):
 
         main = [m for m in milestones if m[1] != "bonus"]
         bonus = [m for m in milestones if m[1] == "bonus"]
-        for ts, kind, text in main[-limit:]:
+        for ts, kind, text in main:
             icon = MILESTONE_ICONS.get(kind, "✔" if kind.startswith("done:") else "⚑" if kind.startswith("encounter:")
                                        else "•")
             strong = kind.startswith("done:") or kind == "pinnacle"
@@ -570,6 +566,6 @@ class PlaytimeWindow(_Window):
         if bonus:
             self.label(parent, f"Boni und Punkte ({len(bonus)})", theme.accent, 9, "bold").pack(anchor="w",
                                                                                                pady=(self.px(8), 0))
-            for ts, kind, text in bonus[-12:]:
+            for ts, kind, text in bonus:
                 self.label(parent, f"{played(ts, kind)}  ✚ {text}", ACTIVE, 8, wraplength=self.px(320),
                            justify="left").pack(anchor="w")
