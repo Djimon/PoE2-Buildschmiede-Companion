@@ -23,17 +23,56 @@ LOGIN_TIMEOUT_MS = 90_000     # the small question disappears on its own; the pr
 
 
 def class_art(ascendancy):
-    """The class picture for a class or ascendancy name (an ascendancy shows its base class)."""
+    """The picture for what the log calls the character's class: after the ascendancy its ascendancy's picture,
+    before it (or if there is no picture for it) the base class's."""
     name = (ascendancy or "").strip()
+    if not name:
+        return None
+    base = name
     try:
         from poe2_game_build import interchange_ids
-        for base, ascendant in interchange_ids()["ascendancies"].values():
-            if ascendant.casefold() == name.casefold():
-                name = base
-                break
+        base = next((base for base, ascendant in interchange_ids()["ascendancies"].values()
+                     if ascendant.casefold() == name.casefold()), name)
     except Exception:
         pass
-    return f"art/classes/{name.casefold()}.webp" if name else None
+    if base.casefold() != name.casefold() and _has_art(f"art/tree/{_slug(name)}.webp"):
+        return f"art/tree/{_slug(name)}.webp"
+    return f"art/classes/{base.casefold()}.webp"
+
+
+def _slug(name):
+    return name.casefold().replace(" ", "-")
+
+
+def _has_art(ref):
+    try:
+        from poe2_build_art import _pack
+        return ref in _pack()[1]["refs"]
+    except Exception:
+        return False
+
+
+def portrait(master, ref, size):
+    """The picture as a PhotoImage. Ascendancy pictures are kept almost transparent in the art pack (the website
+    lays them faintly under the ascendancy tree); as a portrait they are shown fully opaque."""
+    if not ref or not ref.startswith("art/tree/"):
+        return build_icon(master, ref, size)
+    root = master._root()
+    cache = root.__dict__.setdefault("_poe2_portraits", {})
+    if (ref, size) not in cache:
+        try:
+            from poe2_build_art import _pack, _pixels, _png, _resize
+            images = _pixels(_pack()[1]["refs"][ref], _pack)
+            source = max(images)
+            pixels = bytearray(images[source])
+            peak = max(pixels[3::4]) or 1
+            pixels[3::4] = bytes(min(255, value * 255 // peak) for value in pixels[3::4])
+            if source != size:
+                pixels = _resize(memoryview(pixels), source, size)
+            cache[(ref, size)] = tk.PhotoImage(master=root, data=_png(pixels, size), format="png")
+        except Exception:               # the art pack's format changed: the plain picture, faint as it is
+            return build_icon(master, ref, size)
+    return cache[(ref, size)]
 
 
 def duration(seconds):
@@ -131,7 +170,7 @@ class CharacterPrompt(ToolWindow):
 
     def _picture(self, ascendancy, size):
         ref = class_art(ascendancy)
-        image = build_icon(self.win, ref, size) if ref else None
+        image = portrait(self.win, ref, size) if ref else None
         if image is not None:
             self.images.append(image)
         return image
