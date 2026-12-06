@@ -20,6 +20,7 @@ from poe2_crafting_view import (BuildGoal, LaterGoal, ROMAN, applicable_omens, b
                                 stage_families, tier_values)
 from poe2_item_capture import append_log, capture_item, return_focus
 from poe2_overlay_theme_art import mix_color
+from poe2_theme_scrollbar import ThemeScrollbar
 
 RARE = "#f3d36b"
 MAGIC = "#8ea8ff"
@@ -336,16 +337,29 @@ class CraftingWindow:
         bar.pack(fill="x")
         title = tk.Frame(bar, bg=theme.control)
         title.pack(side="left")
+        # The two views are real tabs, like "Dein Build | Alle Mods" below: each its own box, the open one filled
+        # and underlined in the accent colour, each with its own hotkey.
         for view, (caption, _, _) in VIEWS.items():
             active = view == self.view
-            tab = self.label(title, caption, theme.accent if active else self.muted(), 10, "bold" if active else "normal",
-                             heading=True, padx=self.px(8), pady=self.px(4), cursor="" if active else "hand2",
-                             bg=theme.panel if active else theme.control)
-            tab.pack(side="left")
+            fill = theme.active if active else theme.control
+            tab = tk.Frame(title, bg=fill, cursor="" if active else "hand2")
+            tab.pack(side="left", padx=(0, 1), fill="y")
+            line = tk.Frame(tab, bg=theme.accent if active else fill, height=2)
+            line.pack(side="bottom", fill="x")
+            row = tk.Frame(tab, bg=fill)
+            row.pack(padx=self.px(10), pady=(self.px(4), self.px(2)))
+            name = self.label(row, caption, theme.accent if active else self.muted(), 10, "bold", heading=True,
+                              bg=fill)
+            name.pack(side="left")
+            keys = self.label(row, self.hotkey(view), mix_color(fill, theme.text, 0.45), 7, bg=fill)
+            keys.pack(side="left", padx=(self.px(6), 0), pady=(self.px(2), 0))
             if not active:
-                tab.bind("<Button-1>", lambda _e, view=view: self._set_view(view))
-                self.tooltip(tab, f"Wechseln ({self.hotkey(view)})")
-        self.label(bar, self.hotkey(), self.muted(), 8).pack(side="left", padx=self.px(4))
+                hover = mix_color(theme.control, theme.text, 0.08)
+                parts = (tab, line, row, name, keys)
+                for widget in parts:
+                    widget.bind("<Button-1>", lambda _e, view=view: self._set_view(view))
+                    widget.bind("<Enter>", lambda _e, parts=parts, hover=hover: [w.configure(bg=hover) for w in parts])
+                    widget.bind("<Leave>", lambda _e, parts=parts, fill=fill: [w.configure(bg=fill) for w in parts])
         close = self.label(bar, "✕", self.muted(), 11, cursor="hand2", padx=self.px(8))
         close.pack(side="right")
         close.bind("<Button-1>", lambda _e: self.close())
@@ -415,9 +429,12 @@ class CraftingWindow:
         if scroll and self._has_scroll():
             self.scroll_canvas.yview_moveto(scroll)
         new.update()                 # lets Windows paint the hidden frame completely
-        new.geometry(f"+{x}+{y}")
-        new.lift()
-        new.update()                 # painted at its place, on top of the old one ...
+        for _ in range(3):           # a late move event of the off-screen step can undo the move back: check
+            new.geometry(f"+{x}+{y}")
+            new.lift()
+            new.update()             # painted at its place, on top of the old one ...
+            if (new.winfo_x(), new.winfo_y()) == (x, y):
+                break
         old.destroy()                # ... and only then the old one goes
 
     def _build(self):
@@ -793,7 +810,7 @@ class CraftingWindow:
     def _scroll_area(self, parent):
         theme = self.theme
         canvas = tk.Canvas(parent, bg=theme.panel, highlightthickness=0, height=self.px(330), width=self.px(450))
-        bar = tk.Scrollbar(parent, orient="vertical", command=canvas.yview)
+        bar = ThemeScrollbar(parent, theme, canvas.yview, width=self.px(8))
         inner = tk.Frame(canvas, bg=theme.panel)
         window = canvas.create_window(0, 0, anchor="nw", window=inner)
         canvas.configure(yscrollcommand=bar.set)

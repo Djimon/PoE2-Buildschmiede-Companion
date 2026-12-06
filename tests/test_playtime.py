@@ -81,6 +81,19 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(len(segments["act1"].stays), STAYS + 31)            # the campaign: all of them
         self.assertEqual(len(segments["endgame"].stays), STAYS)              # the endgame: only the last
 
+    def test_after_the_game_started_time_counts_from_the_first_real_area(self):
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "HideoutCanal", "Canal Hideout"),
+                      ("20:00:01", ": Test (Lich) is now level 80"),
+                      *enter("20:01:00", 80, "MapSavanna", "Savannah"), *enter("20:05:00", 65, "HideoutCanal", "Canal Hideout"),
+                      ("20:06:00", "OPEN"), *enter("20:06:10", 65, "HideoutCanal", "Canal Hideout"),
+                      ("20:08:00", "tick"))
+        char = tracker.characters["Test"]
+        self.assertNotIn("act1", char.segments)                         # no "Akt 1" for an endgame character
+        self.assertEqual(char.segments["endgame"].active, 240)
+        self.assertEqual(char.segments["endgame"].passive, 60)           # the hideout after the map: endgame
+        self.assertIsNone(tracker.area[3])                               # after the restart: waiting
+        self.assertEqual(tracker.now_spent(tracker.last_ts + 30), 0.0)
+
     def test_pause_and_game_restart_are_not_play(self):
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 30, "G2_1", "Vastiri Outskirts"),
                       ("20:00:10", ": Test (Druid) is now level 30"),
@@ -154,16 +167,18 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(run_kind("ExpeditionSubArea_OlrothBoss"), "boss")
         self.assertEqual(run_kind("ChayulaLeague_Tower"), "league")
         self.assertEqual(segment_of("G3_10_Airlock", "endgame"), "endgame")
+        self.assertEqual(segment_of("G2_13", "endgame"), "endgame")       # Sekhemas antechamber from the endgame
+        self.assertEqual(segment_of("G2_13", "act2"), "act2")
         self.assertEqual(run_kind("G3_10"), "trial")                     # Trial of Chaos: a trial, no league
         self.assertEqual(run_kind("Sanctum_2_Foyer_3"), "trial")
         from poe2_playtime import mechanic_group
         self.assertEqual(mechanic_group("Trial of Chaos"), "trial")
         self.assertEqual(mechanic_group("Abyss"), "league")
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "HideoutCanal", "Canal Hideout"),
-                      ("20:00:01", ": Test (Lich) is now level 80"),
+                      ("20:00:01", ": Test (Lich) is now level 80"), *enter("20:00:30", 80, "MapSavanna", "Savannah"),
                       *enter("20:01:00", 22, "Abyss_Hub", "The Well of Souls"),
                       *enter("20:03:00", 82, "Abyss_Pinnacle", "The Well of Souls"), ("20:08:00", "tick"))
-        areas = tracker.characters["Test"].segments["act1"].areas
+        areas = tracker.characters["Test"].segments["endgame"].areas
         self.assertEqual(areas["The Well of Souls (Hub)"].passive, 120)   # the hub: passive, its own row
         self.assertEqual(areas["The Well of Souls"].active, 300)          # Kulemak's arena: active
 

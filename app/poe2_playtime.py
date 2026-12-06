@@ -78,16 +78,17 @@ PINNACLE_BOSSES = {"Breach": "Xesht", "Abyss": "Kulemak", "Temple": "Atziri", "D
 
 
 def segment_of(area_id, current=None):
-    """The part of the game an area belongs to; hideouts and trials belong to wherever the player is."""
-    if area_id.startswith("G3_10"):            # Trial of Chaos and its antechamber: entered from anywhere
-        return current or "act3"
+    """The part of the game an area belongs to; hideouts and trials belong to wherever the player is.
+    None while that is not known yet: a hideout right after the game started."""
+    if area_id.startswith(("G3_10", "G2_13")):  # the trials' antechambers (Chaos; Sekhemas): entered from anywhere
+        return current
     if match := re.match(r"G(\d)_", area_id):
         return f"act{match[1]}" if f"act{match[1]}" in SEGMENTS else current
     if re.match(r"P\d_", area_id):
         return "interlude"
     if area_id.startswith(("Map", "G_Endgame")):
         return "endgame"
-    return current or "act1"
+    return current
 
 
 def run_kind(area_id):
@@ -121,6 +122,14 @@ def is_passive(area_id):
     """Towns, hideouts and hubs: time there is spent trading, crafting, sorting."""
     lowered = area_id.lower()
     return "town" in lowered or lowered.startswith("hideout") or area_id in LEAGUE_HUBS
+
+
+def _last_segment(char):
+    """The part of the game the character's newest stay was in."""
+    if char is None:
+        return None
+    newest = [(stats.stays[-1][0], key) for key, stats in char.segments.items() if stats.stays]
+    return max(newest)[1] if newest else None
 
 
 def seg_is_endgame(area):
@@ -242,7 +251,7 @@ class Tracker:
 
     # -- time ---------------------------------------------------------------------------------------------
     def _account(self, ts):
-        if self.last_ts is not None and self.area and not self.afk:
+        if self.last_ts is not None and self.area and self.area[3] and not self.afk:
             spent = min(max(0.0, ts - self.last_ts), GAP)
             char = self.limbo if (self.foreign or self.current is None) else self.characters.get(self.current)
             if char is not None and spent:
@@ -275,7 +284,8 @@ class Tracker:
 
     def now_spent(self, now):
         """Seconds of the ongoing stay that are not booked yet (for a ticking timer)."""
-        if self.last_ts is None or not self.area or self.afk or self.foreign or self.current is None:
+        if (self.last_ts is None or not self.area or not self.area[3] or self.afk or self.foreign
+                or self.current is None):
             return 0.0
         return min(max(0.0, now - self.last_ts), GAP)
 
@@ -319,7 +329,7 @@ class Tracker:
             if char is not None and not self.foreign:
                 self.current = slain[1]
                 char.deaths += 1
-                if self.area:
+                if self.area and self.area[3]:
                     name, area_id, level, seg = self.area
                     char.segment(seg).areas.setdefault(name, AreaStats(area_id, level)).deaths += 1
                     if stay := char.segment(seg).current_stay(area_id):
@@ -346,6 +356,8 @@ class Tracker:
         char = self.characters.get(self.current)
         previous = self.area[3] if self.area else None
         seg = segment_of(area_id, previous)
+        if seg is None and not is_passive(area_id):   # a trial or league area: where this character last was
+            seg = _last_segment(char) or "act1"
         # The log names a character only when it levels, dies or gets a bonus. Maps far above the known
         # character, or the first campaign area while it is already high, belong to someone else.
         new_start = area_id == "G1_1" and char is not None and char.level > 10
@@ -354,6 +366,10 @@ class Tracker:
         if area_id == "G1_1" and (char is None or new_start):
             self.limbo = Character("?")      # a new character starts here: what was held before is someone else's
         self.area = (name, area_id, level, seg)
+        if seg is None:
+            # After the game started, a hideout or hub does not say where the character is. Time starts to count
+            # with the first real area (user's choice: no guessing, and no "Akt 1" for an endgame character).
+            return
         if self.foreign or char is None:          # nobody named yet: held until the first level-up names them
             self.limbo.clock.append([ts, self.limbo.played])
             self.limbo.segment(seg).areas.setdefault(name, AreaStats(area_id, level)).visits += 1
@@ -460,7 +476,7 @@ class Tracker:
             char.played, char.clock = self.limbo.played, self.limbo.clock
             self.limbo = Character("?")
             self.foreign = False
-            start = next((key for key in SEGMENTS if key in char.segments), self.area[3] if self.area else "act1")
+            start = next((key for key in SEGMENTS if key in char.segments), (self.area[3] if self.area else None) or "act1")
             char.milestone(ts, "created", f"Charakter {name} ({ascendancy}) gestartet")
             char.milestone(ts, f"start:{start}", f"{SEGMENT_LABELS[start][0]} erreicht")
         if char.ascendancy and ascendancy != char.ascendancy:
@@ -481,13 +497,15 @@ def read_lines(tracker, lines):
 
 # -- several logs (e.g. PC and Steam Deck) --------------------------------------------------------------------
 
-def merged(trackers):
+def merged(trackers, only=None):
     """One Character per name over several logs: times and deaths add up, each milestone counts once (earliest).
     A milestone's play time is its own log's plus what the other logs had played by then."""
     result: dict[str, Character] = {}
     sources: dict[str, list] = {}
     for tracker in trackers:
         for name, char in tracker.characters.items():
+            if only is not None and name != only:
+                continue
             sources.setdefault(name, []).append(char)
             mine = result.get(name)
             if mine is None:
@@ -610,8 +628,9 @@ class LivePlaytime:
             if not area or name is None or tracker.foreign:
                 return None
             seg = area[3]
-            chars = merged([*self.extra, tracker])
-            char = chars.get(name)
+            if seg is None:                     # after the game started: waiting for the first real area
+                return name, None, 0.0, 0.0
+            char = merged([*self.extra, tracker], only=name).get(name)   # every second: only this character
             if char is None:
                 return None
             stats = char.segments.get(seg, SegmentStats())

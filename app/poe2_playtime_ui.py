@@ -7,7 +7,9 @@ import time
 import tkinter as tk
 
 from poe2_overlay_theme_art import mix_color
-from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, id_mechanic, is_passive, mechanic_group, run_kind
+from poe2_playtime import (RUN_KINDS, SEGMENT_LABELS, SEGMENTS, _last_segment, id_mechanic, is_passive,
+                           mechanic_group, run_kind)
+from poe2_theme_scrollbar import ThemeScrollbar
 
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
@@ -113,9 +115,14 @@ class PlaytimeTimers(_Window):
             self.win.withdraw()
         else:
             _, seg, active, passive = now
-            self.act.configure(text=SEGMENT_LABELS[seg][self.app.language == "en"])
-            self.active.configure(text="⚔ " + clock(active))
-            self.passive.configure(text="⌂ " + clock(passive))
+            if seg is None:     # after the game started, in a hideout: counting starts with the first real area
+                self.act.configure(text="⏸ startet im ersten Gebiet")
+                self.active.configure(text="")
+                self.passive.configure(text="")
+            else:
+                self.act.configure(text=SEGMENT_LABELS[seg][self.app.language == "en"])
+                self.active.configure(text="⚔ " + clock(active))
+                self.passive.configure(text="⌂ " + clock(passive))
             if not self.win.winfo_viewable():
                 x, y = self.app.prefs.get("playtime_timer_pos") or (self.win.winfo_screenwidth() // 2 - self.px(120),
                                                                    self.px(6))
@@ -190,8 +197,12 @@ class PlaytimeWindow(_Window):
     def show(self):
         now = self.live.current()
         if now is not None:
-            self.character, self.segment = now[0], now[1]
-            self.part = "endgame" if now[1] == "endgame" else "campaign"
+            self.character = now[0]
+            # In a hideout right after the game started: open where the character was last.
+            seg = now[1] or _last_segment(self.live.characters().get(now[0]))
+            if seg is not None:
+                self.segment = seg
+                self.part = "endgame" if seg == "endgame" else "campaign"
         self.draw()
         self.win.update_idletasks()
         if not self.win.winfo_viewable():
@@ -316,7 +327,7 @@ class PlaytimeWindow(_Window):
         canvas.configure(width=width, height=min(height, room), scrollregion=(0, 0, width, height))
         if height <= room:
             return
-        bar = tk.Scrollbar(page.holder, orient="vertical", command=canvas.yview)
+        bar = ThemeScrollbar(page.holder, self.theme, canvas.yview, width=self.px(8))
         bar.pack(side="right", fill="y")
         canvas.configure(yscrollcommand=bar.set)
 
