@@ -17,7 +17,8 @@ Spielbegriffe, Spieldaten sowie die Grafiken für Gegenstände, Gemmen, Passivba
 | [PoE2DB](https://poe2db.tw/us/weightings) | Affix-Gewichte je Tier für den Crafting-Check (`app/poe2_affix_weights.json.gz`), zusammengestellt von Krakenbul (Prohibited Library) aus Recombinator-Daten; Gewichte von Stab-, Zauberstab- und Armbrust-Varianten sind von der allgemeinen Seite übernommen (Näherung) | [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/); gilt für diese Datendatei, die unter derselben Lizenz weitergegeben wird |
 | [PoE2Wiki](https://www.poe2wiki.net/) | Belegquelle der Mechanik-Links; Mindest-Modlevel der Greater- und Perfect-Währungen | Verlinkung |
 | [Path of Exile Trade](https://www.pathofexile.com/trade2) | Handelsligen und Handelsdefinitionen | offizielle Schnittstelle |
-| [Path of Exile 2 Wiki (Fextralife)](https://pathofexile2.wiki.fextralife.com/Ascendancies) | Porträts der Aufstiegsklassen und Symbole der Grundklassen (`app/class_art/`), verkleinert; die Grafiken selbst stammen aus Path of Exile 2 und gehören Grinding Gear Games | Quellenangabe |
+| [Path of Exile 2 Wiki (Fextralife)](https://pathofexile2.wiki.fextralife.com/Classes) | Symbole der Grundklassen (`app/class_art/symbols/`), verkleinert; die Grafiken stammen aus Path of Exile 2 und gehören Grinding Gear Games | Quellenangabe |
+| [PoE2DB](https://poe2db.tw/us/Druid) | Porträts der Grund- und Aufstiegsklassen aus dem Spiel (`app/class_art/portraits/`), verkleinert; die Grafiken gehören Grinding Gear Games | Quellenangabe |
 
 ## Inhalte von Creatorn
 

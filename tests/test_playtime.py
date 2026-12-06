@@ -202,6 +202,8 @@ class PlaytimeTest(unittest.TestCase):
         art = classes.ART
         for name in ("Druid", "Oracle", "Disciple of Varashta", "Mercenary"):
             self.assertTrue((art / "symbols" / f"{classes.slug(classes.base_class(name))}_16.png").is_file(), name)
+        for base in ("Druid", "Huntress", "Mercenary", "Monk", "Ranger", "Sorceress", "Warrior", "Witch"):
+            self.assertTrue((art / "portraits" / f"{classes.slug(base)}.png").is_file(), base)   # before ascending
         for ascendancy in classes._ascendancies():
             key = classes.PORTRAIT_ALIASES.get(classes.slug(ascendancy), classes.slug(ascendancy))
             self.assertTrue((art / "portraits" / f"{key}.png").is_file(), ascendancy)

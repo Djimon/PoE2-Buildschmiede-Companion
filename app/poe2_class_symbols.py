@@ -1,4 +1,5 @@
-"""Class symbols and ascendancy portraits (app/class_art, from the Path of Exile 2 wiki, see DRITTANBIETER.md).
+"""Class symbols and portraits (app/class_art; portraits from poe2db, symbols from the Path of Exile 2 wiki, see
+DRITTANBIETER.md).
 
 The log names a character's class as it is now: the base class before the ascendancy ("Druid"), the ascendancy
 after it ("Oracle"). The symbol is always the base class's; the portrait is the ascendancy's once ascended.
@@ -11,7 +12,7 @@ import tkinter as tk
 
 ART = Path(__file__).with_name("class_art")
 SYMBOL_HEIGHTS = (16, 24, 40)
-PORTRAIT_ALIASES = {"abyssal-lich": "lich"}      # no picture of its own
+PORTRAIT_ALIASES = {}                            # ascendancies without a picture of their own -> another one
 
 
 def _ascendancies():
@@ -57,8 +58,8 @@ def symbol(master, name, height=16):
 
 
 def portrait(master, name, small=False):
-    """The portrait (116x91, small: 76x60): the ascendancy's once ascended, before that the base class's if there
-    is one; None without a picture."""
+    """The portrait (116x91, small: 76x60): the ascendancy's once ascended, before that the base class's;
+    None without a picture."""
     key = slug(name) if ascended(name) else slug(base_class(name))
     if not key:
         return None
