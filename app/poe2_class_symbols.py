@@ -57,7 +57,7 @@ def symbol(master, name, height=16):
 
 
 def portrait(master, name, small=False):
-    """The square portrait (96x96, small: 64x64): the ascendancy's once ascended, before that the base class's if there
+    """The portrait (116x91, small: 76x60): the ascendancy's once ascended, before that the base class's if there
     is one; None without a picture."""
     key = slug(name) if ascended(name) else slug(base_class(name))
     if not key:
