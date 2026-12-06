@@ -549,7 +549,8 @@ class CraftingWindow(ToolWindow):
             from poe2_build_regex import cached_phase_regex
             from poe2_regex import LIMIT, query_length
             gear = {slot.slot: _gear_record(slot) for slot in stage_loadout(stage, self.app.language).items}
-            result = cached_phase_regex(gear, "en" if self.app.language == "en" else "de")
+            endgame = int(stage.get("min_level") or 0) >= 65   # endgame: only rolls from the planned tier up
+            result = cached_phase_regex(gear, "en" if self.app.language == "en" else "de", minimums=endgame)
         except Exception:
             return
         if not result.query:
@@ -568,6 +569,8 @@ class CraftingWindow(ToolWindow):
 
         Button(line, self.style, "⌕  Suchtext dieser Phase kopieren", copy, tone="accent", size=9).pack(side="left")
         notes = [f"{query_length(result.query)}/{LIMIT} Zeichen", f"{len(result.mods)} Mods"]
+        if result.minimums:
+            notes.append("ab dem geplanten Tier")
         if result.dropped:
             notes.append("weggelassen: " + ", ".join(result.dropped))
         self.label(line, "  " + " · ".join(notes), self.muted(), 8, wraplength=self.px(260),

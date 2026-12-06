@@ -8,13 +8,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
 
 from poe2_build_regex import (ITEM_LINES, _names, _planned_mods, _sample, _template, _vendor_mods,  # noqa: E402
-                              matches, phase_regex)
+                              at_least, matches, phase_regex)
 from poe2_regex import LIMIT, query_length  # noqa: E402
 
 
-def phases():
+def phases(endgame=None):
+    """(id, gear) of the bundled build's phases; endgame=True only those from level 65 on, False only the others."""
     build = json.loads((ROOT / "app" / "guides" / "varashta.json").read_text(encoding="utf-8"))["build"]
-    return [(phase["id"], phase["setup"]["gear"]) for phase in build["phases"]]
+    return [(phase["id"], phase["setup"]["gear"]) for phase in build["phases"]
+            if endgame is None or (int(phase.get("min_level") or 0) >= 65) == endgame]
 
 
 class PhaseRegexTest(unittest.TestCase):
@@ -60,6 +62,38 @@ class PhaseRegexTest(unittest.TestCase):
                 for text in [*(catalogue - wanted), *ITEM_LINES[client], *_names(client)]:
                     if text not in result.mods:
                         self.assertFalse(pattern.search(_sample(text)), (phase, client, text))
+
+    def test_at_least_matches_exactly_the_numbers_from_the_minimum_up(self):
+        for number in range(2, 300):
+            for ceiling in (None, 45, 99, 150):
+                if ceiling is not None and ceiling < number:
+                    continue
+                pattern = re.compile(at_least(number, ceiling))
+                for value in range(0, (ceiling or 400) + 1):
+                    self.assertEqual(bool(pattern.fullmatch(str(value))), value >= number, (number, ceiling, value))
+        self.assertEqual(at_least(21, 45), r"(2[1-9]|[3-9]\d)")          # a resistance never reaches 100
+
+    def test_endgame_search_only_from_the_planned_tier_up(self):
+        phases_seen = 0
+        for phase, gear in phases(endgame=True):
+            phases_seen += 1
+            for client in ("de", "en"):
+                result = phase_regex(gear, client, minimums=True)
+                self.assertLessEqual(query_length(result.query), LIMIT, (phase, client))
+                self.assertTrue(result.minimums, (phase, client))
+                for text, number in result.minimums.items():
+                    at = text.replace("#", str(number))
+                    below = text.replace("#", str(number - 1))
+                    self.assertTrue(matches(result.query, at), (phase, client, text, number))
+                    self.assertFalse(matches(result.query, below), (phase, client, text, number - 1))
+        self.assertGreaterEqual(phases_seen, 2)
+
+    def test_campaign_search_unchanged(self):
+        for phase, gear in phases(endgame=False):
+            for client in ("de", "en"):
+                plain = phase_regex(gear, client)
+                self.assertEqual(plain.minimums, {}, (phase, client))
+                self.assertNotIn(r"\d{", plain.query, (phase, client))
 
     def test_nothing_to_search(self):
         result = phase_regex({"charm1": {"base": "Thawing Charm", "sourceText": "Thawing Charm"}}, "en")
