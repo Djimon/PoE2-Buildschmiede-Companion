@@ -17,6 +17,9 @@ MILESTONE_ICONS = {"created": "★", "ascend": "⬆", "first_map": "◆", "bonus
 CAMPAIGN = tuple(key for key in SEGMENTS if key != "endgame")
 
 
+OFFSCREEN = -20000   # where the next frame is drawn before it replaces the visible one
+
+
 def clock(seconds):
     seconds = int(seconds)
     return f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
@@ -156,16 +159,21 @@ class PlaytimeWindow(_Window):
         super().__init__(app)
         self.live = live
         self.timers = timers
-        self.win = tk.Toplevel(app.root)
-        self.win.withdraw()
-        self.win.overrideredirect(True)
-        self.win.attributes("-topmost", True)
-        self.win.bind("<Escape>", lambda _e: self.close())
+        self.win = self._toplevel()
+        self._drawing = self._pending = False
         self.character = None
         self.part = None            # "campaign" or "endgame"
         self.segment = None         # act tab in the campaign
         self.filter = ("all", None)  # endgame: ("kind", "map"), ("mechanic", "Abyss") ...
         self._drag = None
+
+    def _toplevel(self):
+        win = tk.Toplevel(self.app.root)
+        win.withdraw()
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        win.bind("<Escape>", lambda _e: self.close())
+        return win
 
     def alive(self):
         try:
@@ -194,8 +202,44 @@ class PlaytimeWindow(_Window):
 
     # -- frame --------------------------------------------------------------------------------------------
     def draw(self):
-        for child in self.win.winfo_children():
-            child.destroy()
+        """Draw the window. While it is on screen, the next state is drawn into a second window off screen and then
+        swapped in (as in the crafting window): rebuilding the visible one made it flicker on every click."""
+        if self._drawing:            # a click that arrived while the next frame was being painted
+            self._pending = True
+            return
+        old = self.win if self.alive() and self.win.winfo_viewable() else None
+        self._drawing = True
+        try:
+            if old is None:
+                for child in self.win.winfo_children():
+                    child.destroy()
+            else:
+                self.win = self._toplevel()
+            self._build()
+            if old is not None:
+                self._swap(old)
+        finally:
+            self._drawing = False
+        if self._pending:
+            self._pending = False
+            self.win.after_idle(self.draw)
+
+    def _swap(self, old):
+        new = self.win
+        x, y = old.winfo_x(), old.winfo_y()
+        new.geometry(f"+{OFFSCREEN}+{OFFSCREEN}")
+        new.deiconify()
+        new.update_idletasks()
+        new.update()                 # lets Windows paint the hidden frame completely
+        for _ in range(3):           # a late move event of the off-screen step can undo the move back: check
+            new.geometry(f"+{x}+{y}")
+            new.lift()
+            new.update()             # painted at its place, on top of the old one ...
+            if (new.winfo_x(), new.winfo_y()) == (x, y):
+                break
+        old.destroy()                # ... and only then the old one goes
+
+    def _build(self):
         theme = self.theme
         characters = self.live.characters()
         if self.character not in characters and characters:
@@ -344,23 +388,41 @@ class PlaytimeWindow(_Window):
     def _table(self, parent, heads, rows, *, heat=None, colors=None):
         """A small grid: first column left, the rest right. `heat` = (column, [seconds per row]): only that time
         value is coloured, green for the shortest in the table, fading to the plain text colour for the longest.
-        Under a minute stays plain: an area left at once is no achievement."""
+        Under a minute stays plain: an area left at once is no achievement.
+        Drawn as text on one canvas: a label per cell made long tables (hundreds of rows) slow to build and to
+        tear down on every click."""
         theme = self.theme
-        grid = tk.Frame(parent, bg=theme.panel)
-        grid.pack(fill="x")
+        head_font, cell_font = self.font(8, "bold"), self.font(9)
+        pad = self.px(4)
+        texts = [[str(value) for value in values] for values in rows]
+        widths = [max([head_font.measure(head)] + [cell_font.measure(row[column]) for row in texts]) + 2 * pad
+                  for column, head in enumerate(heads)]
+        head_height = head_font.metrics("linespace") + self.px(2)
+        line = cell_font.metrics("linespace") + self.px(5)
+        canvas = tk.Canvas(parent, bg=theme.panel, highlightthickness=0, bd=0, width=sum(widths),
+                           height=head_height + line * len(rows))
+        canvas.pack(anchor="w")
+        lefts = [sum(widths[:column]) for column in range(len(heads))]
+
+        def put(column, y, text, color, font):
+            if column == 0:
+                canvas.create_text(lefts[0] + pad, y, text=text, fill=color, font=font, anchor="w")
+            else:
+                canvas.create_text(lefts[column] + widths[column] - pad, y, text=text, fill=color, font=font,
+                                   anchor="e")
+
         for column, text in enumerate(heads):
-            self.label(grid, text, self.muted(), 8, "bold", anchor="w" if column == 0 else "e").grid(
-                row=0, column=column, sticky="ew", padx=self.px(4))
-        for row, values in enumerate(rows, 1):
+            put(column, head_height // 2, text, self.muted(), head_font)
+        for row, values in enumerate(rows):
+            y = head_height + line * row + line // 2
             for column, value in enumerate(values):
                 color = (colors or {}).get(column, theme.text)
                 if callable(color):
                     color = color(values)
                 if heat and column == heat[0]:
-                    color = mix_color(theme.text, FAST, _green(heat[1], row - 1))
-                self.label(grid, str(value), color, 9, anchor="w" if column == 0 else "e").grid(
-                    row=row, column=column, sticky="ew", ipadx=self.px(4))
-        return grid
+                    color = mix_color(theme.text, FAST, _green(heat[1], row))
+                put(column, y, texts[row][column], color, cell_font)
+        return canvas
 
     # -- campaign -----------------------------------------------------------------------------------------
     def _campaign(self, parent, char):
