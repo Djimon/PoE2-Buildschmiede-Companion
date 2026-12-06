@@ -7,6 +7,7 @@ Milestones: character start, each act reached and finished, ascendancy, first ma
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import datetime
 import re
@@ -188,12 +189,28 @@ class Character:
     map_runs: list = field(default_factory=list)
     # Complete endgame totals: {"kind"|"level"|"mechanic": {key: [runs, active seconds, deaths]}}; level = area level
     endgame: dict = field(default_factory=lambda: {"kind": {}, "level": {}, "mechanic": {}})
+    # Play time: seconds played so far (active + passive, no AFK, no pauses), at each area entry ([ts, played])
+    # and at each milestone ((ts, kind) -> played): "Akt 1 abgeschlossen nach 0:45:23 Spielzeit".
+    played: float = 0.0
+    clock: list = field(default_factory=list)
+    played_at: dict = field(default_factory=dict)
 
     def segment(self, key):
         return self.segments.setdefault(key, SegmentStats(limit=STAYS if key == "endgame" else None))
 
     def milestone(self, ts, kind, text):
         self.milestones.append((ts, kind, text))
+        self.played_at[(ts, kind)] = self.played
+
+    def played_until(self, ts):
+        """Seconds played in this log up to `ts`: from the last area entry before it, at most the time since then
+        and never more than at the next entry (after a session's end the clock stands still)."""
+        index = bisect_right(self.clock, [ts, float("inf")])
+        if index == 0:
+            return 0.0
+        then, played = self.clock[index - 1]
+        limit = self.clock[index][1] if index < len(self.clock) else self.played
+        return min(played + (ts - then), limit)
 
     def run_keys(self, run):
         keys = [("kind", run[6])]
@@ -229,6 +246,7 @@ class Tracker:
             spent = min(max(0.0, ts - self.last_ts), GAP)
             char = self.limbo if (self.foreign or self.current is None) else self.characters.get(self.current)
             if char is not None and spent:
+                char.played += spent
                 name, area_id, level, seg = self.area
                 stats = char.segment(seg)
                 area = stats.areas.setdefault(name, AreaStats(area_id, level))
@@ -333,11 +351,15 @@ class Tracker:
         new_start = area_id == "G1_1" and char is not None and char.level > 10
         far_map = char is not None and area_id.startswith("Map") and level > char.level + 20
         self.foreign = new_start or far_map or (self.foreign and is_passive(area_id))
+        if area_id == "G1_1" and (char is None or new_start):
+            self.limbo = Character("?")      # a new character starts here: what was held before is someone else's
         self.area = (name, area_id, level, seg)
         if self.foreign or char is None:          # nobody named yet: held until the first level-up names them
+            self.limbo.clock.append([ts, self.limbo.played])
             self.limbo.segment(seg).areas.setdefault(name, AreaStats(area_id, level)).visits += 1
             self.limbo.segment(seg).stay(ts, name, area_id, level)
             return
+        char.clock.append([ts, char.played])
         stats = char.segment(seg)
         stats.areas.setdefault(name, AreaStats(area_id, level)).visits += 1
         stats.stay(ts, name, area_id, level)
@@ -435,6 +457,7 @@ class Tracker:
                 for area_name, area in held.areas.items():
                     stats.areas.setdefault(area_name, AreaStats(area.area_id, area.level)).add(area)
                 stats.add_stays(held.stays)
+            char.played, char.clock = self.limbo.played, self.limbo.clock
             self.limbo = Character("?")
             self.foreign = False
             start = next((key for key in SEGMENTS if key in char.segments), self.area[3] if self.area else "act1")
@@ -459,10 +482,13 @@ def read_lines(tracker, lines):
 # -- several logs (e.g. PC and Steam Deck) --------------------------------------------------------------------
 
 def merged(trackers):
-    """One Character per name over several logs: times and deaths add up, each milestone counts once (earliest)."""
+    """One Character per name over several logs: times and deaths add up, each milestone counts once (earliest).
+    A milestone's play time is its own log's plus what the other logs had played by then."""
     result: dict[str, Character] = {}
+    sources: dict[str, list] = {}
     for tracker in trackers:
         for name, char in tracker.characters.items():
+            sources.setdefault(name, []).append(char)
             mine = result.get(name)
             if mine is None:
                 mine = result[name] = Character(name, char.ascendancy, char.level, first_seen=char.first_seen,
@@ -472,6 +498,7 @@ def merged(trackers):
             mine.level = max(mine.level, char.level)
             mine.first_seen = min(mine.first_seen or char.first_seen, char.first_seen or mine.first_seen)
             mine.deaths += char.deaths
+            mine.played += char.played
             for key, stats in char.segments.items():
                 target = mine.segment(key)
                 target.active += stats.active
@@ -488,7 +515,11 @@ def merged(trackers):
                     entry[0] += runs
                     entry[1] += active
                     entry[2] += deaths
-    for char in result.values():
+    for name, char in result.items():
+        for source in sources[name]:
+            for (ts, kind), played in source.played_at.items():
+                char.played_at[(ts, kind)] = played + sum(other.played_until(ts) for other in sources[name]
+                                                          if other is not source)
         first = {}
         for ts, kind, text in sorted(char.milestones):
             repeated = kind in ("bonus", "pinnacle") or kind.startswith("encounter:")

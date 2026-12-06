@@ -53,6 +53,9 @@ class PlaytimeTest(unittest.TestCase):
         self.assertIn("done:act1", kinds)
         self.assertIn("start:act2", kinds)
         self.assertIn("ascend", kinds)
+        played = {kind: char.played_at[(ts, kind)] for ts, kind, _ in char.milestones}
+        self.assertEqual(played["created"], 240)                         # the first area until the name showed
+        self.assertEqual(played["done:act1"], 600 + 240)                 # play time, not wall time (AFK left out)
 
     def test_stays_one_by_one_for_the_history(self):
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 15, "G1_town", "Clearfell Encampment"),
@@ -164,6 +167,15 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(areas["The Well of Souls (Hub)"].passive, 120)   # the hub: passive, its own row
         self.assertEqual(areas["The Well of Souls"].active, 300)          # Kulemak's arena: active
 
+    def test_a_new_character_starts_clean(self):
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "HideoutCanal", "Canal Hideout"),
+                      *enter("20:01:00", 79, "MapSlash", "Slash"), *enter("20:20:00", 65, "HideoutCanal", "Canal Hideout"),
+                      *enter("20:22:00", 1, "G1_1", "The Riverbank"), ("20:25:00", ": Neu (Druid) is now level 2"))
+        char = tracker.characters["Neu"]
+        self.assertEqual(set(char.segments), {"act1"})                   # the maps before were someone else's
+        self.assertEqual(char.played, 180)
+        self.assertEqual(char.played_at[(char.milestones[0][0], "created")], 180)
+
     def test_two_logs_add_up(self):
         first = log(("20:00:00", "OPEN"), *enter("20:00:00", 5, "G1_2", "Clearfell"),
                     ("20:00:01", ": Test (Druid) is now level 5"), ("20:05:00", "tick"))
@@ -173,6 +185,16 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(char.segments["act1"].areas["Clearfell"].active, 300 + 180)
         self.assertEqual(char.level, 6)
         self.assertEqual(sum(1 for _, kind, _ in char.milestones if kind == "start:act1"), 1)
+
+    def test_milestone_play_time_counts_the_other_log_too(self):
+        deck = log(("19:00:00", "OPEN"), *enter("19:00:00", 5, "G1_2", "Clearfell"),
+                   ("19:00:01", ": Test (Druid) is now level 5"), ("19:05:00", "tick"))
+        pc = log(("21:00:00", "OPEN"), *enter("21:00:00", 14, "G1_town", "Clearfell Encampment"),
+                 ("21:00:01", ": Test (Druid) is now level 14"), *enter("21:03:00", 22, "G2_1", "Vastiri Outskirts"))
+        char = merged([deck, pc])["Test"]
+        done = next(ts for ts, kind, _ in char.milestones if kind == "done:act1")
+        self.assertEqual(char.played_at[(done, "done:act1")], 300 + 180)   # 5 min on the deck, 3 min on the PC
+        self.assertEqual(char.played, 300 + 180)
 
 
 if __name__ == "__main__":

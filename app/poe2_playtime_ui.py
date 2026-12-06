@@ -22,6 +22,12 @@ def clock(seconds):
     return f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
 
 
+def stamp(seconds):
+    """Play time on a milestone: 00:45:23, hours not capped (124:05:10)."""
+    seconds = int(seconds)
+    return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
+
+
 def short(seconds):
     minutes = int(seconds // 60)
     return f"{minutes // 60}:{minutes % 60:02d} h" if minutes >= 60 else f"{minutes} min"
@@ -373,7 +379,7 @@ class PlaytimeWindow(_Window):
             self._areas(left, char, self.segment)
         campaign = [m for m in char.milestones if m[1] in ("created", "ascend", "bonus")
                     or m[1].startswith(("done:", "level")) and not m[1].startswith("done:endgame")]
-        self._milestones(right, campaign, "Meilensteine Kampagne")
+        self._milestones(right, char, campaign, "Meilensteine Kampagne")
 
     def _areas(self, parent, char, key, keep=None, extra=""):
         """The area table, the same in the campaign and the endgame. "Summe": every area once, summed over all its
@@ -497,7 +503,7 @@ class PlaytimeWindow(_Window):
         self._overviews(middle, char)
         endgame = [m for m in char.milestones if m[1] in ("first_map", "pinnacle") or m[1].startswith("encounter:")
                    or m[1] in ("level80", "level90", "level100")]
-        self._milestones(right, endgame, "Bosse und Meilensteine", limit=22)
+        self._milestones(right, char, endgame, "Bosse und Meilensteine", limit=22)
 
     def _matches(self, run):
         group, key = self.filter
@@ -543,9 +549,15 @@ class PlaytimeWindow(_Window):
                     self.label(parent, f"{name}  {count}×", self.theme.text, 9).pack(anchor="w")
 
     # -- milestones ---------------------------------------------------------------------------------------
-    def _milestones(self, parent, milestones, title, limit=16):
+    def _milestones(self, parent, char, milestones, title, limit=16):
+        """Each milestone with the play time it was reached at (active + passive, no AFK); the date is secondary."""
         theme = self.theme
         self.label(parent, title, theme.accent, 10, "bold", heading=True).pack(anchor="w")
+
+        def played(ts, kind):
+            seconds = char.played_at.get((ts, kind))
+            return stamp(seconds) if seconds is not None else "–"
+
         main = [m for m in milestones if m[1] != "bonus"]
         bonus = [m for m in milestones if m[1] == "bonus"]
         for ts, kind, text in main[-limit:]:
@@ -555,10 +567,13 @@ class PlaytimeWindow(_Window):
             color = ACTIVE if kind == "pinnacle" else self.muted() if kind.startswith("encounter:") else theme.text
             line = tk.Frame(parent, bg=theme.panel)
             line.pack(fill="x", anchor="w")
-            self.label(line, f"{datetime.fromtimestamp(ts):%d.%m. %H:%M}", self.muted(), 8).pack(side="left")
+            self.label(line, played(ts, kind), ACTIVE if strong else theme.text, 9, "bold", width=9, anchor="e").pack(
+                side="left")
             self.label(line, f" {icon} {text}", color, 9, "bold" if strong else "normal").pack(side="left")
+            self.label(line, f"  {datetime.fromtimestamp(ts):%d.%m.%y}", self.muted(), 7).pack(side="left")
         if bonus:
             self.label(parent, f"Boni und Punkte ({len(bonus)})", theme.accent, 9, "bold").pack(anchor="w",
                                                                                                pady=(self.px(8), 0))
-            for _, _, text in bonus[-12:]:
-                self.label(parent, f"✚ {text}", ACTIVE, 8, wraplength=self.px(300), justify="left").pack(anchor="w")
+            for ts, kind, text in bonus[-12:]:
+                self.label(parent, f"{played(ts, kind)}  ✚ {text}", ACTIVE, 8, wraplength=self.px(320),
+                           justify="left").pack(anchor="w")
