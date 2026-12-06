@@ -43,7 +43,6 @@ ATLAS_POINTS = re.compile(r"(\w+) Atlas$")
 SPEAKER = re.compile(r"\[\w+ Client \d+\] ([A-Z][^:\[#$&%@]{1,44}): ")
 
 # Endgame areas besides normal maps (from the area id).
-SPECIAL_MAPS = ("MapUnique", "MapMothersoul", "MapPrecursorTower", "MapVaalVault", "Map_HildaCampsite")
 LEAGUE_AREAS = {"Abyss_": "Abyss", "BreachDomain": "Breach", "ChayulaLeague": "Breach", "Delirium_": "Delirium",
                 "Expedition": "Expedition", "Incursion": "Temple", "RitualLeague": "Ritual", "Sanctum_": "Sekhemas",
                 "G3_10": "Trial of Chaos"}
@@ -64,11 +63,14 @@ def mechanic_group(name):
     return "map" if name in MAP_MECHANICS else "league"
 
 
-RUN_KINDS = {"map": ("Maps", "Maps"), "special": ("Sondermaps", "Special maps"),
-             "boss": ("Boss-Arenen", "Boss arenas"), "league": ("Liga-Inhalte", "League content"),
+RUN_KINDS = {"map": ("Maps", "Maps"), "boss": ("Boss-Arenen", "Boss arenas"), "league": ("Liga-Inhalte", "League content"),
              "trial": ("Prüfungen", "Trials")}
 # League hubs: places to prepare, trade or pick the next encounter, like a town. No run, passive time.
 LEAGUE_HUBS = ("Abyss_Hub", "ChayulaLeague", "IncursionHub", "IncursionHubEndgame", "G3_10_Airlock")
+# Peaceful hub maps on the atlas (the user's division): like towns and league hubs, passive time and no run.
+HUB_MAPS = ("MapMothersoul", "MapVaalVault", "Map_HildaCampsite")
+# Unique and special maps (the user's division): ordinary map runs, marked in gold in the tables.
+UNIQUE_MAPS = ("MapUnique", "MapPrecursorTower")
 # League areas that are a boss fight (pinnacles and their kin), counted with the boss arenas.
 LEAGUE_BOSSES = ("Abyss_Pinnacle", "Abyss_Boss", "BreachDomain", "ChayulaLeague_TowerBoss", "Delirium_HungerBoss",
                  "RitualLeagueBoss")
@@ -98,14 +100,12 @@ def segment_of(area_id, current=None):
 
 
 def run_kind(area_id):
-    """What kind of endgame run an area is: a map, a special map, a boss arena, league content, or none (hubs)."""
-    if area_id in LEAGUE_HUBS:
+    """What kind of endgame run an area is: a map, a boss arena, league content, a trial, or none (hubs)."""
+    if area_id in LEAGUE_HUBS or area_id.startswith(HUB_MAPS):
         return None
     if area_id.startswith(("MapUberBoss", *LEAGUE_BOSSES)) or (area_id.startswith("ExpeditionSubArea")
                                                                and area_id.endswith("Boss")):
         return "boss"
-    if area_id.startswith(SPECIAL_MAPS):
-        return "special"
     if area_id.startswith("Map"):
         return "map"
     if area_id.startswith(("Sanctum_", "G3_10")):
@@ -113,6 +113,11 @@ def run_kind(area_id):
     if any(area_id.startswith(prefix) for prefix in LEAGUE_AREAS):
         return "league"
     return None
+
+
+def unique_map(area_id):
+    """A unique or special map ("MapUnique…", the Precursor Tower): a map run, shown in gold."""
+    return str(area_id).startswith(UNIQUE_MAPS)
 
 
 def id_mechanic(area_id):
@@ -127,7 +132,8 @@ def area_mechanic(area_id):
 def is_passive(area_id):
     """Towns, hideouts and hubs: time there is spent trading, crafting, sorting."""
     lowered = area_id.lower()
-    return "town" in lowered or lowered.startswith("hideout") or area_id in LEAGUE_HUBS
+    return ("town" in lowered or lowered.startswith("hideout") or area_id in LEAGUE_HUBS
+            or area_id.startswith(HUB_MAPS))
 
 
 def _last_segment(char):
@@ -229,7 +235,7 @@ class Character:
 
     def run_keys(self, run):
         keys = [("kind", run[6])]
-        if run[6] in ("map", "special"):
+        if run[6] == "map":
             keys.append(("level", run[2]))
         return keys + [("mechanic", name) for name in run[7]]
 

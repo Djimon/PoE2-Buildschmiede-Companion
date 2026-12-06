@@ -327,6 +327,24 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(char.played, 180)
         self.assertEqual(char.played_at[(char.milestones[0][0], "created")], 180)
 
+    def test_unique_maps_gold_hub_maps_passive(self):
+        from poe2_playtime import RUN_KINDS, run_kind, unique_map
+        self.assertNotIn("special", RUN_KINDS)                           # no "Sondermaps" kind any more
+        for area_id in ("MapUniqueReactor_02", "MapPrecursorTower", "MapSavanna"):
+            self.assertEqual(run_kind(area_id), "map", area_id)          # map runs ...
+        self.assertTrue(unique_map("MapUniqueReactor_02") and unique_map("MapPrecursorTower"))   # ... in gold
+        self.assertFalse(unique_map("MapSavanna"))
+        for area_id in ("MapMothersoul", "MapVaalVault", "Map_HildaCampsite"):
+            self.assertIsNone(run_kind(area_id), area_id)                # peaceful hub maps: no run ...
+            self.assertTrue(is_passive(area_id), area_id)                # ... passive like a town
+            self.assertFalse(unique_map(area_id), area_id)
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "HideoutCanal", "Canal Hideout"),
+                      ("20:00:01", ": Test (Lich) is now level 80"), *enter("20:00:30", 80, "MapSavanna", "Savannah"),
+                      *enter("20:01:00", 80, "Map_HildaCampsite", "Hilda's Campsite"), ("20:05:00", "tick"))
+        char = tracker.characters["Test"]
+        self.assertEqual(char.segments["endgame"].areas["Hilda's Campsite"].passive, 240)
+        self.assertEqual(len(char.map_runs), 1)                          # only the Savannah
+
     def test_two_logs_add_up(self):
         first = log(("20:00:00", "OPEN"), *enter("20:00:00", 5, "G1_2", "Clearfell"),
                     ("20:00:01", ": Test (Druid) is now level 5"), ("20:05:00", "tick"))

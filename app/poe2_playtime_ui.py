@@ -8,13 +8,15 @@ import tkinter as tk
 
 import poe2_class_symbols as classes
 from poe2_overlay_theme_art import mix_color
-from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, _last_segment, is_passive, mechanic_group
+from poe2_playtime import (RUN_KINDS, SEGMENT_LABELS, SEGMENTS, _last_segment, is_passive, mechanic_group,
+                           unique_map)
 from ui_kit import (Action, Card, Check, Column, IconButton, Section, Select, Split, StatBlock, Style, Switch, Tab,
                     TabBar, Table, ToolWindow)
 
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
 DEATH = "#ff907f"
+UNIQUE = "#e8c25a"          # unique maps ("MapUnique…") in the endgame tables
 POINTS = "#9fc8ff"          # skill points among the bonuses (the others are gold)
 FAST = "#5fdc6a"           # the shortest times in a table turn this green; long ones stay plain
 MILESTONE_ICONS = {"created": "★", "ascend": "⬆", "first_map": "◆", "bonus": "✚", "pinnacle": "♛"}
@@ -486,17 +488,22 @@ class PlaytimeWindow(ToolWindow):
             self.label(parent, "Keine Gebiete.", self.muted(), 9).pack(anchor="w")
             return
         towns = {name for name, area in rows if is_passive(area.area_id)}
+        uniques = {name for name, area in rows if unique_map(area.area_id)}
+
+        def name_color(values):
+            return PASSIVE if values[0] in towns else UNIQUE if values[0] in uniques else theme.text
+
         if show_towns:
             values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
                        short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows]
             self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "⌂ passiv", "☠"), values,
                         heat=(3, [0 if name in towns else area.active for name, area in rows]),
-                        colors={0: lambda v: PASSIVE if v[0] in towns else theme.text, 5: DEATH})
+                        colors={0: name_color, 5: DEATH})
         else:   # no towns, so no passive column either
             values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
                        area.deaths or "") for name, area in rows]
             self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "☠"), values,
-                        heat=(3, [area.active for _, area in rows]), colors={4: DEATH})
+                        heat=(3, [area.active for _, area in rows]), colors={0: name_color, 4: DEATH})
 
     def _stays(self, parent, stays, show_towns):
         """Verlauf: each stay with the time it began, newest first; every stay kept (the endgame keeps its last 200)."""
@@ -506,17 +513,19 @@ class PlaytimeWindow(ToolWindow):
         shown = stays
         towns = {index for index, stay in enumerate(shown) if is_passive(stay[2])}
         names = [f"{datetime.fromtimestamp(stay[0]):%d.%m. %H:%M}  {stay[1]}" for stay in shown]
+        colours = {name: PASSIVE if i in towns else UNIQUE if unique_map(shown[i][2]) else self.theme.text
+                   for i, name in enumerate(names)}
         if show_towns:
             values = [(names[i], stay[3] or "", short(stay[4]) if stay[4] else "–", short(stay[5]) if stay[5] else "–",
                        stay[6] or "") for i, stay in enumerate(shown)]
             self._table(parent, ("Aufenthalt", "Stufe", "⚔ aktiv", "⌂ passiv", "☠"), values,
                         heat=(2, [0 if i in towns else stay[4] for i, stay in enumerate(shown)]),
-                        colors={0: lambda v: PASSIVE if names.index(v[0]) in towns else self.theme.text, 4: DEATH})
+                        colors={0: lambda v: colours[v[0]], 4: DEATH})
         else:
             values = [(names[i], stay[3] or "", short(stay[4]) if stay[4] else "–", stay[6] or "")
                       for i, stay in enumerate(shown)]
             self._table(parent, ("Aufenthalt", "Stufe", "⚔ aktiv", "☠"), values,
-                        heat=(2, [stay[4] for stay in shown]), colors={3: DEATH})
+                        heat=(2, [stay[4] for stay in shown]), colors={0: lambda v: colours[v[0]], 3: DEATH})
 
     def _view(self, mode):
         self.app.save_preferences(playtime_view=mode)
