@@ -1,0 +1,260 @@
+{
+ "source": "Path of Exile 2 Wiki: Quest item → Permanent character bonuses (https://www.poe2wiki.net/wiki/Quest_item#Permanent_character_bonuses) and List of quest rewards (https://www.poe2wiki.net/wiki/List_of_quest_rewards), CC BY-NC 3.0; checked 2026-12-06",
+ "items": [
+  {
+   "item": "Head of the Winter Wolf",
+   "grants": "+10% to Cold Resistance",
+   "areas": [
+    "Clearfell"
+   ]
+  },
+  {
+   "item": "Gembloom Skull",
+   "grants": "+30 to Maximum Spirit",
+   "areas": [
+    "Freythorn"
+   ]
+  },
+  {
+   "item": "Candlemass' Essence",
+   "grants": "+20 to Maximum Life",
+   "areas": [
+    "Ogham Manor"
+   ]
+  },
+  {
+   "item": "Corpse-snake Venom: Venom Draught of Stone",
+   "grants": "25% increased Stun Threshold",
+   "areas": [
+    "The Venom Crypts"
+   ]
+  },
+  {
+   "item": "Corpse-snake Venom: Venom Draught of the Veil",
+   "grants": "30% increased Elemental Ailment Threshold",
+   "areas": [
+    "The Venom Crypts"
+   ]
+  },
+  {
+   "item": "Corpse-snake Venom: Venom Draught of Clarity",
+   "grants": "25% increased Mana Regeneration Rate",
+   "areas": [
+    "The Venom Crypts"
+   ]
+  },
+  {
+   "item": "The Flame Core",
+   "grants": "+10% to Fire Resistance",
+   "areas": [
+    "Jiquani's Machinarium"
+   ]
+  },
+  {
+   "item": "Gemrot Skull",
+   "grants": "+30 to Maximum Spirit",
+   "areas": [
+    "The Azak Bog"
+   ]
+  },
+  {
+   "item": "Shark Fin: Kaom's Lesson",
+   "grants": "30% increased Armour, Evasion and Energy Shield",
+   "areas": [
+    "Whakapanu Island"
+   ]
+  },
+  {
+   "item": "Shark Fin: Rakiata's Lesson",
+   "grants": "15% of Armour also applies to Elemental Damage",
+   "areas": [
+    "Whakapanu Island"
+   ]
+  },
+  {
+   "item": "Cold Tattoo of Tasalio",
+   "grants": "+5% to Cold Resistance",
+   "areas": [
+    "Halls of the Dead"
+   ]
+  },
+  {
+   "item": "Fire Tattoo of Ngamahu",
+   "grants": "+5% to Fire Resistance",
+   "areas": [
+    "Halls of the Dead"
+   ]
+  },
+  {
+   "item": "Lightning Tattoo of Tawhoa",
+   "grants": "+5% to Lightning Resistance",
+   "areas": [
+    "Halls of the Dead"
+   ]
+  },
+  {
+   "item": "Strength Tattoo of Ngamahu",
+   "grants": "+5 to Strength",
+   "areas": [
+    "Halls of the Dead"
+   ]
+  },
+  {
+   "item": "Dexterity Tattoo of Tawhoa",
+   "grants": "+5 to Dexterity",
+   "areas": [
+    "Halls of the Dead"
+   ]
+  },
+  {
+   "item": "Intelligence Tattoo of Tasalio",
+   "grants": "+5 to Intelligence",
+   "areas": [
+    "Halls of the Dead"
+   ]
+  },
+  {
+   "item": "Molten One's Gift",
+   "grants": "5% increased Maximum Life",
+   "areas": [
+    "The Khari Crossing",
+    "Skullmaw Stairway"
+   ]
+  },
+  {
+   "item": "Gemcrust Skull",
+   "grants": "+40 to Maximum Spirit",
+   "areas": [
+    "Kriar Village"
+   ]
+  },
+  {
+   "item": "Medved's Boon",
+   "grants": "5% increased maximum Life and Mana",
+   "areas": []
+  },
+  {
+   "item": "Uhtred's Boon",
+   "grants": "+10 to Maximum Spirit",
+   "areas": []
+  },
+  {
+   "item": "Vorana's Boon",
+   "grants": "+5% to all Elemental Resistances",
+   "areas": []
+  },
+  {
+   "item": "Ancient Vows",
+   "grants": "+1 Charm Slot",
+   "areas": [
+    "Valley of the Titans"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Ancient Vows",
+   "grants": "30% increased Charm Charges gained",
+   "areas": [
+    "Valley of the Titans"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Ancient Vows",
+   "grants": "30% increased Charm Effect Duration",
+   "areas": [
+    "Valley of the Titans"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Sisters of Garukhan",
+   "grants": "+10% to Lightning Resistance",
+   "areas": [
+    "The Spires of Deshar",
+    "Spires of Deshar"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Navali's Rest",
+   "grants": "5% increased maximum Mana",
+   "areas": [
+    "Eye of Hinekora"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Goddess of Justice",
+   "grants": "30% increased Life Recovery from Flasks",
+   "areas": [
+    "Abandoned Prison"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Goddess of Justice",
+   "grants": "30% increased Mana Recovery from Flasks",
+   "areas": [
+    "Abandoned Prison"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Kochai's Pillar",
+   "grants": "+5 to all Attributes",
+   "areas": [
+    "Qimah"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Kochai's Pillar",
+   "grants": "15% increased Global Armour, Evasion and Energy Shield",
+   "areas": [
+    "Qimah"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Kochai's Pillar",
+   "grants": "20% increased Presence Area of Effect",
+   "areas": [
+    "Qimah"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Kochai's Pillar",
+   "grants": "12% increased Cooldown Recovery Rate",
+   "areas": [
+    "Qimah"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Kochai's Pillar",
+   "grants": "3% increased Movement Speed",
+   "areas": [
+    "Qimah"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Kochai's Pillar",
+   "grants": "+5% to all Elemental Resistances",
+   "areas": [
+    "Qimah"
+   ],
+   "kind": "place"
+  },
+  {
+   "item": "Kochai's Pillar",
+   "grants": "5% increased Experience gain",
+   "areas": [
+    "Qimah"
+   ],
+   "kind": "place"
+  }
+ ]
+}

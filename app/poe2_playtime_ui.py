@@ -15,6 +15,7 @@ from ui_kit import (Action, Card, Check, Column, Section, Select, Split, StatBlo
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
 DEATH = "#ff907f"
+POINTS = "#9fc8ff"          # skill points among the bonuses (the others are gold)
 FAST = "#5fdc6a"           # the shortest times in a table turn this green; long ones stay plain
 MILESTONE_ICONS = {"created": "★", "ascend": "⬆", "first_map": "◆", "bonus": "✚", "pinnacle": "♛"}
 CAMPAIGN = tuple(key for key in SEGMENTS if key != "endgame")
@@ -497,7 +498,14 @@ class PlaytimeWindow(ToolWindow):
                        "bold" if strong else "normal", anchor="w", justify="left", wraplength=self.px(200)).grid(
                 row=row, column=1, sticky="w", padx=(self.px(4), 0))
         if bonus:
+            # Skill points (from quests) in their own colour; other bonuses with the item or place they came from
+            # (the log only names where the item was used).
+            from poe2_bonus_items import item_for, skill_points
+            visited = [(stay[0], stay[1]) for segment in char.segments.values() for stay in segment.stays]
             self._section(parent, f"Boni und Punkte ({len(bonus)})")
             for ts, kind, text in bonus:
-                self.label(parent, f"{played(ts, kind)}  ✚ {text}", ACTIVE, 8, wraplength=self.px(270),
-                           justify="left").pack(anchor="w")
+                points = skill_points(text)
+                source = "" if points else item_for(text, ts, visited)
+                self.label(parent, f"{played(ts, kind)}  {'◆' if points else '✚'} {text}"
+                           + (f"  ({source})" if source else ""), POINTS if points else ACTIVE, 8,
+                           wraplength=self.px(270), justify="left").pack(anchor="w")

@@ -361,8 +361,8 @@ class Tracker:
             char = self.characters.get(received[1])
             if char is not None:
                 self.current = received[1]
-                where = f" ({self.area[0]})" if self.area else ""
-                char.milestone(ts, "bonus", _plain(received[2]) + where)
+                # Not the area: the log names where the item was used (often a town), not where the bonus is from.
+                char.milestone(ts, "bonus", _plain(received[2]))
 
     def _enter(self, ts, name, level, area_id):
         char = self.characters.get(self.current)
@@ -467,14 +467,13 @@ class Tracker:
         if char is None or self.foreign:
             return
         count = 1 if count == "a" else int(count)
-        if kind.startswith("Genesis Tree"):    # points of the atlas's Genesis Tree: no permanent bonus (user's call)
-            return
+        if kind.startswith("Genesis Tree") or kind in ("Atlas", "Map Boss Atlas"):
+            return                               # atlas tree points: no permanent bonus of the character (user's call)
         if atlas := ATLAS_POINTS.match(kind):
             boss = PINNACLE_BOSSES.get(atlas[1], atlas[1])
             char.milestone(ts, "pinnacle", f"Besiegt: {boss} (+{count} {atlas[1]}-Atlaspunkte)")
         else:
-            where = f" ({self.area[0]})" if self.area else ""
-            char.milestone(ts, "bonus", f"+{count} {kind} Skill Point{'s' if count > 1 else ''}{where}")
+            char.milestone(ts, "bonus", f"+{count} {kind} Skill Point{'s' if count > 1 else ''}")
 
     def _login(self, ts):
         """A login: the character may have changed. The player's answer for this login, if any, says who it is."""
