@@ -49,7 +49,12 @@ def mechanic_group(name):
 
 
 RUN_KINDS = {"map": ("Maps", "Maps"), "special": ("Sondermaps", "Special maps"),
-             "boss": ("Boss-Arenen", "Boss arenas"), "league": ("Liga-Gebiete", "League areas")}
+             "boss": ("Boss-Arenen", "Boss arenas"), "league": ("Liga-Inhalte", "League content")}
+# League hubs: places to prepare, trade or pick the next encounter, like a town. No run, passive time.
+LEAGUE_HUBS = ("Abyss_Hub", "ChayulaLeague", "IncursionHub", "IncursionHubEndgame", "G3_10_Airlock")
+# League areas that are a boss fight (pinnacles and their kin), counted with the boss arenas.
+LEAGUE_BOSSES = ("Abyss_Pinnacle", "Abyss_Boss", "BreachDomain", "ChayulaLeague_TowerBoss", "Delirium_HungerBoss",
+                 "RitualLeagueBoss")
 # League NPCs and bosses that speak when their mechanic is in the area.
 MECHANIC_SPEAKERS = {
     "Ailith": "Breach", "Xesht, We That Are One": "Breach", "It That Was Tul": "Breach",
@@ -72,7 +77,7 @@ PINNACLE_BOSSES = {"Breach": "Xesht", "Abyss": "Kulemak", "Temple": "Atziri", "D
 
 def segment_of(area_id, current=None):
     """The part of the game an area belongs to; hideouts and trials belong to wherever the player is."""
-    if area_id == "G3_10":                     # Trial of Chaos: entered from wherever the player is
+    if area_id.startswith("G3_10"):            # Trial of Chaos and its antechamber: entered from anywhere
         return current or "act3"
     if match := re.match(r"G(\d)_", area_id):
         return f"act{match[1]}" if f"act{match[1]}" in SEGMENTS else current
@@ -84,8 +89,11 @@ def segment_of(area_id, current=None):
 
 
 def run_kind(area_id):
-    """What kind of endgame run an area is: a map, a special map, a boss arena, a league area, or none."""
-    if area_id.startswith("MapUberBoss"):
+    """What kind of endgame run an area is: a map, a special map, a boss arena, league content, or none (hubs)."""
+    if area_id in LEAGUE_HUBS:
+        return None
+    if area_id.startswith(("MapUberBoss", *LEAGUE_BOSSES)) or (area_id.startswith("ExpeditionSubArea")
+                                                               and area_id.endswith("Boss")):
         return "boss"
     if area_id.startswith(SPECIAL_MAPS):
         return "special"
@@ -103,7 +111,7 @@ def area_mechanic(area_id):
 def is_passive(area_id):
     """Towns, hideouts and hubs: time there is spent trading, crafting, sorting."""
     lowered = area_id.lower()
-    return "town" in lowered or lowered.startswith("hideout") or area_id == "Abyss_Hub"
+    return "town" in lowered or lowered.startswith("hideout") or area_id in LEAGUE_HUBS
 
 
 def seg_is_endgame(area):

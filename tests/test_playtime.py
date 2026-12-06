@@ -107,7 +107,7 @@ class PlaytimeTest(unittest.TestCase):
         char = tracker.characters["Test"]
         runs = char.map_runs
         self.assertEqual([(run[1], run[6], run[8]) for run in runs],
-                         [("Savannah", "map", 2), ("The Burning Monolith", "boss", 1), ("The Well of Souls", "league", 1)])
+                         [("Savannah", "map", 2), ("The Burning Monolith", "boss", 1), ("The Well of Souls", "boss", 1)])
         self.assertEqual(runs[0][7], ["Ritual"])                         # RitualRules; Delwyn counts for nothing
         self.assertEqual(runs[2][7], ["Abyss"])                          # the area says so
         self.assertEqual(char.endgame["level"], {80: [1, 420.0, 0]})      # 4 + 3 min; only maps count by area level
@@ -117,6 +117,16 @@ class PlaytimeTest(unittest.TestCase):
         self.assertIn("Besiegt: Kulemak (+6 Abyss-Atlaspunkte)", texts)
         self.assertFalse(any("Sondar" in text for text in texts))         # Sondar outside a boss arena is no fight
         self.assertTrue(any(kind == "bonus" and "Genesis Tree Ring" in text for _, kind, text in char.milestones))
+
+    def test_league_hubs_are_no_runs(self):
+        from poe2_playtime import run_kind
+        for hub in ("ChayulaLeague", "Abyss_Hub", "IncursionHubEndgame", "G3_10_Airlock"):
+            self.assertIsNone(run_kind(hub), hub)
+            self.assertTrue(is_passive(hub), hub)
+        self.assertEqual(run_kind("Abyss_Pinnacle"), "boss")             # The Well of Souls as Kulemak's arena
+        self.assertEqual(run_kind("ExpeditionSubArea_OlrothBoss"), "boss")
+        self.assertEqual(run_kind("ChayulaLeague_Tower"), "league")
+        self.assertEqual(segment_of("G3_10_Airlock", "endgame"), "endgame")
 
     def test_two_logs_add_up(self):
         first = log(("20:00:00", "OPEN"), *enter("20:00:00", 5, "G1_2", "Clearfell"),
