@@ -421,7 +421,7 @@ class PlaytimeWindow(_Window):
             return (keep is None or keep(area_id)) and (show_towns or not is_passive(area_id))
 
         if order:
-            self._stays(parent, [stay for stay in reversed(stats.stays) if wanted(stay[2])], show_towns, everything)
+            self._stays(parent, [stay for stay in reversed(stats.stays) if wanted(stay[2])], show_towns)
             return
         rows = sorted(((name, area) for name, area in stats.areas.items() if wanted(area.area_id)),
                       key=lambda kv: -(kv[1].active + kv[1].passive))
@@ -444,14 +444,12 @@ class PlaytimeWindow(_Window):
         if len(rows) > cap:
             self.label(parent, f"… und {len(rows) - cap} weitere Gebiete", self.muted(), 8).pack(anchor="w")
 
-    def _stays(self, parent, stays, show_towns, everything=False):
-        """Verlauf: each stay with the time it began, newest first. The campaign shows every stay; the endgame keeps
-        its last 200 and shows the newest 40."""
+    def _stays(self, parent, stays, show_towns):
+        """Verlauf: each stay with the time it began, newest first; every stay kept (the endgame keeps its last 200)."""
         if not stays:
             self.label(parent, "Keine Aufenthalte mit diesem Filter.", self.muted(), 9).pack(anchor="w")
             return
-        cap = len(stays) if everything else 40
-        shown = stays[:cap]
+        shown = stays
         towns = {index for index, stay in enumerate(shown) if is_passive(stay[2])}
         names = [f"{datetime.fromtimestamp(stay[0]):%d.%m. %H:%M}  {stay[1]}" for stay in shown]
         if show_towns:
@@ -465,8 +463,6 @@ class PlaytimeWindow(_Window):
                       for i, stay in enumerate(shown)]
             self._table(parent, ("Aufenthalt", "Stufe", "⚔ aktiv", "☠"), values,
                         heat=(2, [stay[4] for stay in shown]), colors={3: DEATH})
-        if len(stays) > cap:
-            self.label(parent, f"… und {len(stays) - cap} ältere Aufenthalte", self.muted(), 8).pack(anchor="w")
 
     def _view(self, mode):
         self.app.save_preferences(playtime_view=mode)
