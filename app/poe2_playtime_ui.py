@@ -7,7 +7,7 @@ import time
 import tkinter as tk
 
 from poe2_overlay_theme_art import mix_color
-from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, is_passive, mechanic_group, run_kind
+from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, id_mechanic, is_passive, mechanic_group, run_kind
 
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
@@ -376,12 +376,14 @@ class PlaytimeWindow(_Window):
         self._milestones(right, campaign, "Meilensteine Kampagne")
 
     def _areas(self, parent, char, key, keep=None, extra=""):
-        """The area table, the same in the campaign and the endgame: maps summed over all their runs, towns,
-        hideouts and hubs in blue with their passive time. `keep(area)` filters the rows (endgame filters)."""
+        """The area table, the same in the campaign and the endgame. "Summe": every area once, summed over all its
+        visits; "Verlauf": every stay on its own line, newest first. Towns, hideouts and hubs in blue with their
+        passive time. `keep(area_id)` filters the rows (endgame filters)."""
+        theme = self.theme
         stats = char.segments[key]
         reached = next((ts for ts, kind, _ in char.milestones if kind == f"start:{key}"), None)
         done = next((ts for ts, kind, _ in char.milestones if kind == f"done:{key}"), None)
-        line = tk.Frame(parent, bg=self.theme.panel)
+        line = tk.Frame(parent, bg=theme.panel)
         line.pack(fill="x", pady=(0, self.px(6)))
         self.label(line, f"⚔ {short(stats.active)}", ACTIVE, 11, "bold").pack(side="left")
         self.label(line, f"   ⌂ {short(stats.passive)}", PASSIVE, 11, "bold").pack(side="left")
@@ -391,14 +393,30 @@ class PlaytimeWindow(_Window):
             self.label(line, f"   {span}", self.muted(), 9).pack(side="left")
         if extra:
             self.label(line, f"   {extra}", self.muted(), 9).pack(side="left")
+        order = self.app.prefs.get("playtime_view") == "order"
+        for mode, title in (("order", "↓ Verlauf"), ("sum", "Σ Summe")):          # packed right to left
+            chosen = (mode == "order") == order
+            tab = self.label(line, title, theme.accent if chosen else self.muted(), 9, "bold" if chosen else "normal",
+                             bg=theme.control if chosen else theme.panel, padx=self.px(6), pady=self.px(1),
+                             cursor="" if chosen else "hand2")
+            tab.pack(side="right")
+            if not chosen:
+                tab.bind("<Button-1>", lambda _e, mode=mode: self._view(mode))
         # Towns, hideouts and hubs can be hidden on both pages; the passive total above stays.
         show_towns = self.app.prefs.get("playtime_show_towns", True) is not False
         shown = tk.BooleanVar(self.win, show_towns)
-        tk.Checkbutton(line, text="⌂ Städte/Verstecke zeigen", variable=shown, bg=self.theme.panel, fg=PASSIVE,
-                       selectcolor=self.theme.control, activebackground=self.theme.panel, activeforeground=PASSIVE,
-                       font=self.font(9), command=lambda: self._show_towns(shown.get())).pack(side="right")
-        rows = sorted(((name, area) for name, area in stats.areas.items()
-                       if (keep is None or keep(area)) and (show_towns or not is_passive(area.area_id))),
+        tk.Checkbutton(line, text="⌂ Städte/Verstecke", variable=shown, bg=theme.panel, fg=PASSIVE,
+                       selectcolor=theme.control, activebackground=theme.panel, activeforeground=PASSIVE,
+                       font=self.font(9), command=lambda: self._show_towns(shown.get())).pack(side="right",
+                                                                                            padx=(0, self.px(8)))
+
+        def wanted(area_id):
+            return (keep is None or keep(area_id)) and (show_towns or not is_passive(area_id))
+
+        if order:
+            self._stays(parent, [stay for stay in reversed(stats.stays) if wanted(stay[2])], show_towns)
+            return
+        rows = sorted(((name, area) for name, area in stats.areas.items() if wanted(area.area_id)),
                       key=lambda kv: -(kv[1].active + kv[1].passive))
         if not rows:
             self.label(parent, "Keine Gebiete mit diesem Filter.", self.muted(), 9).pack(anchor="w")
@@ -409,7 +427,7 @@ class PlaytimeWindow(_Window):
                        short(area.passive) if area.passive else "–", area.deaths or "") for name, area in rows[:28]]
             self._table(parent, ("Gebiet", "Stufe", "Besuche", "⚔ aktiv", "⌂ passiv", "☠"), values,
                         heat=(3, [0 if name in towns else area.active for name, area in rows[:28]]),
-                        colors={0: lambda v: PASSIVE if v[0] in towns else self.theme.text, 5: DEATH})
+                        colors={0: lambda v: PASSIVE if v[0] in towns else theme.text, 5: DEATH})
         else:   # no towns, so no passive column either
             values = [(name, area.level or "", area.visits, short(area.active) if area.active else "–",
                        area.deaths or "") for name, area in rows[:28]]
@@ -417,6 +435,32 @@ class PlaytimeWindow(_Window):
                         heat=(3, [area.active for _, area in rows[:28]]), colors={4: DEATH})
         if len(rows) > 28:
             self.label(parent, f"… und {len(rows) - 28} weitere Gebiete", self.muted(), 8).pack(anchor="w")
+
+    def _stays(self, parent, stays, show_towns):
+        """Verlauf: each stay with the time it began, newest first (the last 200 per act / endgame are kept)."""
+        if not stays:
+            self.label(parent, "Keine Aufenthalte mit diesem Filter.", self.muted(), 9).pack(anchor="w")
+            return
+        shown = stays[:40]
+        towns = {index for index, stay in enumerate(shown) if is_passive(stay[2])}
+        names = [f"{datetime.fromtimestamp(stay[0]):%d.%m. %H:%M}  {stay[1]}" for stay in shown]
+        if show_towns:
+            values = [(names[i], stay[3] or "", short(stay[4]) if stay[4] else "–", short(stay[5]) if stay[5] else "–",
+                       stay[6] or "") for i, stay in enumerate(shown)]
+            self._table(parent, ("Aufenthalt", "Stufe", "⚔ aktiv", "⌂ passiv", "☠"), values,
+                        heat=(2, [0 if i in towns else stay[4] for i, stay in enumerate(shown)]),
+                        colors={0: lambda v: PASSIVE if names.index(v[0]) in towns else self.theme.text, 4: DEATH})
+        else:
+            values = [(names[i], stay[3] or "", short(stay[4]) if stay[4] else "–", stay[6] or "")
+                      for i, stay in enumerate(shown)]
+            self._table(parent, ("Aufenthalt", "Stufe", "⚔ aktiv", "☠"), values,
+                        heat=(2, [stay[4] for stay in shown]), colors={3: DEATH})
+        if len(stays) > 40:
+            self.label(parent, f"… und {len(stays) - 40} ältere Aufenthalte", self.muted(), 8).pack(anchor="w")
+
+    def _view(self, mode):
+        self.app.save_preferences(playtime_view=mode)
+        self.draw()
 
     def _show_towns(self, shown):
         self.app.save_preferences(playtime_show_towns=bool(shown))
@@ -443,8 +487,8 @@ class PlaytimeWindow(_Window):
         right = tk.Frame(body, bg=theme.panel)
         right.pack(side="left", fill="y", padx=(self.px(14), 0))
         group, key = self.filter
-        keep = (None if group == "all" else (lambda area: run_kind(area.area_id) == key) if group == "kind"
-                else (lambda area: area.mechanics.get(key)))
+        keep = (None if group == "all" else (lambda area_id: run_kind(area_id) == key) if group == "kind"
+                else (lambda area_id: id_mechanic(area_id) == key))
         self._areas(left, char, "endgame", keep=keep, extra=f"{runs} Läufe")
         self._overviews(middle, char)
         endgame = [m for m in char.milestones if m[1] in ("first_map", "pinnacle") or m[1].startswith("encounter:")

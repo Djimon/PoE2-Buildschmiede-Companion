@@ -54,6 +54,19 @@ class PlaytimeTest(unittest.TestCase):
         self.assertIn("start:act2", kinds)
         self.assertIn("ascend", kinds)
 
+    def test_stays_one_by_one_for_the_history(self):
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 15, "G1_town", "Clearfell Encampment"),
+                      ("20:00:01", ": Test (Druid) is now level 15"),
+                      *enter("20:02:00", 16, "G1_3", "Clearfell"), ("20:05:00", ": Test has been slain."),
+                      *enter("20:06:00", 15, "G1_town", "Clearfell Encampment"),
+                      *enter("20:07:00", 16, "G1_3", "Clearfell"), ("20:09:00", "tick"))
+        stays = tracker.characters["Test"].segments["act1"].stays
+        self.assertEqual([(s[1], s[4], s[5], s[6]) for s in stays],
+                         [("Clearfell Encampment", 0.0, 120.0, 0), ("Clearfell", 240.0, 0.0, 1),
+                          ("Clearfell Encampment", 0.0, 60.0, 0), ("Clearfell", 120.0, 0.0, 0)])
+        areas = tracker.characters["Test"].segments["act1"].areas
+        self.assertEqual((areas["Clearfell"].visits, areas["Clearfell"].active), (2, 360.0))   # the sum view
+
     def test_pause_and_game_restart_are_not_play(self):
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 30, "G2_1", "Vastiri Outskirts"),
                       ("20:00:10", ": Test (Druid) is now level 30"),

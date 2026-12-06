@@ -18,6 +18,7 @@ SEGMENT_LABELS = {"act1": ("Akt 1", "Act 1"), "act2": ("Akt 2", "Act 2"), "act3"
 GAP = 300                  # seconds; a longer silence in the log is a pause, not play
 LEVEL_MARKS = (65, 80, 90, 100)
 MAP_RUNS = 50              # endgame: the last map runs one by one; older ones only count in the totals per map
+STAYS = 200                # per act and the endgame: the last stays one by one, for the "Verlauf" view
 
 LINE = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) ")
 OPENING = "***** LOG FILE OPENING *****"
@@ -106,6 +107,11 @@ def run_kind(area_id):
     return None
 
 
+def id_mechanic(area_id):
+    """What the area id itself says: a league area's mechanic, or "Quest" for quest areas; nothing else."""
+    return "Quest" if area_id.endswith("_Quest") else area_mechanic(area_id)
+
+
 def area_mechanic(area_id):
     return next((name for prefix, name in LEAGUE_AREAS.items() if area_id.startswith(prefix)), None)
 
@@ -151,6 +157,18 @@ class SegmentStats:
     active: float = 0.0
     passive: float = 0.0
     areas: dict = field(default_factory=dict)        # area name -> AreaStats
+    # The last STAYS stays: [entered, name, area id, area level, active s, passive s, deaths]
+    stays: list = field(default_factory=list)
+
+    def stay(self, ts, name, area_id, level):
+        self.stays.append([ts, name, area_id, level, 0.0, 0.0, 0])
+        del self.stays[:-STAYS]
+
+    def current_stay(self, area_id):
+        return self.stays[-1] if self.stays and self.stays[-1][2] == area_id else None
+
+    def add_stays(self, stays):
+        self.stays = sorted(self.stays + [list(stay) for stay in stays], key=lambda stay: stay[0])[-STAYS:]
 
 
 @dataclass
@@ -211,12 +229,17 @@ class Tracker:
                 name, area_id, level, seg = self.area
                 stats = char.segment(seg)
                 area = stats.areas.setdefault(name, AreaStats(area_id, level))
+                stay = stats.current_stay(area_id)
                 if is_passive(area_id):
                     stats.passive += spent
                     area.passive += spent
+                    if stay:
+                        stay[5] += spent
                 else:
                     stats.active += spent
                     area.active += spent
+                    if stay:
+                        stay[4] += spent
                     run = self._run(char, area_id)
                     if run is not None:
                         run[3] += spent
@@ -278,6 +301,8 @@ class Tracker:
                 if self.area:
                     name, area_id, level, seg = self.area
                     char.segment(seg).areas.setdefault(name, AreaStats(area_id, level)).deaths += 1
+                    if stay := char.segment(seg).current_stay(area_id):
+                        stay[6] += 1
                     run = self._run(char, area_id)
                     if run is not None:
                         run[4] += 1
@@ -308,9 +333,11 @@ class Tracker:
         self.area = (name, area_id, level, seg)
         if self.foreign or char is None:          # nobody named yet: held until the first level-up names them
             self.limbo.segment(seg).areas.setdefault(name, AreaStats(area_id, level)).visits += 1
+            self.limbo.segment(seg).stay(ts, name, area_id, level)
             return
         stats = char.segment(seg)
         stats.areas.setdefault(name, AreaStats(area_id, level)).visits += 1
+        stats.stay(ts, name, area_id, level)
         reached = {kind for _, kind, _ in char.milestones}
         if f"start:{seg}" not in reached:
             label = SEGMENT_LABELS[seg][0]
@@ -356,6 +383,8 @@ class Tracker:
             for run in char.map_runs[-1:]:
                 if run[5] == area_id:
                     run[1] = name
+            if stay := char.segments[seg].current_stay(area_id):
+                stay[1] = name
             if area_id in areas:
                 areas.setdefault(name, AreaStats(area_id, level)).add(areas.pop(area_id))
             char.milestones = [(ts, kind, text.replace(f"({area_id})", f"({name})").replace(f": {area_id} ", f": {name} "))
@@ -402,6 +431,7 @@ class Tracker:
                 stats.passive += held.passive
                 for area_name, area in held.areas.items():
                     stats.areas.setdefault(area_name, AreaStats(area.area_id, area.level)).add(area)
+                stats.add_stays(held.stays)
             self.limbo = Character("?")
             self.foreign = False
             start = next((key for key in SEGMENTS if key in char.segments), self.area[3] if self.area else "act1")
@@ -445,6 +475,7 @@ def merged(trackers):
                 target.passive += stats.passive
                 for area_name, area in stats.areas.items():
                     target.areas.setdefault(area_name, AreaStats(area.area_id, area.level)).add(area)
+                target.add_stays(stats.stays)
             mine.milestones += char.milestones
             mine.map_runs = sorted(mine.map_runs + [list(run) for run in char.map_runs],
                                    key=lambda run: run[0])[-MAP_RUNS:]
