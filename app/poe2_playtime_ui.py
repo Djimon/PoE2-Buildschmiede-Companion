@@ -7,7 +7,7 @@ import time
 import tkinter as tk
 
 from poe2_overlay_theme_art import mix_color
-from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, is_passive, mechanic_group, tier_of
+from poe2_playtime import RUN_KINDS, SEGMENT_LABELS, SEGMENTS, is_passive, mechanic_group
 
 ACTIVE = "#e7b75f"
 PASSIVE = "#8fb7d9"
@@ -144,7 +144,7 @@ class PlaytimeTimers(_Window):
 
 class PlaytimeWindow(_Window):
     """Campaign and endgame apart. Campaign: each act on its own tab with its areas. Endgame: filters by run type
-    and league mechanic, overviews by estimated tier, mechanic and type, the last map runs, kills and encounters."""
+    and league mechanic, overviews by area level, mechanic and type, the last map runs, kills and encounters."""
 
     def __init__(self, app, live, timers=None):
         super().__init__(app)
@@ -238,7 +238,7 @@ class PlaytimeWindow(_Window):
                        selectcolor=theme.control, activebackground=theme.panel, activeforeground=theme.text,
                        font=self.font(9), command=lambda: self.timers and self.timers.set_visible(shown.get())
                        ).pack(side="left")
-        self.label(bottom, "⚔ aktiv  ·  ⌂ passiv (Städte, Verstecke)  ·  AFK zählt nicht  ·  ≈ Tier aus der Gebietsstufe",
+        self.label(bottom, "⚔ aktiv  ·  ⌂ passiv (Städte, Verstecke)  ·  AFK zählt nicht",
                    self.muted(), 8).pack(side="right")
 
     def _titlebar(self, parent, characters):
@@ -407,10 +407,9 @@ class PlaytimeWindow(_Window):
         shown = runs[:22]
         values = []
         for run in shown:
-            tier = tier_of(run[2]) if run[6] in ("map", "special") else None
             values.append((f"{datetime.fromtimestamp(run[0]):%d.%m. %H:%M}  {run[1]}",
-                           f"≈T{tier}" if tier else run[2], ", ".join(run[7]) or "–", short(run[3]), run[4] or ""))
-        self._table(parent, ("Lauf", "Tier", "Mechanik", "⚔ aktiv", "☠"), values,
+                           run[2], ", ".join(run[7]) or "–", short(run[3]), run[4] or ""))
+        self._table(parent, ("Lauf", "Stufe", "Mechanik", "⚔ aktiv", "☠"), values,
                     heat=(3, [run[3] for run in shown]), colors={4: DEATH, 2: self.muted()})
 
     def _overviews(self, parent, char):
@@ -428,8 +427,8 @@ class PlaytimeWindow(_Window):
                         heat=(2, average), colors={3: DEATH})
 
         if group in ("all", "kind"):
-            tiers = sorted(totals["tier"].items(), key=lambda kv: -kv[0])
-            block("Maps nach Tier (≈)", tiers, lambda tier: f"≈ T{tier}")
+            levels = sorted(totals["level"].items(), key=lambda kv: -kv[0])
+            block("Maps nach Gebietsstufe", levels, lambda level: f"Stufe {level}")
         if group == "all":
             block("Nach Art", [(k, v) for k, v in totals["kind"].items()], lambda kind: RUN_KINDS[kind][0])
             mechanics = sorted(totals["mechanic"].items(), key=lambda kv: -kv[1][0])

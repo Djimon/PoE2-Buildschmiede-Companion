@@ -88,7 +88,7 @@ class PlaytimeTest(unittest.TestCase):
         self.assertNotIn("endgame", char.segments)
         self.assertEqual(char.deaths, 0)
 
-    def test_endgame_runs_kinds_mechanics_tiers_and_kills(self):
+    def test_endgame_runs_kinds_mechanics_levels_and_kills(self):
         def gen(time, level, area_id, seed):
             return (time, f'Generating level {level} area "{area_id}" with seed {seed}')
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "G_Endgame_Town", "The Ziggurat Refuge"),
@@ -110,7 +110,7 @@ class PlaytimeTest(unittest.TestCase):
                          [("Savannah", "map", 2), ("The Burning Monolith", "boss", 1), ("The Well of Souls", "league", 1)])
         self.assertEqual(runs[0][7], ["Ritual"])                         # RitualRules; Delwyn counts for nothing
         self.assertEqual(runs[2][7], ["Abyss"])                          # the area says so
-        self.assertEqual(char.endgame["tier"], {16: [1, 420.0, 0]})       # 4 + 3 min; only maps get a tier, ≈ level − 64
+        self.assertEqual(char.endgame["level"], {80: [1, 420.0, 0]})      # 4 + 3 min; only maps count by area level
         self.assertEqual(char.endgame["mechanic"]["Ritual"][0], 1)
         texts = [text for _, kind, text in char.milestones if kind == "pinnacle" or kind.startswith("encounter:")]
         self.assertIn("Begegnung: The Arbiter of Ash (The Burning Monolith)", texts)

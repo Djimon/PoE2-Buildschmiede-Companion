@@ -100,11 +100,6 @@ def area_mechanic(area_id):
     return next((name for prefix, name in LEAGUE_AREAS.items() if area_id.startswith(prefix)), None)
 
 
-def tier_of(level):
-    """Waystone tier estimated from the area level: 65 is tier 1, 80 is tier 16 (shown as an estimate)."""
-    return min(16, level - 64) if level >= 65 else None
-
-
 def is_passive(area_id):
     """Towns, hideouts and hubs: time there is spent trading, crafting, sorting."""
     lowered = area_id.lower()
@@ -148,8 +143,8 @@ class Character:
     last_seen: float = 0.0
     # [start, name, area level, active s, deaths, area id, kind, mechanics, visits, seed]; the last MAP_RUNS only
     map_runs: list = field(default_factory=list)
-    # Complete endgame totals: {"kind"|"tier"|"mechanic": {key: [runs, active seconds, deaths]}}
-    endgame: dict = field(default_factory=lambda: {"kind": {}, "tier": {}, "mechanic": {}})
+    # Complete endgame totals: {"kind"|"level"|"mechanic": {key: [runs, active seconds, deaths]}}; level = area level
+    endgame: dict = field(default_factory=lambda: {"kind": {}, "level": {}, "mechanic": {}})
 
     def segment(self, key):
         return self.segments.setdefault(key, SegmentStats())
@@ -159,8 +154,8 @@ class Character:
 
     def run_keys(self, run):
         keys = [("kind", run[6])]
-        if run[6] in ("map", "special") and (tier := tier_of(run[2])) is not None:
-            keys.append(("tier", tier))
+        if run[6] in ("map", "special"):
+            keys.append(("level", run[2]))
         return keys + [("mechanic", name) for name in run[7]]
 
     def count_run(self, run, keys=None, runs=1, active=0.0, deaths=0):
