@@ -6631,6 +6631,7 @@ class StandaloneOverlay:
         self.build_import_store = BuildImportStore(directory)
         self.build_import_interface = None
         self.crafting_check = None
+        self.playtime = self.playtime_timers = None
         self._lexicon_snapshot = (None, None)
         self.term_tips = TermTooltips(self)
         self.bundled_plans = bundled_plans()
@@ -6653,6 +6654,7 @@ class StandaloneOverlay:
             self.native.start_hotkeys(self.hotkeys)
         self.hotkey_job = self.root.after(35, self.poll_hotkeys)
         self.update_job = self.root.after(500, self.update)
+        self._start_playtime()
         self.panel_job = self.root.after(PANEL_POLL_MS, self.poll_game_panels)
 
     @property
@@ -7721,12 +7723,29 @@ class StandaloneOverlay:
                     self.open_crafting_check()
                 elif action == 98:
                     self.open_crafting_check(view="fit")
+                elif action == 97:
+                    self.open_playtime()
         except queue.Empty:
             pass
         except (OSError, tk.TclError):
             logging.exception("Runbook-Tastenkürzel fehlgeschlagen.")
         if not self.closed:
             self.hotkey_job = self.root.after(35, self.poll_hotkeys)
+
+    def _start_playtime(self):
+        """Play time per act and area from Client.txt, read in the background; two timers on screen."""
+        try:
+            from poe2_playtime import LivePlaytime
+            from poe2_playtime_ui import PlaytimeTimers
+            self.playtime = LivePlaytime(lambda: server.find_client_log(server.get_location_config()),
+                                         self.directory / "playtime_logs").start()
+            self.playtime_timers = PlaytimeTimers(self, self.playtime)
+        except Exception:
+            logging.exception("Spielzeit-Auswertung konnte nicht starten.")
+
+    def open_playtime(self):
+        if self.playtime_timers is not None:
+            self.playtime_timers.open_analysis()
 
     def open_crafting_check(self, view="craft"):
         """Crafting-Check hotkey (default Strg+Alt+E): copy the hovered item from the game and show its crafting chances."""

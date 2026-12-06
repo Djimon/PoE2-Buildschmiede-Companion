@@ -22,6 +22,7 @@ HUD_HOTKEYS = {1: ("HUD anzeigen / verbergen", "F8"), 2: ("HUD bearbeiten", "F9"
                15: ("Atlas öffnen", ""), 16: ("Build-Guide öffnen", ""),
                17: ("Zurück im Runbook", ""), 18: ("Zweitmonitor-Modus umschalten", ""),
                # Eigene Erweiterung auf Platz 99, damit neue Plätze aus dem Original nicht mit ihm kollidieren.
+               97: ("Spielzeit-Analyse", ""),
                98: ("Passt das Item zum Build?", "Strg+Alt+B"),
                99: ("Crafting-Check", "Strg+Alt+E")}
 

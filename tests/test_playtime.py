@@ -1,0 +1,103 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+
+from poe2_playtime import MAP_RUNS, Tracker, merged, segment_of, is_passive  # noqa: E402
+
+P = "2026/11/12 {} 1 a [INFO Client 1] "
+D = "2026/11/12 {} 1 a [DEBUG Client 1] "
+
+
+def log(*rows):
+    tracker = Tracker()
+    for time, text in rows:
+        prefix = (D if text.startswith("Generating") else P).format(time)
+        tracker.feed("2026/11/12 " + time + " ***** LOG FILE OPENING *****" if text == "OPEN" else prefix + text)
+    return tracker
+
+
+def enter(time, level, area_id, name):
+    return [(time, f'Generating level {level} area "{area_id}" with seed 1'), (time, "[SCENE] Set Source [(null)]"),
+            (time, f"[SCENE] Set Source [{name}]")]
+
+
+class PlaytimeTest(unittest.TestCase):
+    def test_areas_belong_to_acts_towns_are_passive(self):
+        self.assertEqual(segment_of("G3_14"), "act3")
+        self.assertEqual(segment_of("P2_1"), "interlude")
+        self.assertEqual(segment_of("MapRustbowl"), "endgame")
+        self.assertEqual(segment_of("HideoutDivine", "act4"), "act4")
+        self.assertTrue(is_passive("G1_town") and is_passive("HideoutCanal") and is_passive("P3_Town"))
+        self.assertFalse(is_passive("G1_1"))
+
+    def test_new_character_active_passive_afk_and_acts(self):
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:05", 1, "G1_1", "The Riverbank"),
+                      ("20:04:05", ": Test (Druid) is now level 2"),
+                      ("20:08:05", ": Test has been slain."),
+                      *enter("20:10:05", 15, "G1_town", "Clearfell Encampment"),
+                      ("20:12:05", ": AFK mode is now ON. Autoreply \"x\""),
+                      ("20:30:05", ": AFK mode is now OFF."),
+                      ("20:31:05", "tick"),
+                      *enter("20:32:05", 22, "G2_1", "Vastiri Outskirts"),
+                      ("20:36:05", ": Test (Oracle) is now level 3"))
+        char = tracker.characters["Test"]
+        act1 = char.segments["act1"]
+        self.assertEqual(act1.areas["The Riverbank"].active, 600)          # 20:00:05 -> 20:10:05, before the name
+        self.assertEqual(act1.areas["The Riverbank"].deaths, 1)
+        self.assertEqual(act1.areas["Clearfell Encampment"].passive, 120 + 60 + 60)   # AFK 20:12-20:30 not counted
+        self.assertEqual(act1.active, 600)
+        self.assertEqual(char.segments["act2"].active, 240)
+        kinds = [kind for _, kind, _ in char.milestones]
+        self.assertIn("done:act1", kinds)
+        self.assertIn("start:act2", kinds)
+        self.assertIn("ascend", kinds)
+
+    def test_pause_and_game_restart_are_not_play(self):
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 30, "G2_1", "Vastiri Outskirts"),
+                      ("20:00:10", ": Test (Druid) is now level 30"),
+                      ("21:00:10", "tick"),                                # an hour without lines: 5 min at most
+                      ("21:00:20", "OPEN"), ("21:30:00", "tick"))
+        self.assertEqual(tracker.characters["Test"].segments["act2"].active, 10 + 300 + 10)   # +10 s until the restart
+
+    def test_map_runs_portal_back_and_limit(self):
+        rows = [("20:00:00", "OPEN"), *enter("20:00:00", 70, "HideoutCanal", "Canal Hideout"),
+                ("20:00:01", ": Test (Lich) is now level 70")]
+        rows += [*enter("20:01:00", 70, "MapRustbowl", "Rustbowl"), *enter("20:05:00", 70, "HideoutCanal", "Canal Hideout"),
+                 *enter("20:06:00", 70, "MapRustbowl", "Rustbowl"), ("20:09:00", ": Test has been slain."),
+                 *enter("20:10:00", 70, "HideoutCanal", "Canal Hideout")]
+        tracker = log(*rows)
+        runs = tracker.characters["Test"].map_runs
+        self.assertEqual(len(runs), 1)                                       # back through the portal: same run
+        self.assertEqual(runs[0][1], "Rustbowl")
+        self.assertEqual(runs[0][3], 240 + 240)
+        self.assertEqual(runs[0][4], 1)
+        many = [("20:00:00", "OPEN"), ("20:00:01", ": Test (Lich) is now level 70")]
+        for index in range(MAP_RUNS + 10):
+            minute = f"{20 + index // 60:02d}:{index % 60:02d}:30"
+            many += enter(minute, 70, f"Map{index}", f"Map {index}")
+        self.assertEqual(len(log(*many).characters["Test"].map_runs), MAP_RUNS)
+
+    def test_high_maps_before_a_level_up_are_someone_else(self):
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 10, "G1_3", "Clearfell"),
+                      ("20:00:01", ": Test (Druid) is now level 10"),
+                      *enter("20:01:00", 80, "MapSlash", "Slash"), ("20:05:00", ": Test has been slain."),
+                      ("20:09:00", "tick"))
+        char = tracker.characters["Test"]
+        self.assertNotIn("endgame", char.segments)
+        self.assertEqual(char.deaths, 0)
+
+    def test_two_logs_add_up(self):
+        first = log(("20:00:00", "OPEN"), *enter("20:00:00", 5, "G1_2", "Clearfell"),
+                    ("20:00:01", ": Test (Druid) is now level 5"), ("20:05:00", "tick"))
+        second = log(("20:00:00", "OPEN"), *enter("20:00:00", 5, "G1_2", "Clearfell"),
+                     ("20:00:01", ": Test (Druid) is now level 6"), ("20:03:00", "tick"))
+        char = merged([first, second])["Test"]
+        self.assertEqual(char.segments["act1"].areas["Clearfell"].active, 300 + 180)
+        self.assertEqual(char.level, 6)
+        self.assertEqual(sum(1 for _, kind, _ in char.milestones if kind == "start:act1"), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

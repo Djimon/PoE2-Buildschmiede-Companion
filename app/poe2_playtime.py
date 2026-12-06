@@ -1,0 +1,397 @@
+"""Play time per character, act and area, read from the game's Client.txt.
+
+Active time is spent in areas where you fight (campaign areas, maps, trials), passive time in towns and hideouts.
+AFK time counts as neither, and so do gaps of more than five minutes without any log line (game closed, paused).
+Milestones: character start, each act reached and finished, ascendancy, first map, permanent bonuses, level marks.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+import re
+
+SEGMENTS = ("act1", "act2", "act3", "act4", "act5", "act6", "interlude", "endgame")
+SEGMENT_LABELS = {"act1": ("Akt 1", "Act 1"), "act2": ("Akt 2", "Act 2"), "act3": ("Akt 3", "Act 3"),
+                  "act4": ("Akt 4", "Act 4"), "act5": ("Akt 5", "Act 5"), "act6": ("Akt 6", "Act 6"),
+                  "interlude": ("Interludium", "Interlude"), "endgame": ("Endgame", "Endgame")}
+GAP = 300                  # seconds; a longer silence in the log is a pause, not play
+LEVEL_MARKS = (65, 80, 90, 100)
+MAP_RUNS = 50              # endgame: the last map runs one by one; older ones only count in the totals per map
+
+LINE = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) ")
+OPENING = "***** LOG FILE OPENING *****"
+GENERATED = re.compile(r'Generating level (\d+) area "([^"]+)"')
+SCENE = re.compile(r"\[SCENE\] Set Source \[(.+)\]$")
+ENTERED = re.compile(r"\] : (?:You have entered|Ihr habt) (.+?)(?: betreten)?\.$")
+NO_AREA = {"(null)", "(unknown)"}
+LEVEL_UP = re.compile(r"\] : (\S+) \(([^)]+)\) (?:is now level (\d{1,3})|hat Stufe (\d{1,3}) erreicht)")
+SLAIN = re.compile(r"\] : (\S+) (?:has been slain|wurde getötet)")
+RECEIVED = re.compile(r"\] : (\S+) (?:has received|hat erhalten:?) (.+?)\.?$")
+AFK = re.compile(r"\] : AFK mode is now (ON|OFF)|\] : AFK-Modus ist jetzt (AN|AUS)")
+MARKUP = re.compile(r"\[[^|\]]*\|([^\]]*)\]|\[([^\]|]*)\]")
+
+
+def segment_of(area_id, current=None):
+    """The part of the game an area belongs to; hideouts and trials belong to wherever the player is."""
+    if match := re.match(r"G(\d)_", area_id):
+        return f"act{match[1]}" if f"act{match[1]}" in SEGMENTS else current
+    if re.match(r"P\d_", area_id):
+        return "interlude"
+    if area_id.startswith(("Map", "G_Endgame")):
+        return "endgame"
+    return current or "act1"
+
+
+def is_passive(area_id):
+    """Towns, hideouts and hubs: time there is spent trading, crafting, sorting."""
+    lowered = area_id.lower()
+    return "town" in lowered or lowered.startswith("hideout") or area_id == "Abyss_Hub"
+
+
+def _plain(text):
+    return MARKUP.sub(lambda m: m[1] if m[1] is not None else m[2], text)
+
+
+@dataclass
+class AreaStats:
+    area_id: str
+    level: int = 0
+    visits: int = 0
+    active: float = 0.0
+    passive: float = 0.0
+    deaths: int = 0
+
+
+@dataclass
+class SegmentStats:
+    active: float = 0.0
+    passive: float = 0.0
+    areas: dict = field(default_factory=dict)        # area name -> AreaStats
+
+
+@dataclass
+class Character:
+    name: str
+    ascendancy: str = ""
+    level: int = 1
+    segments: dict = field(default_factory=dict)     # segment -> SegmentStats
+    milestones: list = field(default_factory=list)   # (timestamp, kind, text)
+    deaths: int = 0
+    first_seen: float = 0.0
+    last_seen: float = 0.0
+    map_runs: list = field(default_factory=list)     # [start, map name, area level, active seconds, deaths, area id]
+
+    def segment(self, key):
+        return self.segments.setdefault(key, SegmentStats())
+
+    def milestone(self, ts, kind, text):
+        self.milestones.append((ts, kind, text))
+
+
+class Tracker:
+    """Feed it Client.txt lines in order; it keeps one Character per name seen in level-up lines."""
+
+    def __init__(self):
+        self.characters: dict[str, Character] = {}
+        self.current: str | None = None          # character the log currently belongs to
+        self.area: tuple | None = None           # (name, area_id, level, segment)
+        self.pending: tuple | None = None        # (level, area_id) from the last "Generating" line
+        self.afk = False
+        self.last_ts: float | None = None
+        self.foreign = False                     # the area cannot be the current character's: someone else
+        self.limbo = Character("?")              # time of a character whose name the log has not shown yet
+
+    # -- time ---------------------------------------------------------------------------------------------
+    def _account(self, ts):
+        if self.last_ts is not None and self.area and not self.afk:
+            spent = min(max(0.0, ts - self.last_ts), GAP)
+            char = self.limbo if (self.foreign or self.current is None) else self.characters.get(self.current)
+            if char is not None and spent:
+                name, area_id, level, seg = self.area
+                stats = char.segment(seg)
+                area = stats.areas.setdefault(name, AreaStats(area_id, level))
+                if is_passive(area_id):
+                    stats.passive += spent
+                    area.passive += spent
+                else:
+                    stats.active += spent
+                    area.active += spent
+                    if area_id.startswith("Map") and char.map_runs and char.map_runs[-1][5] == area_id:
+                        char.map_runs[-1][3] += spent
+                char.last_seen = ts
+        self.last_ts = ts
+
+    def now_spent(self, now):
+        """Seconds of the ongoing stay that are not booked yet (for a ticking timer)."""
+        if self.last_ts is None or not self.area or self.afk or self.foreign or self.current is None:
+            return 0.0
+        return min(max(0.0, now - self.last_ts), GAP)
+
+    # -- lines --------------------------------------------------------------------------------------------
+    def feed(self, line):
+        line = line.rstrip("\r\n")
+        match = LINE.match(line)
+        if not match:
+            return
+        try:
+            ts = datetime.strptime(match[1], "%Y/%m/%d %H:%M:%S").timestamp()
+        except ValueError:
+            return
+        if OPENING in line:
+            self._account(ts)
+            self.area, self.pending, self.afk, self.last_ts, self.foreign = None, None, False, None, False
+            self.limbo = Character("?")
+            return
+        self._account(ts)
+        if generated := GENERATED.search(line):
+            # Entered as soon as it is generated, under its id; the name follows a moment later (not in old logs).
+            self._enter(ts, generated[2], int(generated[1]), generated[2])
+            self.pending = generated[2]
+            return
+        scene = SCENE.search(line) or ENTERED.search(line)
+        if scene:
+            name = scene[1].strip()
+            if self.pending and name not in NO_AREA:      # the game names the area after a short "(null)"
+                self._rename(self.pending, name)
+                self.pending = None
+            return
+        if level := LEVEL_UP.search(line):
+            self._level_up(ts, level[1], level[2], int(level[3] or level[4]))
+            return
+        if afk := AFK.search(line):
+            self.afk = (afk[1] or afk[2]) in ("ON", "AN")
+            return
+        if slain := SLAIN.search(line):
+            char = self.characters.get(slain[1])
+            if char is not None and not self.foreign:
+                self.current = slain[1]
+                char.deaths += 1
+                if self.area:
+                    name, area_id, level, seg = self.area
+                    char.segment(seg).areas.setdefault(name, AreaStats(area_id, level)).deaths += 1
+                    if area_id.startswith("Map") and char.map_runs and char.map_runs[-1][5] == area_id:
+                        char.map_runs[-1][4] += 1
+            return
+        if received := RECEIVED.search(line):
+            char = self.characters.get(received[1])
+            if char is not None:
+                self.current = received[1]
+                where = f" ({self.area[0]})" if self.area else ""
+                char.milestone(ts, "bonus", _plain(received[2]) + where)
+
+    def _enter(self, ts, name, level, area_id):
+        char = self.characters.get(self.current)
+        previous = self.area[3] if self.area else None
+        seg = segment_of(area_id, previous)
+        # The log names a character only when it levels, dies or gets a bonus. Maps far above the known
+        # character, or the first campaign area while it is already high, belong to someone else.
+        new_start = area_id == "G1_1" and char is not None and char.level > 10
+        far_map = char is not None and area_id.startswith("Map") and level > char.level + 20
+        self.foreign = new_start or far_map or (self.foreign and is_passive(area_id))
+        self.area = (name, area_id, level, seg)
+        if self.foreign or char is None:          # nobody named yet: held until the first level-up names them
+            self.limbo.segment(seg).areas.setdefault(name, AreaStats(area_id, level)).visits += 1
+            return
+        stats = char.segment(seg)
+        stats.areas.setdefault(name, AreaStats(area_id, level)).visits += 1
+        reached = {kind for _, kind, _ in char.milestones}
+        if f"start:{seg}" not in reached:
+            label = SEGMENT_LABELS[seg][0]
+            for earlier in SEGMENTS[:SEGMENTS.index(seg)]:
+                if f"start:{earlier}" in reached and f"done:{earlier}" not in reached:
+                    char.milestone(ts, f"done:{earlier}", f"{SEGMENT_LABELS[earlier][0]} abgeschlossen")
+            char.milestone(ts, f"start:{seg}", f"{label} erreicht ({name})")
+        if area_id.startswith("Map") and "first_map" not in reached:
+            char.milestone(ts, "first_map", f"Erste Map: {name} (Stufe {level})")
+        if area_id.startswith("Map"):
+            # A new run unless the player only went back into the same map (portal from the hideout).
+            last = char.map_runs[-1] if char.map_runs else None
+            if last is None or last[5] != area_id or ts - last[0] > 3600:
+                char.map_runs.append([ts, name, level, 0.0, 0, area_id])
+                del char.map_runs[:-MAP_RUNS]
+
+    def _rename(self, area_id, name):
+        """Give the area entered under its id its real name, in the stats and the milestones of that entry."""
+        if not self.area or self.area[0] != area_id:
+            return
+        _, _, level, seg = self.area
+        self.area = (name, area_id, level, seg)
+        for char in (self.limbo, self.characters.get(self.current)):
+            if char is None or seg not in char.segments:
+                continue
+            areas = char.segments[seg].areas
+            for run in char.map_runs[-1:]:
+                if run[5] == area_id:
+                    run[1] = name
+            if area_id in areas:
+                held = areas.pop(area_id)
+                mine = areas.setdefault(name, AreaStats(area_id, level))
+                mine.visits += held.visits
+                mine.active += held.active
+                mine.passive += held.passive
+                mine.deaths += held.deaths
+            char.milestones = [(ts, kind, text.replace(f"({area_id})", f"({name})").replace(f": {area_id} ", f": {name} "))
+                               for ts, kind, text in char.milestones]
+
+    def _level_up(self, ts, name, ascendancy, level):
+        char = self.characters.get(name)
+        if char is None:
+            char = self.characters[name] = Character(name, ascendancy, level - 1, first_seen=ts)
+            # Time this session could not name yet (the new character's first areas) is this character's.
+            for key, held in self.limbo.segments.items():
+                stats = char.segment(key)
+                stats.active += held.active
+                stats.passive += held.passive
+                for area_name, area in held.areas.items():
+                    mine = stats.areas.setdefault(area_name, AreaStats(area.area_id, area.level))
+                    mine.visits += area.visits
+                    mine.active += area.active
+                    mine.passive += area.passive
+            self.limbo = Character("?")
+            self.foreign = False
+            start = next((key for key in SEGMENTS if key in char.segments), self.area[3] if self.area else "act1")
+            char.milestone(ts, "created", f"Charakter {name} ({ascendancy}) gestartet")
+            char.milestone(ts, f"start:{start}", f"{SEGMENT_LABELS[start][0]} erreicht")
+        if char.ascendancy and ascendancy != char.ascendancy:
+            char.milestone(ts, "ascend", f"Aufstieg: {char.ascendancy} → {ascendancy} (Level {level})")
+        char.ascendancy, self.current = ascendancy, name
+        for mark in LEVEL_MARKS:
+            if char.level < mark <= level:
+                char.milestone(ts, f"level{mark}", f"Level {mark}")
+        char.level = max(char.level, level)
+        char.last_seen = ts
+
+
+def read_lines(tracker, lines):
+    for line in lines:
+        tracker.feed(line)
+    return tracker
+
+
+# -- several logs (e.g. PC and Steam Deck) --------------------------------------------------------------------
+
+def merged(trackers):
+    """One Character per name over several logs: times and deaths add up, each milestone counts once (earliest)."""
+    result: dict[str, Character] = {}
+    for tracker in trackers:
+        for name, char in tracker.characters.items():
+            mine = result.get(name)
+            if mine is None:
+                mine = result[name] = Character(name, char.ascendancy, char.level, first_seen=char.first_seen,
+                                                last_seen=char.last_seen)
+            if char.last_seen >= mine.last_seen:
+                mine.ascendancy, mine.last_seen = char.ascendancy, char.last_seen
+            mine.level = max(mine.level, char.level)
+            mine.first_seen = min(mine.first_seen or char.first_seen, char.first_seen or mine.first_seen)
+            mine.deaths += char.deaths
+            for key, stats in char.segments.items():
+                target = mine.segment(key)
+                target.active += stats.active
+                target.passive += stats.passive
+                for area_name, area in stats.areas.items():
+                    held = target.areas.setdefault(area_name, AreaStats(area.area_id, area.level))
+                    held.visits += area.visits
+                    held.active += area.active
+                    held.passive += area.passive
+                    held.deaths += area.deaths
+            mine.milestones += char.milestones
+            mine.map_runs = sorted(mine.map_runs + [list(run) for run in char.map_runs])[-MAP_RUNS:]
+    for char in result.values():
+        first = {}
+        for ts, kind, text in sorted(char.milestones):
+            if kind == "bonus" or kind not in first:
+                first.setdefault(kind if kind != "bonus" else (kind, text), (ts, kind, text))
+        char.milestones = sorted(first.values())
+    return result
+
+
+# -- live reading --------------------------------------------------------------------------------------------
+
+class LivePlaytime:
+    """Reads Client.txt in a background thread: the whole file once, then the new lines every second.
+
+    Extra logs (copied from another machine, e.g. a Steam Deck) in userdata/playtime_logs/*.txt are read once.
+    """
+
+    def __init__(self, log_path, extra_dir=None):
+        import threading
+        self.log_path = log_path            # callable returning the current Client.txt path or None
+        self.extra_dir = extra_dir
+        self.lock = threading.Lock()
+        self.tracker = Tracker()
+        self.extra = []
+        self.ready = False
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self._run, name="playtime", daemon=True)
+
+    def start(self):
+        self.thread.start()
+        return self
+
+    def _run(self):
+        from pathlib import Path
+        if self.extra_dir is not None:
+            for path in sorted(Path(self.extra_dir).glob("*.txt")):
+                tracker = Tracker()
+                try:
+                    with open(path, encoding="utf-8", errors="replace") as stream:
+                        for line in stream:
+                            tracker.feed(line)
+                except OSError:
+                    continue
+                self.extra.append(tracker)
+        path, offset, rest = None, 0, b""
+        while not self.stop.is_set():
+            try:
+                current = self.log_path()
+            except Exception:
+                current = None
+            if current is None:
+                self.ready = True
+                self.stop.wait(5)
+                continue
+            try:
+                size = current.stat().st_size
+                if current != path or size < offset:        # new file, or the game started a fresh one
+                    path, offset, rest = current, 0, b""
+                    with self.lock:
+                        self.tracker = Tracker()
+                if size > offset:
+                    with open(current, "rb") as stream:
+                        stream.seek(offset)
+                        data = rest + stream.read(size - offset)
+                    offset = size
+                    lines = data.split(b"\n")
+                    rest = lines.pop()
+                    with self.lock:
+                        for line in lines:
+                            self.tracker.feed(line.decode("utf-8", "replace"))
+            except OSError:
+                pass
+            self.ready = True
+            self.stop.wait(1)
+
+    def characters(self):
+        with self.lock:
+            return merged([*self.extra, self.tracker])
+
+    def current(self, now=None):
+        """(character name, segment, active seconds, passive seconds) of the act being played, ticking live."""
+        import time
+        now = time.time() if now is None else now
+        with self.lock:
+            tracker = self.tracker
+            area = tracker.area
+            name = tracker.current
+            if not area or name is None or tracker.foreign:
+                return None
+            seg = area[3]
+            chars = merged([*self.extra, tracker])
+            char = chars.get(name)
+            if char is None:
+                return None
+            stats = char.segments.get(seg, SegmentStats())
+            ongoing = tracker.now_spent(now)
+            passive = is_passive(area[1])
+            return (name, seg, stats.active + (0 if passive else ongoing), stats.passive + (ongoing if passive else 0))
