@@ -35,9 +35,12 @@ def add_tool_entries(menu, app):
     hint = tk.BooleanVar(menu, app.prefs.get("bonus_hint", True) is not False)
     menu.add_checkbutton(label="Hinweis bei dauerhaften Boni", variable=hint,
                          command=lambda: app.save_preferences(bonus_hint=hint.get()))
+    examples = tk.BooleanVar(menu, app.prefs.get("example_builds") is True)
+    menu.add_checkbutton(label="Beispiel-Builds der Buildschmiede anzeigen", variable=examples,
+                         command=lambda: app.save_preferences(example_builds=examples.get()))
     menu.add_separator()
     menu.add_command(label="Werkzeuge beenden", command=app.quit)
-    menu._variables = (shown, hint)             # keep the variables alive as long as the menu
+    menu._variables = (shown, hint, examples)   # keep the variables alive as long as the menu
 
 
 def tool_menu(app, widget):

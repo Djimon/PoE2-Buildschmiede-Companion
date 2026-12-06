@@ -90,9 +90,12 @@ class Layout:
 class Builds:
     """The builds: your own (imported here or in the original, saved in userdata/build-import-interface) and the
     examples (bundled with the original and from the Buildschmiede website). Nothing is chosen until you choose:
-    "Passt zum Build?" then explains how to import a build."""
+    "Passt zum Build?" then explains how to import a build. The examples only show once switched on."""
 
     IMPORT_TYPES = "*.json *.build *.zip *.xml *.pob *.pob2 *.txt"
+    # What the import reads (poe2_build_import_interface.import_plans), for the hints in the window.
+    FORMATS = (("Path of Building 2", ".xml, oder Code als .txt / .pob / .pob2"), ("aus dem Spiel", ".build"),
+               ("Buildschmiede-Editor", ".json, mehrere als .zip"))
 
     def __init__(self, directory, prefs=None):
         self.directory = directory
@@ -159,22 +162,28 @@ class Builds:
         value = build.get("name") or build.get("title") or build["id"]
         return (value.get("de") or value.get("en") or build["id"]) if isinstance(value, dict) else str(value)
 
-    def options(self, examples=True):
-        """(id, caption) for a dropdown: your own builds first, then the examples."""
+    def examples_shown(self):
+        return self.prefs.get("example_builds") is True
+
+    def options(self):
+        """(id, caption) for a dropdown: your own builds, then the examples if they are switched on."""
         self.refresh()
         builds = self.data.get("builds", [])
         own = [(build["id"], self.name(build)) for build in builds if build["id"] in self.own]
-        if not examples:
+        if not self.examples_shown():
             return own
-        return own + [(build["id"], f"Beispiel: {self.name(build)}") for build in builds if build["id"] not in self.own]
+        return own + self.examples()
 
     def examples(self):
-        return [(key, caption) for key, caption in self.options() if key not in self.own]
+        builds = self.data.get("builds", [])
+        return [(build["id"], f"Beispiel: {self.name(build)}") for build in builds if build["id"] not in self.own]
 
     def current_build(self):
-        """The build chosen in the tools; None until one is chosen."""
+        """The build chosen in the tools; None until one is chosen (an example only counts while they are shown)."""
         self.refresh()
         wanted = self.prefs.get("build")
+        if wanted not in self.own and not self.examples_shown():
+            return None
         return next((build for build in self.data.get("builds", []) if build["id"] == wanted), None)
 
     def stage_for_level(self, build, level, campaign_section=""):

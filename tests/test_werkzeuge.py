@@ -56,7 +56,12 @@ class ToolsAppTest(unittest.TestCase):
         from poe2_crafting_item import parse_item
         from poe2_crafting_window import CraftingWindow
         self.app.prefs.pop("build", None)
+        self.app.prefs.pop("example_builds", None)
         self.assertIsNone(self.app.builds.current_build())               # nothing pre-chosen, no example
+        self.assertTrue(all(key in self.app.builds.own for key, _ in self.app.builds.options()))   # examples off
+        self.app.prefs["build"] = "varashta-archon"
+        self.assertIsNone(self.app.builds.current_build())               # an example counts only while shown
+        self.app.prefs.pop("build")
         item = parse_item((Path(__file__).parent / "fixtures" / "rare_boots_en.txt").read_text(encoding="utf-8"))
         window = CraftingWindow(self.app)
         window.view, window.item = "fit", item
@@ -65,7 +70,9 @@ class ToolsAppTest(unittest.TestCase):
         texts = [label.cget("text") for label in labels(window.win)]
         self.assertIn("Noch kein Build gewählt", texts)
         self.assertTrue(any("Build-Datei importieren" in text for text in texts))
-        self.assertTrue(any("Beispiel ansehen" in text for text in texts))
+        self.assertTrue(any("Beispiel-Builds der Buildschmiede anzeigen" in text for text in texts))
+        self.assertTrue(any(".build" in text for text in texts))                 # the formats are named
+        self.assertFalse(any("Beispiel wählen" in text for text in texts))       # no example list until switched on
         window.close()
 
     def test_importing_a_build_makes_it_your_own(self):
@@ -85,7 +92,7 @@ class ToolsAppTest(unittest.TestCase):
         from poe2_crafting_item import parse_item
         from poe2_crafting_window import CraftingWindow
         item = parse_item((Path(__file__).parent / "fixtures" / "rare_boots_en.txt").read_text(encoding="utf-8"))
-        self.app.save_preferences(build="varashta-archon")      # chosen in the tools, not in the original
+        self.app.save_preferences(build="varashta-archon", example_builds=True)   # an example, switched on
         self.assertEqual(self.app.builds.current_build()["id"], "varashta-archon")
         window = CraftingWindow(self.app)
         window.view = "fit"

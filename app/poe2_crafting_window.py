@@ -440,7 +440,10 @@ class CraftingWindow(ToolWindow):
             current = builds.current_build()
             Select(row, self.style, builds.options(), current["id"] if current else "", self._choose_build,
                    size=8).pack(side="left")
-            Button(row, self.style, "＋ importieren", self._import_build, look="ghost", size=8).pack(side="left")
+            more = Button(row, self.style, "＋ importieren", self._import_build, look="ghost", size=8)
+            more.pack(side="left")
+            self.tooltip(more, "Build-Datei importieren. Erlaubte Formate:\n" + "\n".join(
+                f"{source}: {kinds}" for source, kinds in builds.FORMATS))
         if self.goal.source:
             self.label(box, f"Verglichen mit: {self.goal.source}" + (f" ({self.goal.base})" if self.goal.base else ""),
                        self.muted(), 8, wraplength=self.px(400), justify="left").pack(anchor="w")
@@ -485,23 +488,32 @@ class CraftingWindow(ToolWindow):
         self.label(box, "„Passt zum Build?“ vergleicht das Item mit dem Ausrüstungsplan deines Builds, passend zu "
                    "deiner aktuellen Phase.", theme.text, 9, wraplength=self.px(410), justify="left").pack(
             anchor="w", pady=(self.px(4), self.px(8)))
-        self.label(box, "So kommt dein Build hierher:", theme.text, 9, "bold").pack(anchor="w")
-        for line in ("Path of Building 2: die .xml-Datei, oder „Exportieren“ → Code als .txt speichern",
-                     "aus dem Spiel: deine .build-Datei",
-                     "aus dem Buildschmiede-Editor: die .json-Datei"):
-            self.label(box, f"•  {line}", self.muted(), 9, wraplength=self.px(400), justify="left").pack(
-                anchor="w", padx=(self.px(6), 0))
+        self.label(box, "So kommt dein Build hierher: als Datei importieren. Erlaubte Formate:", theme.text, 9,
+                   "bold", wraplength=self.px(410), justify="left").pack(anchor="w")
+        for source, kinds in builds.FORMATS:
+            line = tk.Frame(box, bg=theme.panel)
+            line.pack(anchor="w", padx=(self.px(6), 0))
+            self.label(line, f"•  {source}:", self.muted(), 9).pack(side="left")
+            self.label(line, f" {kinds}", theme.text, 9, "bold").pack(side="left")
+        self.label(box, "Path of Building 2: „Exportieren“ → Code kopieren und als .txt-Datei speichern.",
+                   self.muted(), 8, wraplength=self.px(400), justify="left").pack(anchor="w", pady=(self.px(2), 0))
         Button(box, self.style, "⤓  Build-Datei importieren …", self._import_build, tone="good").pack(
             anchor="w", pady=(self.px(10), self.px(4)))
         self.import_status = self.label(box, "", BAD, 8, wraplength=self.px(400), justify="left")
         self.import_status.pack(anchor="w")
         examples = builds.examples()
-        if examples:
+        if examples:                                # switched on only on purpose
             row = tk.Frame(box, bg=theme.panel)
             row.pack(anchor="w", pady=(self.px(10), 0))
-            self.label(row, "Zum Ausprobieren:", self.muted(), 9).pack(side="left")
-            Select(row, self.style, examples, None, self._choose_build, size=9,
-                   placeholder="Beispiel ansehen").pack(side="left")
+            Check(row, self.style, "Beispiel-Builds der Buildschmiede anzeigen", builds.examples_shown(),
+                  self._show_examples, size=9).pack(side="left")
+            if builds.examples_shown():
+                Select(row, self.style, examples, None, self._choose_build, size=9,
+                       placeholder="Beispiel wählen").pack(side="left", padx=(self.px(8), 0))
+
+    def _show_examples(self, shown):
+        self.app.save_preferences(example_builds=bool(shown))
+        self.redraw()
 
     def _import_build(self):
         from tkinter import filedialog
