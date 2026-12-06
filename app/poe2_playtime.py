@@ -43,13 +43,22 @@ LEAGUE_AREAS = {"Abyss_": "Abyss", "BreachDomain": "Breach", "ChayulaLeague": "B
 MAP_MECHANICS = ()
 
 
+# Ascendancy trials: no league, their own group.
+TRIALS = ("Sekhemas", "Trial of Chaos")
+
+
 def mechanic_group(name):
     """Group of a mechanic: league (Abyss, Breach ...), map (none the log shows yet) or quest."""
-    return "quest" if name == "Quest" else "map" if name in MAP_MECHANICS else "league"
+    if name == "Quest":
+        return "quest"
+    if name in TRIALS:
+        return "trial"
+    return "map" if name in MAP_MECHANICS else "league"
 
 
 RUN_KINDS = {"map": ("Maps", "Maps"), "special": ("Sondermaps", "Special maps"),
-             "boss": ("Boss-Arenen", "Boss arenas"), "league": ("Liga-Inhalte", "League content")}
+             "boss": ("Boss-Arenen", "Boss arenas"), "league": ("Liga-Inhalte", "League content"),
+             "trial": ("Prüfungen", "Trials")}
 # League hubs: places to prepare, trade or pick the next encounter, like a town. No run, passive time.
 LEAGUE_HUBS = ("Abyss_Hub", "ChayulaLeague", "IncursionHub", "IncursionHubEndgame", "G3_10_Airlock")
 # League areas that are a boss fight (pinnacles and their kin), counted with the boss arenas.
@@ -99,6 +108,8 @@ def run_kind(area_id):
         return "special"
     if area_id.startswith("Map"):
         return "map"
+    if area_id.startswith(("Sanctum_", "G3_10")):
+        return "trial"
     if any(area_id.startswith(prefix) for prefix in LEAGUE_AREAS):
         return "league"
     return None

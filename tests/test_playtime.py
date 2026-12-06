@@ -127,6 +127,11 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(run_kind("ExpeditionSubArea_OlrothBoss"), "boss")
         self.assertEqual(run_kind("ChayulaLeague_Tower"), "league")
         self.assertEqual(segment_of("G3_10_Airlock", "endgame"), "endgame")
+        self.assertEqual(run_kind("G3_10"), "trial")                     # Trial of Chaos: a trial, no league
+        self.assertEqual(run_kind("Sanctum_2_Foyer_3"), "trial")
+        from poe2_playtime import mechanic_group
+        self.assertEqual(mechanic_group("Trial of Chaos"), "trial")
+        self.assertEqual(mechanic_group("Abyss"), "league")
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "HideoutCanal", "Canal Hideout"),
                       ("20:00:01", ": Test (Lich) is now level 80"),
                       *enter("20:01:00", 22, "Abyss_Hub", "The Well of Souls"),

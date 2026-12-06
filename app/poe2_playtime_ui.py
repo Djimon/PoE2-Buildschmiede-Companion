@@ -227,10 +227,12 @@ class PlaytimeWindow(_Window):
             if not chosen:
                 tab.bind("<Button-1>", lambda _e, key=key: self._set(part=key))
         tk.Frame(outer, bg=theme.edge, height=2).pack(fill="x", padx=self.px(10))
+        page = self._scroll_page(outer)
         if self.part == "endgame":
-            self._endgame(outer, char)
+            self._endgame(page, char)
         else:
-            self._campaign(outer, char)
+            self._campaign(page, char)
+        self._fit_page(page)
         bottom = tk.Frame(outer, bg=theme.panel)
         bottom.pack(fill="x", padx=self.px(12), pady=(0, self.px(8)))
         shown = tk.BooleanVar(self.win, self.app.prefs.get("playtime_timers", True) is not False)
@@ -240,6 +242,44 @@ class PlaytimeWindow(_Window):
                        ).pack(side="left")
         self.label(bottom, "⚔ aktiv  ·  ⌂ passiv (Städte, Verstecke)  ·  AFK zählt nicht",
                    self.muted(), 8).pack(side="right")
+
+    def _scroll_page(self, parent):
+        """The page below the tabs scrolls when the window would be taller than the screen (e.g. 1080 px)."""
+        theme = self.theme
+        holder = tk.Frame(parent, bg=theme.panel)
+        holder.pack(fill="both", expand=True)
+        canvas = tk.Canvas(holder, bg=theme.panel, highlightthickness=0, bd=0)
+        canvas.pack(side="left", fill="both", expand=True)
+        page = tk.Frame(canvas, bg=theme.panel)
+        canvas.create_window(0, 0, window=page, anchor="nw")
+        page.canvas, page.holder = canvas, holder
+        return page
+
+    def _fit_page(self, page):
+        canvas = page.canvas
+        page.update_idletasks()
+        width, height = page.winfo_reqwidth(), page.winfo_reqheight()
+        # Title, head, tabs and footer take about 190 px; keep a margin to the screen edges. Tk only knows the main
+        # monitor's height, so plan for at most 1080 px: the window then also fits a second Full HD screen.
+        screen = min(self.win.winfo_screenheight(), 1080)
+        room = max(self.px(300), screen - self.px(190) - self.px(120))
+        canvas.configure(width=width, height=min(height, room), scrollregion=(0, 0, width, height))
+        if height <= room:
+            return
+        bar = tk.Scrollbar(page.holder, orient="vertical", command=canvas.yview)
+        bar.pack(side="right", fill="y")
+        canvas.configure(yscrollcommand=bar.set)
+
+        def wheel(event):
+            canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+        def bind(widget):
+            widget.bind("<MouseWheel>", wheel)
+            for child in widget.winfo_children():
+                bind(child)
+
+        bind(page)
+        canvas.bind("<MouseWheel>", wheel)
 
     def _titlebar(self, parent, characters):
         theme = self.theme
@@ -390,7 +430,7 @@ class PlaytimeWindow(_Window):
         kinds += [(("kind", key), RUN_KINDS[key][0]) for key in RUN_KINDS if key in totals["kind"]]
         self._tabs(parent, kinds, self.filter, lambda key: self._set(filter=key), size=9, prefix="Art")
         mechanics = sorted(totals["mechanic"].items(), key=lambda kv: -kv[1][0])
-        for group, title in (("league", "Liga"), ("map", "Map"), ("quest", "Quest")):
+        for group, title in (("league", "Liga"), ("trial", "Prüfung"), ("map", "Map"), ("quest", "Quest")):
             chips = [(("mechanic", name), name) for name, _ in mechanics if mechanic_group(name) == group]
             if chips:
                 self._tabs(parent, chips, self.filter, lambda key: self._set(filter=key), size=9, prefix=title)
@@ -436,6 +476,7 @@ class PlaytimeWindow(_Window):
             block("Nach Art", [(k, v) for k, v in totals["kind"].items()], lambda kind: RUN_KINDS[kind][0])
             mechanics = sorted(totals["mechanic"].items(), key=lambda kv: -kv[1][0])
             block("Liga-Mechaniken", [m for m in mechanics if mechanic_group(m[0]) == "league"], str)
+            block("Prüfungen", [m for m in mechanics if mechanic_group(m[0]) == "trial"], str)
             block("Map-Mechaniken", [m for m in mechanics if mechanic_group(m[0]) == "map"], str)
             block("Quest-Gebiete", [m for m in mechanics if mechanic_group(m[0]) == "quest"], str)
         else:
