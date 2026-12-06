@@ -7,6 +7,8 @@ its own program from the gear in the start screen or the timers' menu.
 Upstream modules are only used as a library (themes, build data, key names, the platform's hotkeys); the variant
 changes no upstream file, so upstream updates merge cleanly. Settings live in userdata/poe2_werkzeuge.json.
 
+A symbol in the taskbar's notification area (Windows) opens the analysis and has the switches and "quit".
+
 Start: python poe2_werkzeuge.py   (Windows: "Runbook Werkzeuge starten.cmd", Linux: Runbook-Werkzeuge-starten.sh)
 """
 
@@ -258,6 +260,9 @@ class ToolsApp:
         self.crafting_check = None
         self.original = OriginalOverlay(self)
         self.queue = queue.Queue()
+        self.tray_queue = queue.Queue()          # actions from the symbol in the taskbar's notification area
+        self.tray = None
+        self._quitting = False
         self.playtime = self.playtime_timers = self.bonus = None
 
     # -- what the windows ask for -------------------------------------------------------------------------------
@@ -326,6 +331,10 @@ class ToolsApp:
                 logging.exception("Hotkeys nicht verfügbar.")
         if self.prefs.get("original_overlay") is True:
             self.original.start()
+        from poe2_tray import create_tray, snapshot
+        self.tray = create_tray(self.tray_queue.put, APP_DIR / "runbook.ico")
+        if self.tray is not None:
+            self.tray.update(snapshot(self))
         self.root.after(35, self._poll_hotkeys)
 
     def _poll_hotkeys(self):
@@ -336,7 +345,19 @@ class ToolsApp:
                     self.hotkey(list(HOTKEYS)[action - 1])
         except queue.Empty:
             pass
-        self.root.after(35, self._poll_hotkeys)
+        if self.tray is not None:
+            from poe2_tray import dispatch, snapshot
+            try:
+                while True:
+                    dispatch(self, self.tray_queue.get_nowait())
+            except queue.Empty:
+                pass
+            except Exception:
+                logging.exception("Aktion aus dem Infobereich fehlgeschlagen.")
+            if not self._quitting:
+                self.tray.update(snapshot(self))       # the menu's check marks, for the tray thread
+        if not self._quitting:
+            self.root.after(35, self._poll_hotkeys)
 
     def hotkey(self, action):
         if action in ("crafting", "fit"):
@@ -348,6 +369,10 @@ class ToolsApp:
             self.playtime_timers.open_analysis()
 
     def quit(self):
+        self._quitting = True
+        if self.tray is not None:
+            self.tray.stop()                           # the symbol leaves the taskbar with the program
+            self.tray = None
         if self.playtime is not None:
             self.playtime.stop.set()
         self.root.destroy()
@@ -385,6 +410,7 @@ def main():
         native = create_native_overlay()        # hotkeys and monitor areas only: no claim, the original keeps it
     except Exception:
         logging.exception("Ohne Plattform-Anbindung: keine Hotkeys.")
+    app = None
     try:
         app = ToolsApp(directory, native)
         logging.info("%s gestartet.", NAME)
@@ -394,6 +420,8 @@ def main():
         logging.exception("%s konnte nicht starten.", NAME)
         return 1
     finally:
+        if app is not None and app.tray is not None:   # also after an error: no orphaned symbol in the taskbar
+            app.tray.stop()
         if native:
             try:
                 native.close()

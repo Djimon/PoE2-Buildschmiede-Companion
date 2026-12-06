@@ -21,6 +21,8 @@ Das Original startet wie bisher über seinen eigenen Starter oder über das Zahn
 
 **Builds:** Vorgewählt ist keiner. „Passt zum Build?“ erklärt beim ersten Öffnen, wie du deinen Build importierst: Path of Building 2 (`.xml` oder Code als `.txt`), `.build` aus dem Spiel oder `.json` aus dem Buildschmiede-Editor. Die mitgelieferten Builds der Buildschmiede erscheinen erst, wenn du **„Beispiel-Builds anzeigen“** einschaltest, in der Anleitung oder im Zahnrad-Menü. Builds, die du im Original importierst, erscheinen auch hier.
 
+Unter Windows steht außerdem ein **Symbol im Infobereich der Taskleiste** (unten rechts): Linksklick öffnet die Spielzeit-Analyse, Rechtsklick zeigt das Menü mit allen Schaltern und „Werkzeuge beenden“. Unter Linux gibt es das Symbol noch nicht.
+
 Das **Zahnrad** im Startbildschirm und das Rechtsklick-Menü der Timer schalten das Original-Overlay und den Bonus-Hinweis ein und aus. Dort lassen sich die Werkzeuge auch beenden.
 
 ## Technik
