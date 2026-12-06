@@ -185,7 +185,8 @@ class CraftingWindow(ToolWindow):
             companion = self.app.current.companion
             build = companion.current_build()
             if not build:
-                return BuildGoal(reason="Kein Build geladen.")
+                return BuildGoal(reason="Noch kein Build gewählt: im Reiter „Passt zum Build?“ einen Build "
+                                        "importieren oder ein Beispiel ansehen.")
             level, basis = self._character_level()
             stage = companion.stage_for_level(build, level)
             self.stage = stage
@@ -419,6 +420,10 @@ class CraftingWindow(ToolWindow):
 
     def _fit_panel(self, parent):
         """Only the question: is this item worth it for my build?"""
+        builds = getattr(self.app, "builds", None)
+        if builds is not None and builds.current_build() is None:
+            self._no_build(parent, builds)
+            return
         theme, fit = self.theme, build_fit(self.item, self.goal, self.later)
         color = FIT_COLORS.get(fit.verdict) or self.muted()
         box = tk.Frame(parent, bg=theme.panel, padx=self.px(10), pady=self.px(8))
@@ -428,7 +433,6 @@ class CraftingWindow(ToolWindow):
         banner.pack(fill="x", pady=(0, self.px(8)))
         self.label(banner, fit.headline, color, 12, "bold", heading=True, wraplength=self.px(400), justify="left",
                    bg=banner.cget("bg"), padx=self.px(10), pady=self.px(8)).pack(anchor="w")
-        builds = getattr(self.app, "builds", None)
         if builds is not None:                      # the tools as their own program choose the build here
             row = tk.Frame(box, bg=theme.panel)
             row.pack(fill="x")
@@ -436,6 +440,7 @@ class CraftingWindow(ToolWindow):
             current = builds.current_build()
             Select(row, self.style, builds.options(), current["id"] if current else "", self._choose_build,
                    size=8).pack(side="left")
+            Button(row, self.style, "＋ importieren", self._import_build, look="ghost", size=8).pack(side="left")
         if self.goal.source:
             self.label(box, f"Verglichen mit: {self.goal.source}" + (f" ({self.goal.base})" if self.goal.base else ""),
                        self.muted(), 8, wraplength=self.px(400), justify="left").pack(anchor="w")
@@ -470,6 +475,49 @@ class CraftingWindow(ToolWindow):
                        "Verglichen wird mit dem geplanten Item deiner aktuellen Build-Phase.", self.muted(), 8,
                        wraplength=self.px(400), justify="left").pack(anchor="w", pady=(self.px(8), 0))
         self._phase_search(box)
+
+    def _no_build(self, parent, builds):
+        """No build chosen: what this view needs and how to get there."""
+        theme = self.theme
+        box = tk.Frame(parent, bg=theme.panel, padx=self.px(12), pady=self.px(10))
+        box.pack(fill="both", expand=True)
+        self.label(box, "Noch kein Build gewählt", theme.accent, 13, "bold", heading=True).pack(anchor="w")
+        self.label(box, "„Passt zum Build?“ vergleicht das Item mit dem Ausrüstungsplan deines Builds, passend zu "
+                   "deiner aktuellen Phase.", theme.text, 9, wraplength=self.px(410), justify="left").pack(
+            anchor="w", pady=(self.px(4), self.px(8)))
+        self.label(box, "So kommt dein Build hierher:", theme.text, 9, "bold").pack(anchor="w")
+        for line in ("Path of Building 2: die .xml-Datei, oder „Exportieren“ → Code als .txt speichern",
+                     "aus dem Spiel: deine .build-Datei",
+                     "aus dem Buildschmiede-Editor: die .json-Datei"):
+            self.label(box, f"•  {line}", self.muted(), 9, wraplength=self.px(400), justify="left").pack(
+                anchor="w", padx=(self.px(6), 0))
+        Button(box, self.style, "⤓  Build-Datei importieren …", self._import_build, tone="good").pack(
+            anchor="w", pady=(self.px(10), self.px(4)))
+        self.import_status = self.label(box, "", BAD, 8, wraplength=self.px(400), justify="left")
+        self.import_status.pack(anchor="w")
+        examples = builds.examples()
+        if examples:
+            row = tk.Frame(box, bg=theme.panel)
+            row.pack(anchor="w", pady=(self.px(10), 0))
+            self.label(row, "Zum Ausprobieren:", self.muted(), 9).pack(side="left")
+            Select(row, self.style, examples, None, self._choose_build, size=9,
+                   placeholder="Beispiel ansehen").pack(side="left")
+
+    def _import_build(self):
+        from tkinter import filedialog
+        builds = self.app.builds
+        path = filedialog.askopenfilename(parent=self.win, title="Build importieren",
+                                          filetypes=[("Build-Dateien", builds.IMPORT_TYPES), ("Alle Dateien", "*")])
+        if not path:
+            return
+        try:
+            key = builds.import_file(path)
+        except (OSError, ValueError) as error:
+            if getattr(self, "import_status", None) is not None and self.import_status.winfo_exists():
+                self.import_status.configure(text=f"Nicht importiert: {error}")
+            return
+        if key:
+            self._choose_build(key)
 
     def _choose_build(self, build_id):
         self.app.save_preferences(build=build_id)

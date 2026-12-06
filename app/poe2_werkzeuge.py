@@ -88,11 +88,21 @@ class Layout:
 
 
 class Builds:
-    """The builds the original knows (bundled, from the website, imported); the one chosen in the tools, else the one
-    chosen in the original's build guide."""
+    """The builds: your own (imported here or in the original, saved in userdata/build-import-interface) and the
+    examples (bundled with the original and from the Buildschmiede website). Nothing is chosen until you choose:
+    "Passt zum Build?" then explains how to import a build."""
+
+    IMPORT_TYPES = "*.json *.build *.zip *.xml *.pob *.pob2 *.txt"
 
     def __init__(self, directory, prefs=None):
+        self.directory = directory
         self.prefs = prefs if prefs is not None else {}
+        self.build_id, self.stage_id = "", ""
+        self.own = set()
+        self._seen = None
+        self.load()
+
+    def load(self):
         from poe2_build_import_interface import BuildImportStore, bundled_plans, guide_build
         from poe2_companion_ui import load_companion
         self.data = load_companion(APP_DIR / "poe2_campaign_companion.json")
@@ -107,40 +117,65 @@ class Builds:
             register(key, plan)
         try:
             from poe2_website_content import WebsiteContent, merge_builds
-            merge_builds(self.data, WebsiteContent(directory).get("builds"))
+            merge_builds(self.data, WebsiteContent(self.directory).get("builds"))
         except Exception:
             logging.exception("Website-Builds nicht lesbar.")
+        self.own = set()
         try:
-            store = BuildImportStore(directory)
-            for key, plan in store.plans.items():
+            self.store = BuildImportStore(self.directory)
+            for key, plan in self.store.plans.items():
                 register(key, plan)
+                self.own.add(key)
         except Exception:
+            self.store = None
             logging.exception("Importierte Builds nicht lesbar.")
-        self.build_id, self.stage_id = "", ""
+        self._seen = self._stamp()
 
-    def chosen(self):
-        """The build chosen in the tools; without one, the one chosen in the original's build guide."""
-        if self.prefs.get("build"):
-            return self.prefs["build"]
-        try:
-            import server
-            state = server.load_state()
-            state.update(server.guide_preferences())
-            return state.get("guideBuild") or ""
-        except Exception:
-            return ""
+    def _stamp(self):
+        """Changes in the folders of imported builds (also imports made in the original while the tools run)."""
+        folders = (self.directory / "build-import-interface", self.directory / "build-planner")
+        return tuple((folder.stat().st_mtime_ns if folder.is_dir() else 0) for folder in folders)
 
-    def options(self):
-        """(id, name) of every build, for a dropdown."""
-        def name(build):
-            value = build.get("name") or build.get("title") or build["id"]
-            return (value.get("de") or value.get("en") or build["id"]) if isinstance(value, dict) else str(value)
-        return [(build["id"], name(build)) for build in self.data.get("builds", [])]
+    def refresh(self):
+        if self._stamp() != self._seen:
+            self.load()
+
+    def import_file(self, path):
+        """Import a build file (Path of Building, Buildschmiede editor …) like the original does; returns the first
+        new build's id. Raises ValueError/OSError with a readable message."""
+        from poe2_build_import_interface import BuildImportStore, import_plans
+        store = self.store or BuildImportStore(self.directory)
+        first = None
+        for plan in import_plans(path):
+            key = next((key for key, saved in store.plans.items() if saved == plan), None)
+            if key is None:
+                key = store.save(plan, origin="imported")
+            first = first or key
+        self.load()
+        return first
+
+    @staticmethod
+    def name(build):
+        value = build.get("name") or build.get("title") or build["id"]
+        return (value.get("de") or value.get("en") or build["id"]) if isinstance(value, dict) else str(value)
+
+    def options(self, examples=True):
+        """(id, caption) for a dropdown: your own builds first, then the examples."""
+        self.refresh()
+        builds = self.data.get("builds", [])
+        own = [(build["id"], self.name(build)) for build in builds if build["id"] in self.own]
+        if not examples:
+            return own
+        return own + [(build["id"], f"Beispiel: {self.name(build)}") for build in builds if build["id"] not in self.own]
+
+    def examples(self):
+        return [(key, caption) for key, caption in self.options() if key not in self.own]
 
     def current_build(self):
-        builds = self.data.get("builds", [])
-        wanted = self.chosen()
-        return next((build for build in builds if build["id"] == wanted), builds[0] if builds else None)
+        """The build chosen in the tools; None until one is chosen."""
+        self.refresh()
+        wanted = self.prefs.get("build")
+        return next((build for build in self.data.get("builds", []) if build["id"] == wanted), None)
 
     def stage_for_level(self, build, level, campaign_section=""):
         from poe2_companion_ui import CompanionPanel

@@ -46,10 +46,35 @@ class ToolsAppTest(unittest.TestCase):
     def test_theme_fonts_and_builds_without_the_original(self):
         self.assertIn(self.app.theme_name, self.app.themes)
         self.assertTrue(self.app.theme_font(heading=True))
-        build = self.app.builds.current_build()
-        self.assertIsNotNone(build)
+        examples = self.app.builds.examples()
+        self.assertTrue(examples and all(caption.startswith("Beispiel: ") for _, caption in examples))
+        build = next(build for build in self.app.builds.data["builds"] if build["id"] == examples[0][0])
         stage = self.app.builds.stage_for_level(build, 70)
         self.assertIn(stage, build["stages"])
+
+    def test_no_build_is_chosen_until_you_choose_and_the_window_explains(self):
+        from poe2_crafting_item import parse_item
+        from poe2_crafting_window import CraftingWindow
+        self.app.prefs.pop("build", None)
+        self.assertIsNone(self.app.builds.current_build())               # nothing pre-chosen, no example
+        item = parse_item((Path(__file__).parent / "fixtures" / "rare_boots_en.txt").read_text(encoding="utf-8"))
+        window = CraftingWindow(self.app)
+        window.view, window.item = "fit", item
+        window.goal = window._build_goal(item)
+        window.redraw()
+        texts = [label.cget("text") for label in labels(window.win)]
+        self.assertIn("Noch kein Build gewählt", texts)
+        self.assertTrue(any("Build-Datei importieren" in text for text in texts))
+        self.assertTrue(any("Beispiel ansehen" in text for text in texts))
+        window.close()
+
+    def test_importing_a_build_makes_it_your_own(self):
+        guide = sorted((Path(werkzeuge.APP_DIR) / "guides").glob("*.json"))[0]
+        key = self.app.builds.import_file(guide)
+        self.assertIn(key, self.app.builds.own)
+        options = self.app.builds.options()
+        self.assertEqual(options[0][0], key)                              # your own builds come first
+        self.assertFalse(options[0][1].startswith("Beispiel"))
 
     def test_settings_are_the_tools_own(self):
         self.app.save_preferences(original_overlay=False, bonus_hint=True)

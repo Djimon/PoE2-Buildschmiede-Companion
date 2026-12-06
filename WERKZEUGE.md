@@ -19,6 +19,8 @@ Das Original startet wie bisher über seinen eigenen Starter oder über das Zahn
 | **Passt zum Build?** mit Build-Auswahl und Suchtext der Phase für die Suche im Spiel | `Strg+Alt+B` über einem Item |
 | **Dauerhafte Boni**: kurzer Hinweis beim Betreten eines Kampagnengebiets mit Bonus | erscheint von selbst |
 
+**Builds:** Vorgewählt ist keiner. „Passt zum Build?“ erklärt beim ersten Öffnen, wie du deinen Build importierst: Path of Building 2 (`.xml` oder Code als `.txt`), `.build` aus dem Spiel oder `.json` aus dem Buildschmiede-Editor. Die mitgelieferten Builds der Buildschmiede stehen dort als **Beispiele**. Builds, die du im Original importierst, erscheinen auch hier.
+
 Das **Zahnrad** im Startbildschirm und das Rechtsklick-Menü der Timer schalten das Original-Overlay und den Bonus-Hinweis ein und aus. Dort lassen sich die Werkzeuge auch beenden.
 
 ## Technik

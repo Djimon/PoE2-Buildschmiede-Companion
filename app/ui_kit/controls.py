@@ -197,13 +197,13 @@ class IconButton(tk.Label):
 class Select(tk.Label):
     """A themed dropdown: shows the chosen caption with ▾, a click opens a themed menu of the options.
     options: (key, caption) or (key, caption, image) — the image (a PhotoImage) stands before the caption, in the
-    menu and in the field."""
+    menu and in the field. placeholder: the field's text while nothing is selected."""
 
-    def __init__(self, parent, style, options, selected, on_select, *, size=9, bg=None):
+    def __init__(self, parent, style, options, selected, on_select, *, size=9, placeholder="", bg=None):
         background = bg or parent.cget("bg")
         self.options = [tuple(option) + (None,) * (3 - len(option)) for option in options]
         caption, image = next(((caption, image) for key, caption, image in self.options if key == selected),
-                              (str(selected or ""), None))
+                              (placeholder or str(selected or ""), None))
         super().__init__(parent, text=(" " if image is not None else "") + f"{caption}  ▾", fg=style.text,
                          bg=background, font=style.font(size),
                          padx=style.px(6), pady=style.px(2), cursor="hand2",
