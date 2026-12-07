@@ -174,6 +174,26 @@
       "url": "https://poe2db.tw/us/Ritual",
       "status": "Reference"
     },
+    "ritual-foretold": {
+      "label": "PoE2DB · Rite of the Nameless rewards",
+      "url": "https://poe2db.tw/us/Rite_of_the_Nameless",
+      "status": "Reference"
+    },
+    "mageblood-acquisition": {
+      "label": "PoE2 Wiki · Mageblood acquisition",
+      "url": "https://www.poe2wiki.net/wiki/Mageblood",
+      "status": "Reference"
+    },
+    "ritual-patch": {
+      "label": "GGG · Ritual changes in 0.5.5",
+      "url": "https://www.pathofexile.com/forum/view-thread/4000864",
+      "status": "Reference"
+    },
+    "freedom-of-faith": {
+      "label": "PoE2DB · Freedom of Faith",
+      "url": "https://poe2db.tw/us/Freedom_of_Faith",
+      "status": "Reference"
+    },
     "delirium": {
       "label": "PoE2DB · Delirium",
       "url": "https://poe2db.tw/us/Delirium",
@@ -3141,6 +3161,16 @@
             "roll_de": "Das Würfeln von Gaben bei Ritual-Altären in der Karte kostet 20–30% verringerten Tribut"
           },
           {
+            "id": "ritual-deferrals",
+            "side": "Suffix",
+            "label": "Cheaper Favour deferrals",
+            "roll": "Deferring Favours at Ritual Altars in Map costs 20–30% reduced Tribute",
+            "max_roll": "30%",
+            "rank": "S-tier",
+            "note": "",
+            "roll_de": "Das Aufbewahren von Gaben bei Ritual-Altären in der Karte kostet 20–30% verringerten Tribut"
+          },
+          {
             "id": "ritual-more-tribute",
             "side": "Suffix",
             "label": "More Tribute",
@@ -3543,6 +3573,72 @@
           "delirium",
           "abyss",
           "overseer"
+        ]
+      },
+      {
+        "id": "ritual-farming",
+        "label": "Ritual Farming Strategy (experimental)",
+        "experimental": true,
+        "setup": "The big Ritual payouts are expensive Omens and Tier 0 Uniques such as Mageblood. Start with low-cost Omen farming or invest in more Tribute and rerolls for Tier 0. Valuable Omens can offset part of the Tablet cost in either setup.",
+        "sections": [
+          {
+            "id": "foundation",
+            "label": "Tribute and Tablets",
+            "basis": [
+              "Use at least one Ritual Tablet to guarantee the encounter on each farm map. One is enough to add Ritual to a mixed setup. Aim for three Ritual Tablets when you dedicate the map to Ritual.",
+              "Look for Tablet affixes that grant more Tribute from sacrificed monsters. Clear the monsters inside each altar circle before starting it and finish the map's altars before spending.",
+              "Keep enough Tribute to buy or defer a valuable Favour. Invest in cheaper rerolls before adding more rerolls than you can afford. In normal maps, spare Tribute can go towards an Audience with the King."
+            ],
+            "veteran": [
+              "At least one Ritual Tablet guarantees Ritual. Aim for three when dedicating the map to Ritual.",
+              "More Tribute and cheaper rerolls first. Reserve Tribute to buy or defer before rerolling."
+            ]
+          },
+          {
+            "id": "omens",
+            "label": "Low-cost Omen farming",
+            "basis": [
+              "Start with two affordable Ritual Tablets. Look for Omen chance, cheaper rerolls and cheaper deferrals. Take more Tribute when the rolls fit your budget. Keep the extra-reroll modifier for the bigger setup.",
+              "Aim for valuable Omens such as Omen of Whittling. Buy a good Omen when you can afford it. Defer it when Tribute is short, then use your remaining budget for more chances.",
+              "Use the free slot for an Abyss Tablet or an Irradiated Tablet when you want a second source of rewards. Keep the extra content only if you can clear it reliably."
+            ],
+            "veteran": [
+              "Two Ritual Tablets with Omen chance plus cheaper rerolls and deferrals. Mix in an Abyss or Irradiated Tablet.",
+              "Buy or defer Omen of Whittling and other valuable Omens. Keep entry costs low."
+            ]
+          },
+          {
+            "id": "tier-zero",
+            "label": "Tier 0 Uniques and Mageblood",
+            "basis": [
+              "Start with three Ritual Tablets. Build on Tribute and cheaper rerolls, then buy extra rerolls only if you can actually pay for them at the altar. Add Omen chance so valuable Omens can offset some of the cost while you look for Tier 0 Uniques.",
+              "Freedom of Faith doubles the available rerolls and makes Favours cost more Tribute. Consider it before paying for high extra-reroll rolls on several rare Tablets.",
+              "For the next upgrade, use eligible City maps with Industrial Improvements to open a fourth Tablet slot. The Rite of the Nameless is optional. Its map options can help fund the extra rerolls, especially when you can combine a City map and four Tablets.",
+              "For a named Mageblood Favour, defeat the King in the Mists, take his head to Caer Tarth and start the Rite of the Nameless. Allocate Hour of the Nameless when unlocked. If the preview names Mageblood, reserve enough Tribute to buy it from that map's first Favour list before rerolling.",
+              "Extra rerolls can make each map expensive, and several maps can go by without a big hit. Test what the Omens actually recover before paying for the maximum setup. Mageblood can also drop as random loot on a normal map."
+            ],
+            "veteran": [
+              "Three Ritual Tablets. Combine Tribute and cheaper rerolls with only as many extra rerolls as you can afford. Include Omen chance.",
+              "Freedom of Faith doubles rerolls. Upgrade with City maps for a fourth Tablet, then combine with the Rite for more Tribute.",
+              "Hour of the Nameless lets Mageblood appear in the Rite preview. Reserve Tribute to buy it. A random drop is also possible.",
+              "Budget for several maps without a Tier 0 hit. Review Omen proceeds before adding expensive rerolls."
+            ]
+          }
+        ],
+        "priorities": [
+          "ritual-more-tribute",
+          "ritual-tribute",
+          "ritual-deferrals",
+          "ritual-omens",
+          "ritual-rerolls"
+        ],
+        "source_ids": [
+          "ritual",
+          "ritual-foretold",
+          "mageblood-acquisition",
+          "ritual-patch",
+          "tablet-affixes",
+          "freedom-of-faith"
         ]
       }
     ],
@@ -4368,6 +4464,31 @@
       "Alchemy a normal or magic spare; use the Reforging Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.": "Alchemie auf normaler oder magischer Ersatztafel. An der Umschmiedebank drei gleiche Tafeln, mindestens magisch. Restnutzungen addieren sich bis zum Limit.",
       "Use Alchemy on normal or magic Tablets once rare crafting is available. Reforge a bad rare Tablet with matching inputs. Check the in-game currency preview.": "Prüfe vor dem Verbrauch die Währungsvorschau. Für eine unbrauchbare seltene Tafel kommt das Umschmieden mit passenden Tafeln infrage.",
       "Rankings are recommendations by farming goal. Pool, roll range and mod side are patch facts.": "Die Reihenfolge sind Empfehlungen je Farmziel. Pool, Wertebereich und Affix-Seite entsprechen dem Patchstand.",
+      "Ritual Farming Strategy (experimental)": "Ritual Farm Strategie (experimentell)",
+      "The big Ritual payouts are expensive Omens and Tier 0 Uniques such as Mageblood. Start with low-cost Omen farming or invest in more Tribute and rerolls for Tier 0. Valuable Omens can offset part of the Tablet cost in either setup.": "Die großen Ritualfunde sind teure Omen und Tier-0-Unikate wie Magierblut. Du kannst günstig auf Omen farmen oder für Tier 0 in mehr Tribut und mehr Neuwürfe investieren. Wertvolle Omen können bei beiden Setups einen Teil der Tafelkosten decken.",
+      "Tribute and Tablets": "Tribut und Tafeln",
+      "Use at least one Ritual Tablet to guarantee the encounter on each farm map. One is enough to add Ritual to a mixed setup. Aim for three Ritual Tablets when you dedicate the map to Ritual.": "Setze pro Farmkarte mindestens eine Ritual-Tafel ein, damit Ritual sicher dabei ist. Für eine Mischstrategie reicht eine zum Zuschalten. Für gezielten Ritual-Farm peile drei Ritual-Tafeln an.",
+      "Look for Tablet affixes that grant more Tribute from sacrificed monsters. Clear the monsters inside each altar circle before starting it and finish the map's altars before spending.": "Nutze Tafel-Affixe, die mehr Tribut für geopferte Monster bringen. Töte vor dem Start die Monster im Ritualkreis. Schließe alle Altäre der Karte ab, bevor du Tribut ausgibst.",
+      "Keep enough Tribute to buy or defer a valuable Favour. Invest in cheaper rerolls before adding more rerolls than you can afford. In normal maps, spare Tribute can go towards an Audience with the King.": "Halte genug Tribut zum Kaufen oder Aufbewahren wertvoller Gaben zurück. Priorisiere günstigere Neuwürfe, bevor du zusätzliche einplanst. Übrigen Tribut kannst du auf normalen Karten für die Audienz beim König opfern.",
+      "At least one Ritual Tablet guarantees Ritual. Aim for three when dedicating the map to Ritual.": "Mindestens eine Ritual-Tafel für Ritual. Beim gezielten Farm drei Ritual-Tafeln anpeilen.",
+      "More Tribute and cheaper rerolls first. Reserve Tribute to buy or defer before rerolling.": "Zuerst mehr Tribut und günstigere Neuwürfe. Vor dem Neuwurf Tribut zum Kaufen oder Aufbewahren zurücklegen.",
+      "Low-cost Omen farming": "Omen mit kleinem Budget",
+      "Start with two affordable Ritual Tablets. Look for Omen chance, cheaper rerolls and cheaper deferrals. Take more Tribute when the rolls fit your budget. Keep the extra-reroll modifier for the bigger setup.": "Starte mit zwei bezahlbaren Ritual-Tafeln. Suche nach Chance auf Omen, günstigeren Neuwürfen und günstigerem Aufbewahren. Nimm mehr Tribut mit, wenn der Roll ins Budget passt. Spare dir die teuren zusätzlichen Neuwürfe für das große Setup.",
+      "Aim for valuable Omens such as Omen of Whittling. Buy a good Omen when you can afford it. Defer it when Tribute is short, then use your remaining budget for more chances.": "Halte nach wertvollen Omen wie dem Omen des Schnitzens Ausschau. Kaufe ein gutes Omen, wenn der Tribut reicht. Bewahre es auf, wenn Tribut fehlt. Verwende den Rest für weitere Neuwürfe.",
+      "Use the free slot for an Abyss Tablet or an Irradiated Tablet when you want a second source of rewards. Keep the extra content only if you can clear it reliably.": "Nutze den freien Platz für eine Abgrund-Tafel oder eine Bestrahlte Tafel, wenn du eine zweite Ertragsquelle möchtest. Behalte die Mischung bei, wenn du die zusätzliche Begegnung zuverlässig schaffst.",
+      "Two Ritual Tablets with Omen chance plus cheaper rerolls and deferrals. Mix in an Abyss or Irradiated Tablet.": "Zwei Ritual-Tafeln mit Chance auf Omen, günstigeren Neuwürfen und günstigerem Aufbewahren. Abgrund-Tafel oder Bestrahlte Tafel dazumischen.",
+      "Buy or defer Omen of Whittling and other valuable Omens. Keep entry costs low.": "Omen des Schnitzens und andere teure Omen kaufen oder aufbewahren. Tafelkosten niedrig halten.",
+      "Tier 0 Uniques and Mageblood": "Tier-0-Unikate und Magierblut",
+      "Start with three Ritual Tablets. Build on Tribute and cheaper rerolls, then buy extra rerolls only if you can actually pay for them at the altar. Add Omen chance so valuable Omens can offset some of the cost while you look for Tier 0 Uniques.": "Starte mit drei Ritual-Tafeln. Sichere mehr Tribut und günstigere Neuwürfe. Kaufe dann zusätzliche Neuwürfe ein, die du am Altar auch bezahlen kannst. Nimm Chance auf Omen mit, damit teure Omen einen Teil der Tafelkosten decken können, während du auf Tier-0-Unikate gehst.",
+      "Freedom of Faith doubles the available rerolls and makes Favours cost more Tribute. Consider it before paying for high extra-reroll rolls on several rare Tablets.": "Freiheit des Glaubens verdoppelt die verfügbaren Neuwürfe und erhöht die Tributkosten der Gaben. Prüfe diese Option, bevor du mehrere seltene Tafeln mit hohen Rollen für zusätzliche Neuwürfe kaufst.",
+      "For the next upgrade, use eligible City maps with Industrial Improvements to open a fourth Tablet slot. The Rite of the Nameless is optional. Its map options can help fund the extra rerolls, especially when you can combine a City map and four Tablets.": "Für den vierten Tafelplatz wähle passende Stadtkarten mit „Industrielle Fortschritte“. Der Ritus der Namenlosen ist optional. Seine Kartenoptionen können mehr Tribut für die Neuwürfe liefern. Besonders viel Spielraum hast du, wenn Ritus und Stadtkarte mit vier Tafeln zusammenpassen.",
+      "For a named Mageblood Favour, defeat the King in the Mists, take his head to Caer Tarth and start the Rite of the Nameless. Allocate Hour of the Nameless when unlocked. If the preview names Mageblood, reserve enough Tribute to buy it from that map's first Favour list before rerolling.": "Für Magierblut als angekündigte Gabe besiege den König in den Nebeln, bring seinen Kopf nach Caer Tarth und beginne den Ritus der Namenlosen. Belege nach der Freischaltung „Die Stunde der Namenlosen“. Steht Magierblut in der Vorschau, plane genug Tribut für den Kauf in der ersten Gabenliste dieser Karte ein.",
+      "Extra rerolls can make each map expensive, and several maps can go by without a big hit. Test what the Omens actually recover before paying for the maximum setup. Mageblood can also drop as random loot on a normal map.": "Zusätzliche Neuwürfe können jede Karte teuer machen. Auch mehrere Karten ohne großen Treffer sind möglich. Prüfe, wie viel die Omen tatsächlich einspielen, bevor du das volle Setup bezahlst. Magierblut kann auch in einer gewöhnlichen Karte als Zufallsdrop fallen.",
+      "Three Ritual Tablets. Combine Tribute and cheaper rerolls with only as many extra rerolls as you can afford. Include Omen chance.": "Drei Ritual-Tafeln. Mehr Tribut und günstigere Neuwürfe mit bezahlbaren zusätzlichen Neuwürfen kombinieren. Chance auf Omen mitnehmen.",
+      "Freedom of Faith doubles rerolls. Upgrade with City maps for a fourth Tablet, then combine with the Rite for more Tribute.": "Freiheit des Glaubens verdoppelt Neuwürfe. Für Platz vier Stadtkarten nutzen. Ritus der Namenlosen für mehr Tribut kombinieren.",
+      "Hour of the Nameless lets Mageblood appear in the Rite preview. Reserve Tribute to buy it. A random drop is also possible.": "Die Stunde der Namenlosen ermöglicht Magierblut in der Ritus-Vorschau. Tribut für den Kauf zurücklegen. Zufallsdrop ebenfalls möglich.",
+      "Budget for several maps without a Tier 0 hit. Review Omen proceeds before adding expensive rerolls.": "Plane mehrere Karten ohne Tier-0-Treffer ein. Omen-Ertrag prüfen, bevor du teure zusätzliche Neuwürfe kaufst.",
+      "Cheaper Favour deferrals": "Günstigeres Aufbewahren von Gaben",
       "Tablet Sustain & Farm": "Tafel-Nachschub & Farmen",
       "Run up to three Irradiated Tablets in the Map Device; use the fourth on an eligible City map with Industrial Improvements.": "Setze im Kartenapparat bis zu drei Bestrahlte Tafeln ein. Auf passenden Stadtkarten erlaubt Industrielle Fortschritte eine vierte.",
       "Start with a safe Waystone and one available tablet slot. The Cartographer roll helps replace the Waystone you spend.": "Starte mit einem sicheren Wegstein und einem freien Tafelfach. Ein Mod für gefundene Wegsteine hilft, den verbrauchten Stein zu ersetzen.",
@@ -4699,6 +4820,31 @@
       "Alchemy a normal or magic spare; use the Reforging Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.": "Alchemie auf normaler oder magischer Ersatztafel. An der Reforging Bench drei gleiche Tablets, mindestens magisch. Restnutzungen addieren sich bis zum Limit.",
       "Use Alchemy on normal or magic Tablets once rare crafting is available. Reforge a bad rare Tablet with matching inputs. Check the in-game currency preview.": "Prüfe vor dem Verbrauch die Währungsvorschau. Für eine unbrauchbare seltene Tablet kommt das Umschmieden mit passenden Tablets infrage.",
       "Rankings are recommendations by farming goal. Pool, roll range and mod side are patch facts.": "Die Reihenfolge sind Empfehlungen je Farmziel. Pool, Wertebereich und Affix-Seite entsprechen dem Patchstand.",
+      "Ritual Farming Strategy (experimental)": "Ritual Farm Strategie (experimentell)",
+      "The big Ritual payouts are expensive Omens and Tier 0 Uniques such as Mageblood. Start with low-cost Omen farming or invest in more Tribute and rerolls for Tier 0. Valuable Omens can offset part of the Tablet cost in either setup.": "Die großen Ritualfunde sind teure Omens und Tier-0-Uniques wie Mageblood. Du kannst günstig auf Omens farmen oder für Tier 0 in mehr Tribute und Rerolls investieren. Wertvolle Omens können bei beiden Setups einen Teil der Tablet-Kosten decken.",
+      "Tribute and Tablets": "Tribute und Tablets",
+      "Use at least one Ritual Tablet to guarantee the encounter on each farm map. One is enough to add Ritual to a mixed setup. Aim for three Ritual Tablets when you dedicate the map to Ritual.": "Setze pro Farm-Map mindestens ein Ritual Tablet ein, damit Ritual sicher dabei ist. Für ein gemischtes Setup reicht eins zum Zuschalten. Für dedizierten Ritual-Farm peile drei Ritual Tablets an.",
+      "Look for Tablet affixes that grant more Tribute from sacrificed monsters. Clear the monsters inside each altar circle before starting it and finish the map's altars before spending.": "Nutze Tablet-Affixe, die mehr Tribute für geopferte Monster bringen. Töte die Monster vor dem Start im Ritualkreis. Schließe alle Altäre der Map ab, bevor du Tribute ausgibst.",
+      "Keep enough Tribute to buy or defer a valuable Favour. Invest in cheaper rerolls before adding more rerolls than you can afford. In normal maps, spare Tribute can go towards an Audience with the King.": "Halte genug Tribute für Kauf oder Defer wertvoller Favours zurück. Priorisiere günstigere Rerolls, bevor du Extra-Rerolls einplanst. Übrigen Tribute kannst du auf normalen Maps für An Audience with the King opfern.",
+      "At least one Ritual Tablet guarantees Ritual. Aim for three when dedicating the map to Ritual.": "Mindestens ein Ritual Tablet für Ritual. Für dedizierten Farm drei Ritual Tablets anpeilen.",
+      "More Tribute and cheaper rerolls first. Reserve Tribute to buy or defer before rerolling.": "Zuerst mehr Tribute und günstigere Rerolls. Vor dem Reroll Tribute für Kauf oder Defer zurücklegen.",
+      "Low-cost Omen farming": "Omens mit kleinem Budget",
+      "Start with two affordable Ritual Tablets. Look for Omen chance, cheaper rerolls and cheaper deferrals. Take more Tribute when the rolls fit your budget. Keep the extra-reroll modifier for the bigger setup.": "Starte mit zwei bezahlbaren Ritual Tablets. Suche nach Omen Chance, günstigeren Rerolls und günstigerem Defer. Nimm mehr Tribute mit, wenn der Roll ins Budget passt. Spare dir die teuren Extra-Rerolls für das große Setup.",
+      "Aim for valuable Omens such as Omen of Whittling. Buy a good Omen when you can afford it. Defer it when Tribute is short, then use your remaining budget for more chances.": "Halte nach wertvollen Omens wie Omen of Whittling Ausschau. Kaufe ein gutes Omen, wenn der Tribute reicht. Nutze Defer, wenn Tribute fehlt. Verwende den Rest für weitere Rerolls.",
+      "Use the free slot for an Abyss Tablet or an Irradiated Tablet when you want a second source of rewards. Keep the extra content only if you can clear it reliably.": "Nutze den freien Slot für ein Abyss Tablet oder ein Irradiated Tablet, wenn du eine zweite Ertragsquelle möchtest. Behalte die Mischung bei, wenn du den zusätzlichen Content zuverlässig schaffst.",
+      "Two Ritual Tablets with Omen chance plus cheaper rerolls and deferrals. Mix in an Abyss or Irradiated Tablet.": "Zwei Ritual Tablets mit Omen Chance, günstigeren Rerolls und günstigerem Defer. Abyss Tablet oder Irradiated Tablet dazumischen.",
+      "Buy or defer Omen of Whittling and other valuable Omens. Keep entry costs low.": "Omen of Whittling und andere teure Omens kaufen oder deferen. Tablet-Kosten niedrig halten.",
+      "Tier 0 Uniques and Mageblood": "Tier-0-Uniques und Mageblood",
+      "Start with three Ritual Tablets. Build on Tribute and cheaper rerolls, then buy extra rerolls only if you can actually pay for them at the altar. Add Omen chance so valuable Omens can offset some of the cost while you look for Tier 0 Uniques.": "Starte mit drei Ritual Tablets. Sichere mehr Tribute und günstigere Rerolls. Kaufe dann Extra-Rerolls ein, die du am Altar auch bezahlen kannst. Nimm Omen Chance mit, damit teure Omens einen Teil der Tablet-Kosten decken können, während du auf Tier-0-Uniques gehst.",
+      "Freedom of Faith doubles the available rerolls and makes Favours cost more Tribute. Consider it before paying for high extra-reroll rolls on several rare Tablets.": "Freedom of Faith verdoppelt die verfügbaren Rerolls und erhöht die Tribute-Kosten der Favours. Prüfe diese Option, bevor du mehrere rare Tablets mit hohen Extra-Reroll-Rolls kaufst.",
+      "For the next upgrade, use eligible City maps with Industrial Improvements to open a fourth Tablet slot. The Rite of the Nameless is optional. Its map options can help fund the extra rerolls, especially when you can combine a City map and four Tablets.": "Für den nächsten Ausbau nimm geeignete City Maps mit Industrial Improvements für den vierten Tablet Slot. Der Rite of the Nameless ist optional. Seine Map-Optionen können mehr Tribute für die Rerolls liefern. Besonders viel Spielraum hast du bei einem Rite auf einer City Map mit vier Tablets.",
+      "For a named Mageblood Favour, defeat the King in the Mists, take his head to Caer Tarth and start the Rite of the Nameless. Allocate Hour of the Nameless when unlocked. If the preview names Mageblood, reserve enough Tribute to buy it from that map's first Favour list before rerolling.": "Für Mageblood als angekündigten Favour besiege den King in the Mists, bring seinen Kopf nach Caer Tarth und beginne den Rite of the Nameless. Belege nach der Freischaltung Hour of the Nameless. Steht Mageblood in der Vorschau, plane genug Tribute für den Kauf in der ersten Favour-Liste dieser Map ein.",
+      "Extra rerolls can make each map expensive, and several maps can go by without a big hit. Test what the Omens actually recover before paying for the maximum setup. Mageblood can also drop as random loot on a normal map.": "Extra-Rerolls können jede Map teuer machen. Auch mehrere Maps ohne großen Treffer sind möglich. Prüfe, wie viel die Omens tatsächlich einspielen, bevor du das volle Setup bezahlst. Mageblood kann auch in einer normalen Map als World Drop fallen.",
+      "Three Ritual Tablets. Combine Tribute and cheaper rerolls with only as many extra rerolls as you can afford. Include Omen chance.": "Drei Ritual Tablets. Mehr Tribute und günstigere Rerolls mit bezahlbaren Extra-Rerolls kombinieren. Omen Chance mitnehmen.",
+      "Freedom of Faith doubles rerolls. Upgrade with City maps for a fourth Tablet, then combine with the Rite for more Tribute.": "Freedom of Faith verdoppelt Rerolls. Für Slot vier City Maps nutzen. Rite of the Nameless für mehr Tribute kombinieren.",
+      "Hour of the Nameless lets Mageblood appear in the Rite preview. Reserve Tribute to buy it. A random drop is also possible.": "Hour of the Nameless ermöglicht Mageblood in der Rite-Vorschau. Tribute für den Kauf zurücklegen. World Drop ebenfalls möglich.",
+      "Budget for several maps without a Tier 0 hit. Review Omen proceeds before adding expensive rerolls.": "Plane mehrere Maps ohne Tier-0-Treffer ein. Omen-Ertrag prüfen, bevor du teure Extra-Rerolls kaufst.",
+      "Cheaper Favour deferrals": "Günstigeres Defer von Favours",
       "Tablet Sustain & Farm": "Tablet-Nachschub & Farmen",
       "Run up to three Irradiated Tablets in the Map Device; use the fourth on an eligible City map with Industrial Improvements.": "Setze im Map Device bis zu drei Irradiated Tablets ein. Auf passenden Stadtkarten erlaubt Industrial Improvements eine vierte.",
       "Start with a safe Waystone and one available tablet slot. The Cartographer roll helps replace the Waystone you spend.": "Starte mit einem sicheren Waystone und einem freien Tafelfach. Ein Mod für gefundene Waystones hilft, den verbrauchten Stein zu ersetzen.",

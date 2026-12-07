@@ -6,7 +6,7 @@ import re
 import unicodedata
 from urllib.parse import urlencode
 
-from poe2_affix_catalog import AffixFilters, POOLS, profile_keys
+from poe2_affix_catalog import AffixFilters, CATEGORIES as AFFIX_CATEGORIES, POOLS, profile_keys
 from poe2_language import CATALOG, LANGUAGES, boss_text, display_label, ui_text
 from poe2_build_editorial import BUILD_TOPICS, editorial_lines, plain_guide_text, stage_view
 from poe2_lexicon_explain import term_summary
@@ -116,7 +116,7 @@ SEARCH_SCOPES = {
     "key": ("keys", "schlüssel", "schluessel"),
     "reliquary-key": ("reliquary keys", "reliquienschlüssel", "reliquienschluessel",
                      "reliquienkammer schlüssel", "schlüssel zur reliquienkammer"),
-    "rune": ("runes", "runen"),
+    "rune": ("runes", "runen", "run"),
     "soulcore": ("soul core", "soul cores", "soulcores", "seelenkern", "seelenkerne"),
     "idol": ("idols", "götze", "götzen", "goetze"),
     "catalyst": ("catalysts", "katalysator", "katalysatoren"),
@@ -187,6 +187,24 @@ CURRENCY_SCOPES = {
     "Expedition": "expedition", "Fragments": "fragment", "Idols": "idol", "Ritual": "ritual",
     "Atziri's Temple": "temple",
     "Runes": "rune", "Soul Cores": "soulcore", "Uncut Gems": "uncut",
+}
+CURRENCY_LEAGUES = {
+    **{family: CURRENCY_SCOPES[family]
+       for family in ("Abyss", "Breach", "Delirium", "Essences", "Expedition", "Ritual")},
+    "Atziri's Temple": "atziri",
+}
+ATLAS_MECHANIC_LEAGUES = {
+    "abyss": "abyss", "breach": "breach", "delirium": "delirium", "expedition": "expedition",
+    "ritual": "ritual", "temple": "atziri",
+}
+FARM_GOAL_LEAGUES = {"site-omens": "ritual", "site-depths": "abyss", "site-breach": "breach"}
+ATLAS_LOOKUP_LEAGUES = {
+    "tablets": ATLAS_MECHANIC_LEAGUES | FARM_GOAL_LEAGUES,
+    "crafting": {"desecrated": "abyss", "perfect-essences": "essence"},
+}
+LEAGUE_TERMS = {
+    "website.desecrated-modifier": "abyss", "website.catalysts": "breach",
+    "website.liquid-emotions": "delirium",
 }
 COMBAT_SCOPES = {
     "attack": ("attacks", "angriff", "angriffe"),
@@ -262,9 +280,12 @@ ITEM_TYPE_ALIASES = {
     "stäbe": "staff", "staffs": "staff", "staves": "staff", "zauberstäbe": "wand",
     "helme": "helmet", "helmets": "helmet", "gürtel": "belt", "armbrüste": "crossbow",
 }
-FILTER_TOKEN = re.compile(r"(?<![\w#!])([#!])((?:stufe|level|tier)[\s_-]*[1-9]\d?\b|[^\W_]+(?:[-_][^\W_]+)*)",
+FILTER_TOKEN = re.compile(r"([#!])((?:stufe|level|tier)[\s_-]*[1-9]\d?\b|[^\W_]+(?:[-_][^\W_]+)*)",
                           re.IGNORECASE)
 FILTER_CONTINUATION = re.compile(r"[ \t]+[^\W_]+(?:[-_][^\W_]+)*")
+_PRICE_CUE = r"(?:markt ?preise?|market ?prices?|preise?|prices?)"
+PLAIN_PRICE_CUE = re.compile(rf"^{_PRICE_CUE} | {_PRICE_CUE}$")
+JOINED_PRICE_CUE = re.compile(r"(?:marktpreis|preis)([^\W\d_]{3,})")
 NUMBERED_SCOPE = re.compile(r"(?:stufe|level|tier) ?([1-9]\d?)")
 UNCUT_CURRENCY_ID = re.compile(r"currency\.uncut-(skill|spirit|support)-gem(?:-level-([1-9]\d?))?")
 ENTRY_TYPE_SCOPES = {"active", "affix", "atlas", "base", "currency", "endgame", "item",
@@ -372,9 +393,13 @@ class LookupEntry:
     url: str = ""
     favorite_ref: tuple[str, ...] = ()
     localized_names: tuple[str, ...] = ()
+    scopes: frozenset[str] = frozenset()
+    artwork: str = ""
+    league: str = ""
 
 
-def make(category, title, target=None, details=(), aliases=(), content=(), *, url="", favorite_ref=()):
+def make(category, title, target=None, details=(), aliases=(), content=(), *,
+         url="", favorite_ref=(), scopes=(), artwork="", league=""):
     aliases = tuple(dict.fromkeys(alias for alias in aliases if alias))
     name = search_text(title)
     localized_names = tuple(dict.fromkeys(
@@ -383,7 +408,8 @@ def make(category, title, target=None, details=(), aliases=(), content=(), *, ur
     ))
     return LookupEntry(category, title, target, tuple(details), name,
                        search_text(" ".join((title, *aliases, *details, *content))),
-                       tuple(search_text(alias) for alias in aliases), url, favorite_ref, localized_names)
+                       tuple(search_text(alias) for alias in aliases), url, favorite_ref, localized_names,
+                       frozenset(scopes), artwork, league)
 
 
 def game_settings_guide(language):
@@ -471,24 +497,31 @@ def editorial_entries(language):
     return tuple(entries)
 
 
+def faq_entry(language, ident):
+    return next((entry for entry in editorial_entries(language)
+                 if entry.category == "faq" and entry.target["id"] == ident), None)
+
+
 @lru_cache(maxsize=1)
 def construct_catalog():
     return read_json(BASE_DIR / "shared-data" / "konstrukt-fundorte.json")
 
 
 @lru_cache(maxsize=1)
-def _hidden_item_titles():
+def _item_title_visibility():
     hidden, visible = set(), set()
     for row in catalogue()["items"]:
         titles = visible if lexicon_item_available(row) else hidden
         titles.update(search_text(name) for name in (row["name"], row.get("de")) if name)
-    return hidden - visible
+    return hidden - visible, visible
 
 
 def published_terms(language, website):
-    hidden = _hidden_item_titles()
+    hidden, visible = _item_title_visibility()
     locations = lineage_sources().locations
     for entry in website.values():
+        if search_text(entry.get("catalogueItem", "")) in visible:
+            continue
         if any(search_text(title) in hidden for title in entry["title"].values() if title):
             continue
         title = localized_text(entry["title"], language)
@@ -510,7 +543,8 @@ def published_terms(language, website):
                 for drop in location["drops"]:
                     support = supports.get(drop["supportId"], {})
                     content.extend(filter(None, (support.get("name"), support.get("de"))))
-        yield make("lexicon", title, {"group": "terms", "row": entry}, details, names, content)
+        league = guide["slug"] if guide else LEAGUE_TERMS.get(entry["id"], "")
+        yield make("lexicon", title, {"group": "terms", "row": entry}, details, names, content, league=league)
 
 
 @lru_cache(maxsize=12)
@@ -561,7 +595,8 @@ def catalogue_entries(language, group):
                 if family in CURRENCY_FAMILIES and family != "Currency":
                     details += (family if language == "en" else CURRENCY_FAMILIES[family],)
                     content += (family, CURRENCY_FAMILIES[family])
-            entries.append(make("lexicon", title, {"group": group, "facet": kind, "row": row}, details, aliases, content))
+            entries.append(make("lexicon", title, {"group": group, "facet": kind, "row": row},
+                                details, aliases, content, league=item_league(kind, row)))
     elif group == "pools":
         return tuple(_profile_entries(data, language, data["profiles"]))
     return tuple(entries)
@@ -619,9 +654,30 @@ def _modifier_tags(tag_sets):
     return tuple(tag for tag in dict.fromkeys(first) if tag != "default" and tag in common)
 
 
+@lru_cache(maxsize=1)
+def _affix_profile_categories():
+    profiles = catalogue()["profiles"]
+    return {tuple(profiles[key][:4]): category
+            for category in AFFIX_CATEGORIES
+            for key in profile_keys(AffixFilters(category=category), profiles)}
+
+
+@lru_cache(maxsize=1)
+def _affix_equipment_names():
+    labels = catalogue().get("affixUi", {}).get("categoryAliases", {})
+    aliases = {}
+    game_names = {search_text(kind): (kind, translated) for kind, translated in GERMAN_ITEM_TYPES.items()}
+    for category in dict.fromkeys(_affix_profile_categories().values()):
+        german, english, *_ = AFFIX_CATEGORIES[category]
+        for label in (german, english, *labels.get(category, ()), *game_names.get(search_text(english), ())):
+            aliases[search_text(label)] = category
+    return tuple(sorted(aliases.items(), key=lambda pair: (-len(pair[0]), pair[0])))
+
+
 def _profile_entries(data, language, profile_ids, excluded_ids=()):
     german = language == "de"
     known_names = _modifier_names_by_id()
+    equipment_types = set(AFFIX_CATEGORIES["equipment"][2])
     groups = {}
     for family, names, urls, section, all_variants in profile_rows(data, profile_ids):
         variants = [row for row in all_variants if row.ident not in excluded_ids]
@@ -652,6 +708,14 @@ def _profile_entries(data, language, profile_ids, excluded_ids=()):
             url = ""
         details = (profile, label, "Originaltext") if german and not translation else (profile, label)
         side = next((side for side in ("Prefix", "Suffix") if section[1].endswith(side)), "Other")
+        categories = frozenset(category for names, urls in associations
+                               if (category := _affix_profile_categories().get((*names, *urls))))
+        tiers = {row.level for row in variants if row.weight is not None and row.weight > 0}
+        base = section[1] in {"Base Prefix", "Base Suffix"} and bool(tiers)
+        equipment = any(equipment_types.intersection(AFFIX_CATEGORIES[cat][2]) for cat in categories)
+        # All rows remain searchable. Ordinary equipment rolls are the first choice
+        # among equally relevant stats; a long tier ladder wins over a niche effect.
+        priority = ((1 if equipment else 2), -len(tiers)) if base else (3, 0)
         words = [text for row in variants for text in
                  (*row.names_en, *row.names_de, *row.stats_en, *row.stats_de, *row.tags)]
         words.extend(name for names, _ in associations for name in names)
@@ -661,6 +725,7 @@ def _profile_entries(data, language, profile_ids, excluded_ids=()):
             "profiles": profiles,
             "section": label, "tags": _modifier_tags(row.tags for row in variants),
             "titles": (translated[0] if translated else "", original[0] if original else ""),
+            "affix_categories": categories, "affix_priority": priority,
         }, details, aliases=(*first.stats_en, *first.stats_de), content=words)
 
 
@@ -688,11 +753,14 @@ def _raw_modifier_entries(data, language, covered_ids, base=None):
             details += ("Originaltext",)
         words = [text for row in rows for text in (*_raw_modifier_names(row), *public_stats(row["stats"]),
                                                    *public_stats(row.get("statsDe", ())), *row["tags"])]
+        tiers = {row["level"] for row in rows if any(weight > 0 for _, weight in row.get("weights", ()))}
+        priority = ((1 if first["category"] == "equipment" else 2), -len(tiers)) if tiers else (3, 0)
         yield make("lexicon", title, {
             "group": "affixes", "facet": side, "side": side, "rows": rows,
             "tags": _modifier_tags(row["tags"] for row in rows),
             "titles": (translated[0] if translated else public_name(first.get("de"), first["id"]),
                        original[0] if original else public_name(first["name"], first["id"])),
+            "affix_priority": priority,
         }, details, aliases=(*original, *translated), content=words)
 
 
@@ -817,9 +885,13 @@ def atlas_entries(language):
             label = row["label"]
             title = translations.get(language, {}).get(label, label)
             aliases = (table.get(label, label) for table in translations.values())
-            entries.append(make("atlas", title, {"tab": tab, "page_title": title},
+            target = {"tab": tab, "page_title": title}
+            if row.get("experimental"):
+                target["experimental"] = True
+            entries.append(make("atlas", title, target,
                                 aliases=(label, *aliases), content=_atlas_text(row),
-                                favorite_ref=("atlas", tab, row["id"])))
+                                favorite_ref=("atlas", tab, row["id"]),
+                                league=ATLAS_LOOKUP_LEAGUES.get(tab, {}).get(row["id"], "")))
     for row in atlas.get("website_sections", ()):
         tab = {"atlas-entry": "progression", "atlas-details": "progression"}.get(row["placement"], row["placement"])
         content = tuple(line for body in row["body"].values() for line in body)
@@ -832,9 +904,10 @@ def atlas_entries(language):
             title = quest["title"][language]
             target = {"tab": "quests", "anchor": quest["id"]}
             content = tuple(line for step in quest["steps"] for line in step["text"].values())
+            league = ATLAS_MECHANIC_LEAGUES.get(quest["id"].removeprefix("atlas-"), "")
             entries.append(make("atlas", title, target, details=(quest["steps"][0]["text"][language],),
                                 aliases=(*quest["title"].values(), *quest.get("search_aliases", ())), content=content,
-                                favorite_ref=("atlas", "quests", quest["id"])))
+                                favorite_ref=("atlas", "quests", quest["id"]), league=league))
     return tuple(entries)
 
 
@@ -985,7 +1058,7 @@ def _single_typo(word, candidate):
     return short == long[1:]
 
 
-def _fuzzy_name(words, name):
+def _fuzzy_name(words, name, *, partial=False):
     candidates = name.split()
     minimum = 2 if len(words) > 1 else 4
     for offset in range(len(candidates) - len(words) + 1):
@@ -995,6 +1068,9 @@ def _fuzzy_name(words, name):
         word, candidate = errors[0]
         if len(word) >= minimum and _single_typo(word, candidate):
             return 1, len(candidates) - len(words), offset
+        if (partial and word == words[-1] and 4 <= len(word) < len(candidate)
+                and _single_typo(word, candidate[:len(word)])):
+            return 2, len(candidates) - len(words), offset
         if len(words) > 1 and word == words[-1] and len(word) == 2 and len(candidate) == 3 and word[0] == candidate[0]:
             # A short last word can have a missing and a wrong letter when the rest of the name is exact.
             return 2, len(candidates) - len(words), offset
@@ -1089,15 +1165,24 @@ def _endgame_access_scope(row):
     return ""
 
 
-def _item_scopes(entry, complete=False):
-    target = entry.target
-    kind, row = target["facet"], target["row"]
+def item_league(kind, row):
+    if kind == "currency":
+        return CURRENCY_LEAGUES.get(row.get("currencyFamily"), "")
+    if kind == "tablet":
+        leagues = {ATLAS_MECHANIC_LEAGUES[scope] for tag in row.get("tags") or ()
+                   if (scope := TABLET_TAG_SCOPES.get(tag)) in ATLAS_MECHANIC_LEAGUES}
+        if len(leagues) == 1:
+            return leagues.pop()
+    return ""
+
+
+def item_scopes(kind, row, *, complete=False):
     if kind == "currency":
         scopes = {"currency"}
         family = CURRENCY_SCOPES.get(row.get("currencyFamily"))
         if family:
             scopes.add(family)
-        if _is_omen(entry):
+        if (row.get("currencyId") or "").startswith("currency.omen-"):
             scopes.add("omen")
         if access := _endgame_access_scope(row):
             scopes.add("endgame")
@@ -1157,9 +1242,9 @@ def _entry_scopes(entry, complete=False):
     if category == "tools":
         return {"tools", lookup_kind(entry), "crafting" if target == "crafting-helper" else target}
     if category == "overlay-menu" and isinstance(target, tuple) and target[:2] == ("lookup", "market"):
-        return {category, "market"}
+        return {category, "market", *entry.scopes}
     if category != "lexicon":
-        return {category}
+        return {category, *entry.scopes}
 
     group, kind = target["group"], target.get("facet")
     if group in ("affixes", "pools"):
@@ -1168,7 +1253,7 @@ def _entry_scopes(entry, complete=False):
             properties.add("support-property")
         return {"affix", target["side"].lower()} | (properties - ENTRY_TYPE_SCOPES)
     if group == "items":
-        return _item_scopes(entry, complete)
+        return item_scopes(kind, target["row"], complete=complete)
     if group == "nodes":
         if kind not in ("skill", "support"):
             scopes = {"passive", kind}
@@ -1220,7 +1305,11 @@ def _filter_prefixes(complete):
 
 
 def _filter_tokens(query, aliases, prefixes):
+    previous_end = -1
     for token in FILTER_TOKEN.finditer(query):
+        start = token.start()
+        if start and start != previous_end and (query[start - 1].isalnum() or query[start - 1] in "_#!"):
+            continue
         name, end = search_text(token[2]), token.end()
         candidate, cursor = name, end
         # Consume following words only when they complete a known filter.
@@ -1229,7 +1318,8 @@ def _filter_tokens(query, aliases, prefixes):
             cursor = word.end()
             if candidate in aliases:
                 name, end = candidate, cursor
-        yield token[1], name, token.start(), end
+        previous_end = end
+        yield token[1], name, start, end
 
 
 def _search_terms(query, *, complete=False):
@@ -1323,9 +1413,23 @@ def _with_related_league(matches, entries, limit):
 
 def _scope_order(entry):
     if (trade_rank := _featured_trade_rank(entry)) is not None:
-        return 0, trade_rank, entry.name
+        return 0, trade_rank, (0, 0), entry.name
     editorial = entry.category == "lexicon" and entry.target["group"] == "terms"
-    return (1 if editorial else 2), 0, entry.name
+    return (1 if editorial else 2), 0, _affix_priority(entry), entry.name
+
+
+def _affix_priority(entry):
+    return entry.target.get("affix_priority", (0, 0)) if entry.category == "lexicon" else (0, 0)
+
+
+def _affix_equipment_query(phrase):
+    for label, category in _affix_equipment_names():
+        if phrase.startswith(label + " "):
+            return phrase[len(label) + 1:], category
+        if phrase.endswith(" " + label):
+            stat = phrase[:-len(label) - 1]
+            return re.sub(r" (?:on|for|auf|fur)$", "", stat), category
+    return phrase, ""
 
 
 def _context_priority(entry, context):
@@ -1370,6 +1474,9 @@ def search_entries(entries, query, *, limit=SEARCH_LIMIT, browse_scopes=False, c
         return []
     if complete and 0 < len(phrase) < 2:
         return []
+    if complete and included and "market" not in excluded and re.fullmatch(_PRICE_CUE, phrase):
+        included.add("market")
+        phrase = ""
     if complete and "affix" in included:
         for scopes in (included, excluded):
             if "support" in scopes:
@@ -1384,7 +1491,35 @@ def search_entries(entries, query, *, limit=SEARCH_LIMIT, browse_scopes=False, c
         matches = sorted(entries, key=lambda entry: (_context_priority(entry, context), _scope_order(entry))
                          if context else _scope_order(entry))
         return matches if browse_scopes else matches[:limit]
+    if complete and "market" not in excluded and (prices := _search_implicit_prices(entries, phrase, limit, context)):
+        return prices
+    if complete and "affix" in included:
+        stat, category = _affix_equipment_query(phrase)
+        if category and not any(phrase in (entry.name, *entry.localized_names, *entry.aliases) for entry in entries):
+            candidates = tuple(entry for entry in entries if category in entry.target.get("affix_categories", ()))
+            if matches := _search_ranked_entries(candidates, stat, limit, True, context):
+                return matches
     return _search_ranked_entries(entries, phrase, limit, complete, context)
+
+
+def _search_implicit_prices(entries, phrase, limit, context):
+    market_query = PLAIN_PRICE_CUE.sub("", phrase, count=1)
+    joined = JOINED_PRICE_CUE.fullmatch(phrase) if market_query == phrase else None
+    if joined:
+        market_query = joined[1]
+    if market_query == phrase:
+        return []
+    # Keep real titles such as Blood Price when the price cue is part of the name.
+    if any(entry.category != "market" and phrase in (entry.name, *entry.localized_names) for entry in entries):
+        return []
+    if joined:
+        # A joined word is a price query only when its suffix begins a known item name.
+        candidates = tuple(entry for entry in entries if entry.category == "market"
+                           and any(word.startswith(market_query) for name in entry.aliases for word in name.split()))
+    else:
+        candidates = tuple(entry for entry in entries
+                           if entry.category in {"market", "overlay-menu"} and "market" in _entry_scopes(entry))
+    return _search_ranked_entries(candidates, market_query, limit, True, context)
 
 
 def _search_ranked_entries(entries, phrase, limit, complete, context):
@@ -1397,17 +1532,18 @@ def _search_ranked_entries(entries, phrase, limit, complete, context):
 
     def rank_results(ranked, best_only=False):
         if complete:
-            if context:
-                def contextual_order(pair):
-                    score, entry = pair
+            def order(pair):
+                score, entry = pair
+                affinity = _affix_priority(entry)
+                band = score[0]
+                priority = _context_priority(entry, context) if context else 0
+                if context or affinity[0]:
                     # The exact name leads. A phrase in the open guide belongs alongside
                     # whole-word matches, before unrelated substring matches.
-                    priority = _context_priority(entry, context)
-                    band = 1 if score[0] in (1, 2) or (score[0] == 7 and priority < 3) else score[0]
-                    return band, priority, score, entry.name
-                ranked.sort(key=contextual_order)
-            else:
-                ranked.sort(key=lambda result: (result[0], result[1].name))
+                    if band in (1, 2) or (band == 7 and context and priority < 3):
+                        band = 1
+                return band, priority, affinity, score, entry.name
+            ranked.sort(key=order)
             return [entry for _, entry in ranked[:limit]]
         if best_only:
             return _matched_entries(ranked, limit)
@@ -1430,7 +1566,7 @@ def _search_ranked_entries(entries, phrase, limit, complete, context):
     if any(len(word) >= 4 for word in words):
         for entry in entries:
             scores = [(*match, priority) for name, priority in _search_names(entry, complete)
-                      if (match := _fuzzy_name(words, name)) is not None]
+                      if (match := _fuzzy_name(words, name, partial=complete and entry.category == "market")) is not None]
             if scores:
                 ranked.append((min(scores), entry))
         if ranked:

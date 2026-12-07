@@ -1,4 +1,25 @@
 {
+  "items": {
+    "Mageblood": {
+      "summary": {
+        "de": "Magierblut würfelt vier Vermächtnisse des Magiers. Jedes unterschiedliche Vermächtnis gewährt einen eigenen Bonus.",
+        "hybrid": "Mageblood würfelt vier Mage's Legacies. Jedes unterschiedliche Legacy gewährt einen eigenen Bonus.",
+        "en": "Mageblood rolls four Mage's Legacies. Each distinct Legacy grants its own bonus."
+      },
+      "article": [
+        {
+          "de": "Ein doppeltes Vermächtnis gewährt seinen Bonus einmal. Jede weitere Kopie verstärkt alle aktiven Vermächtnisse. Achte beim Kauf auf die Kombination und den Prozentwert pro Duplikat.",
+          "hybrid": "Ein doppeltes Legacy gewährt seinen Bonus einmal. Jede weitere Kopie verstärkt alle aktiven Legacies. Achte beim Kauf auf die Kombination und den Effect-Roll pro Duplikat.",
+          "en": "A duplicated Legacy applies its own bonus once. Every extra copy increases the effect of all active Legacies. When buying, check the combination of Legacies and the effect roll per duplicate."
+        },
+        {
+          "de": "Das Vermächtnis des Quecksilbers bringt Bewegungsgeschwindigkeit, das Vermächtnis des Bismuts Elementarwiderstände.",
+          "hybrid": "Legacy of Quicksilver bringt Movement Speed, Legacy of Bismuth Elemental Resistances.",
+          "en": "Legacy of Quicksilver grants movement speed, while Legacy of Bismuth grants elemental resistances."
+        }
+      ]
+    }
+  },
   "terms": {
     "act2.asc": {"article":[{"de":"Die Aszendenz schaltet einen eigenen Baum frei. Lies vor der Prüfung, wie viele Punkte der Einsatzgegenstand für deinen Stand gewährt. Wenn der erste Knoten dein Setup verändert, lege passende Gems und Ausrüstung für den Wechsel bereit.","en":"Ascendancy opens a separate passive tree. Check how many points the trial entry item can award at your current progress. If your first node changes your setup, have the matching gems and gear ready."}]},
     "act2.trial": {"article":[{"de":"Ehre ist in der Prüfung ein eigenes Budget. Wähle Relikte und Routen nach den Gefahren, die du schlecht abfangen kannst. Gegen einen Boss mit wenig Ehre lohnt es sich, längere Angriffsfenster abzuwarten und unnötige Treffer zu vermeiden.","en":"Honour is a separate budget in the trial. Choose relics and routes around the hazards you find hardest to handle. With little Honour left on a boss, wait for safer openings instead of taking avoidable hits."}]},

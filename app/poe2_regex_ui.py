@@ -69,7 +69,7 @@ class RegexState:
             self.item_family = next((i for i, (_, keys) in enumerate(ITEM_FAMILIES) if first_type in keys), 0)
 
 
-def copy_regex(window, result, language):
+def copy_regex(window, result, language, *, feedback=None):
     english = language == "en"
     try:
         window.window.clipboard_clear()
@@ -77,8 +77,8 @@ def copy_regex(window, result, language):
     except tk.TclError:
         window.flash("Could not copy." if english else "Kopieren fehlgeschlagen.")
     else:
-        window.flash("Search copied. Paste into the in-game search box with Ctrl+F." if english
-                     else "Suchtext kopiert. Im Spiel mit Strg+F einfügen.")
+        window.flash(feedback or ("Search copied. Paste into the in-game search box with Ctrl+F." if english
+                                  else "Suchtext kopiert. Im Spiel mit Strg+F einfügen."))
 
 
 def render_regex(window, parent):

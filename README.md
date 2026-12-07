@@ -4,7 +4,7 @@ Das **Buildschmiede Runbook** ist ein Overlay für Path of Exile 2. Es erkennt d
 
 Du entscheidest, was du sehen willst. Reiter, Schnellzugriffe und viele Guide-Elemente lassen sich einzeln ein- und ausblenden. Dazu kommen Themes, einstellbare Größe und Transparenz sowie kompakte und ausführliche Ansichten. Die Guides gibt es auf Deutsch, auf Englisch und im Hybridmodus mit deutschen Erklärungen und englischen Spielbegriffen.
 
-Die aktuelle Beta **v.0.4** berücksichtigt für die Atlas-Quests **Patch 0.5.5h**. Das Runbook ist für PoE 2 **1.0** gedacht. Die neuen Inhalte pflegen wir schrittweise ein, sobald uns die Spieldaten vorliegen.
+Die aktuelle Beta **v.0.5** berücksichtigt für die Atlas-Quests **Patch 0.5.5h**. Das Runbook ist für PoE 2 **1.0** gedacht. Die neuen Inhalte pflegen wir schrittweise ein, sobald uns die Spieldaten vorliegen.
 
 [Online-Guides auf buildschmiede.de](https://buildschmiede.de/)
 

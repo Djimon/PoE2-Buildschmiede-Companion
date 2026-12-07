@@ -9,8 +9,14 @@ from __future__ import annotations
 import re
 from concurrent.futures import Future
 from queue import Empty, SimpleQueue
+from time import monotonic
 
 
+HIDEOUT_ACTION = 19
+HIDEOUT_COMMAND = "/hideout"
+ITEM_CHECK_ACTION = 13
+# Internal: "Item prüfen" was pressed in game, which copies the item under the mouse (Ctrl+C) along.
+ITEM_COPY_ACTION = 20
 HUD_HOTKEYS = {1: ("HUD anzeigen / verbergen", "F8"), 2: ("HUD bearbeiten", "F9"),
                3: ("Overlay beenden", "F10"), 4: ("Bedienung zurückholen", "Strg+Umschalt+F9"),
                5: ("Start / Pause / Weiter", ""), 6: ("Timer zurücksetzen", ""),
@@ -18,9 +24,10 @@ HUD_HOTKEYS = {1: ("HUD anzeigen / verbergen", "F8"), 2: ("HUD bearbeiten", "F9"
                9: ("HUD-Inhalte ein- / ausblenden", ""), 10: ("Nachschlagen öffnen", ""),
                11: ("Kompakt / Ausführlich umschalten", ""),
                12: ("Maus bei gesperrtem HUD durchlassen", ""),
-               13: ("Item prüfen öffnen", ""), 14: ("Marktpreise öffnen", ""),
+               ITEM_CHECK_ACTION: ("Item prüfen öffnen", ""), 14: ("Marktpreise öffnen", ""),
                15: ("Atlas öffnen", ""), 16: ("Build-Guide öffnen", ""),
-               17: ("Zurück im Runbook", ""), 18: ("Zweitmonitor-Modus umschalten", "")}
+               17: ("Zurück im Runbook", ""), 18: ("Zweitmonitor-Modus umschalten", ""),
+               HIDEOUT_ACTION: ("Zum Versteck reisen (/hideout)", "")}
 
 TIMER_HOTKEY_ACTIONS = {5, 6, 7}
 ADVANCED_HOTKEY_ACTIONS = {13, 14, 15, 16, 17, 18}
@@ -116,6 +123,38 @@ class HotkeyUpdates:
                 return None, None
             if result.set_running_or_notify_cancel():
                 return bindings, result
+
+
+class HideoutHotkey:
+    """Keep the request bound to the game that was focused when the key was pressed.
+
+    With ``ready`` (a threading.Event) the keys also wait until the guide is prepared for what the game answers.
+    """
+
+    def __init__(self, active_window, released, send, ready=None):
+        self.active_window = active_window
+        self.released = released
+        self.send = send
+        self.ready = ready
+        self.pending = None
+
+    def press(self, key):
+        if target := self.active_window():
+            if self.ready is not None:
+                self.ready.clear()
+            self.pending = target, key, monotonic() + 1
+            return True
+        return False
+
+    def poll(self):
+        if self.pending is None:
+            return
+        target, key, deadline = self.pending
+        if monotonic() >= deadline or self.active_window() != target:
+            self.pending = None
+        elif self.released(key) and (self.ready is None or self.ready.is_set()):
+            self.pending = None
+            self.send(target)
 
 
 def _parts(text):

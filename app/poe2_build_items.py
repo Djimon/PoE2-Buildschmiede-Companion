@@ -86,15 +86,26 @@ def _items():
             for key in (row["name"], row.get("gameId"), row.get("currencyId")) if key}
 
 
+def _gear_aliases(names):
+    localized = _gear_data()["deNames"]
+    matches = defaultdict(set)
+    for name in names:
+        for label in (name, _items().get(name, {}).get("de"), localized.get(name)):
+            if label:
+                matches[label.casefold()].add(name)
+    return matches
+
+
 @lru_cache(maxsize=1)
 def _base_aliases():
-    data = _gear_data()
-    names = defaultdict(set)
-    for base in data["bases"]:
-        for label in (base, _items().get(base, {}).get("de"), data["deNames"].get(base)):
-            if label:
-                names[label.casefold()].add(base)
-    return {label: next(iter(bases)) for label, bases in names.items() if len(bases) == 1}
+    return {label: next(iter(bases)) for label, bases in _gear_aliases(_gear_data()["bases"]).items()
+            if len(bases) == 1}
+
+
+@lru_cache(maxsize=1)
+def _unique_aliases():
+    return _gear_aliases(_gear_data()["uniques"].keys() |
+                         {row["name"] for row in _items().values() if row.get("kind") == "unique"})
 
 
 def canonical_base(name):
@@ -104,6 +115,21 @@ def canonical_base(name):
     if name in _gear_data()["bases"]:
         return name
     return _base_aliases().get(name.strip().casefold(), name)
+
+
+def _canonical_unique(name, base):
+    uniques = _gear_data()["uniques"]
+    if not name or name in uniques or _items().get(name, {}).get("kind") == "unique":
+        return name
+    candidates = _unique_aliases().get(name.strip().casefold(), ())
+    if not candidates:
+        return name
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    base = canonical_base(base)
+    matching = [candidate for candidate in candidates
+                if (uniques.get(candidate, {}).get("base") or _items().get(candidate, {}).get("base")) == base]
+    return matching[0] if len(matching) == 1 else name
 
 
 def copied_item_base(name, rarity):
@@ -199,7 +225,7 @@ def _parsed_source(gear, title, base, *, affix_rows=None):
     groups = defaultdict(list)
     canonical = canonical_base(base)
     base_record = _items().get(canonical, {})
-    headings = {title, base, gear.get("base"), canonical, base_record.get("de"),
+    headings = {title, gear.get("sourceName"), base, gear.get("base"), canonical, base_record.get("de"),
                 _gear_data()["deNames"].get(canonical)}
     lines = [line.strip() for line in gear["sourceText"].splitlines()]
     variant = next((line.partition(":")[2].strip() for line in lines if line.lower().startswith("selected variant:")), "1")
@@ -318,10 +344,15 @@ def item_card(gear, language, *, show_targets=False):
     ref = gear["overlayRef"] if isinstance(gear.get("overlayRef"), Mapping) else {}
     name = next((_str(gear.get(key)) for key in ("sourceName", "unique", "item") if _str(gear.get(key))),
                 _str(ref.get("name")) or _str(ref.get("id")) or _str(gear.get("base")))
-    record = _items().get(_str(gear.get("unique")) or name) or _items().get(_str(ref.get("id"))) or {}
+    original_unique = _str(gear.get("unique"))
+    declared_base = _str(gear.get("base"))
+    unique_name = _canonical_unique(original_unique, declared_base)
+    if name == original_unique:
+        name = unique_name
+    record = _items().get(unique_name or name) or _items().get(_str(ref.get("id"))) or {}
     source = _gear_data()
-    unique = source["uniques"].get(_str(gear.get("unique")) or record.get("name") or name, {})
-    base_name = canonical_base(_str(gear.get("base")) or unique.get("base") or _str(record.get("base"))
+    unique = source["uniques"].get(unique_name or record.get("name") or name, {})
+    base_name = canonical_base(declared_base or unique.get("base") or _str(record.get("base"))
                                or _str(record.get("name")))
     base = source["bases"].get(base_name, {})
     raw = _str(gear.get("sourceText"))
@@ -360,7 +391,7 @@ def item_card(gear, language, *, show_targets=False):
                      for key, labels in section_names.items() if (lines := groups.get(key)))
     rarity = "unique" if unique and not raw else item_rarity(gear, record)
     explicit_name = _str(gear.get("sourceName"))
-    title_record = _items().get(explicit_name, {}) if explicit_name else record
+    title_record = _items().get(name, {}) if explicit_name else record
     if explicit_name and canonical_base(explicit_name) == base_name:
         title_record = _items().get(base_name, {})
     title = title_record.get("name") or name

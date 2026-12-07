@@ -113,6 +113,10 @@ AFFIX_SIDES = {
 }
 VARIANT_MARKER = re.compile(r"\{variant:[^}]+\}\s*")
 ENGINE_STAT = re.compile(r"^[a-z][a-z0-9_ ]+ \[\d+\]$")
+PLANNER_VARIANT_FIELD = re.compile(
+    r"(?:(?:Has|Selected) Alt Variant(?: Two| Three)?|Allow Duplicate Variants): (?:true|false|\d+)$",
+    re.IGNORECASE,
+)
 ENGINE_NAME = re.compile(r"^\w+[._:]\w+[.\w:]*$")
 CAMEL_ID = re.compile(r"[a-z][A-Z]")
 
@@ -128,7 +132,7 @@ def public_name(value, identifier=None):
 
 def public_stats(values):
     return tuple(clean for value in values if (clean := VARIANT_MARKER.sub("", value).strip())
-                 and not ENGINE_STAT.fullmatch(clean))
+                 and not ENGINE_STAT.fullmatch(clean) and not PLANNER_VARIANT_FIELD.fullmatch(clean))
 
 
 def lexicon_prose(value, language):
@@ -181,18 +185,29 @@ def is_lineage_support(record):
 
 
 @lru_cache(maxsize=1)
-def lexicon_guides():
+def _lexicon_guide_data():
     path = DATA_DIR / "shared-data" / "lexicon-guides.v1.json"
     try:
         with path.open(encoding="utf-8") as source:
             data = json.load(source)
     except (OSError, ValueError):
-        return {}, {}
+        return {}
     if isinstance(data, dict) and data.get("schema") == "buildschmiede.lexicon-guides.v1":
-        terms, targets = data.get("terms"), data.get("targets")
-        if isinstance(terms, dict) and isinstance(targets, dict):
-            return terms, targets
+        return data
+    return {}
+
+
+def lexicon_guides():
+    data = _lexicon_guide_data()
+    terms, targets = data.get("terms"), data.get("targets")
+    if isinstance(terms, dict) and isinstance(targets, dict):
+        return terms, targets
     return {}, {}
+
+
+@lru_cache(maxsize=1)
+def lexicon_farming():
+    return {ident: path for path in _lexicon_guide_data().get("farming", ()) for ident in path["items"]}
 
 
 @lru_cache(maxsize=1)
@@ -362,6 +377,12 @@ def affix_applies(row, base):
     if row.get("weights"):
         return (affix_weight(row, base) or 0) > 0
     return base["name"] in row["bases"]
+
+
+def is_unique_effect(row):
+    """Identify item effects in the unweighted group of the published modifier data."""
+    return (row.get("category") == "league" and not row.get("side") and not row.get("weights")
+            and "Unique" in row.get("id", ""))
 
 
 def node_rows(data):

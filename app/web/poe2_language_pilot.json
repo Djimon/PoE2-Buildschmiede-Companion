@@ -347,6 +347,9 @@
     "Zweitmonitor-Modus umschalten": {
       "en": "Toggle second-monitor mode"
     },
+    "Zum Versteck reisen (/hideout)": {
+      "en": "Travel to hideout (/hideout)"
+    },
     "Kontrollzentrum": {
       "en": "Control centre"
     },
@@ -758,32 +761,26 @@
       "de": {
         "instruction": "Aktiviere den Wegpunkt bei der Schlammgrube. Schau auf der Weltkarte (U), in welcher Richtung der Grelwald liegt. Folge dem Gebietsrand in diese Richtung.",
         "campsiteTip": "Halte nach dem mysteriösen Lagerplatz Ausschau. Dort findest du eine ungeschnittene Fertigkeitengemme (Stufe 1).",
-        "mudBurrowTip": "Der Eingang zur Schlammgrube liegt meist direkt beim Wegpunkt. Besiege den Verschlinger in seinem Bau und hole die ungeschnittene Unterstützungsgemme (Stufe 1) bei Renly ab. Empfohlen für den Ligastart und für Anfänger.",
         "areaRewards": [
           "Mysteriöser Lagerplatz · Ungeschnittene Fertigkeitengemme (Stufe 1)",
-          "Aufgabe in der Schlammgrube · Ungeschnittene Unterstützungsgemme (Stufe 1)",
           "Beira · dauerhaft +10 % Kältewiderstand"
         ],
         "compactSteps": [
           "Wegpunkt · Schlammgrube",
           "Optional: Mysteriöser Lagerplatz → Fertigkeitengemme I",
-          "Optional: Verschlinger → Unterstützungsgemme I",
           "Weltkarte (U) → Gebietsrand → Grelwald"
         ]
       },
       "en": {
         "instruction": "Activate the Waypoint near The Mud Burrow. Open the world map (U) to see which way The Grelwood lies. Follow the edge of the area in that direction.",
         "campsiteTip": "Look for the Mysterious Campsite. You can pick up a level 1 Uncut Skill Gem there.",
-        "mudBurrowTip": "The entrance to The Mud Burrow is usually next to the Waypoint. Defeat The Devourer in its burrow and collect a level 1 Uncut Support Gem from Renly. Recommended at league start and for new players.",
         "areaRewards": [
           "Mysterious Campsite · level 1 Uncut Skill Gem",
-          "Mud Burrow quest · level 1 Uncut Support Gem",
           "Beira · permanent +10% Cold Resistance"
         ],
         "compactSteps": [
           "Waypoint · The Mud Burrow",
           "Optional: Mysterious Campsite → Uncut Skill Gem I",
-          "Optional: The Devourer → Uncut Support Gem I",
           "World map (U) → area edge → The Grelwood"
         ]
       }
@@ -1624,38 +1621,6 @@
                   "Uncut Skill Gem": "term.skill_uncut"
                 }
               }
-            },
-            {
-              "hybrid": "Optional: Betritt The Mud Burrow beim Waypoint und besiege The Devourer. Hole die Uncut Support Gem (Stufe 1) bei Renly ab.",
-              "de": "Optional: Betritt die Schlammgrube beim Wegpunkt und besiege den Verschlinger. Hole die ungeschnittene Unterstützungsgemme (Stufe 1) bei Renly ab.",
-              "en": "Optional: Enter The Mud Burrow near the Waypoint and defeat The Devourer. Collect the level 1 Uncut Support Gem from Renly.",
-              "checkId": "run:devourer-support",
-              "termRefs": {
-                "de": {
-                  "Optional": "term.optional",
-                  "Schlammgrube": "term.mud_burrow",
-                  "Wegpunkt": "landmark.waypoint",
-                  "Verschlinger": "term.devourer",
-                  "ungeschnittene Unterstützungsgemme": "term.support_uncut",
-                  "Renly": "npc.renly"
-                },
-                "en": {
-                  "Optional": "term.optional",
-                  "The Mud Burrow": "term.mud_burrow",
-                  "Waypoint": "landmark.waypoint",
-                  "The Devourer": "term.devourer",
-                  "Uncut Support Gem": "term.support_uncut",
-                  "Renly": "npc.renly"
-                },
-                "hybrid": {
-                  "Optional": "term.optional",
-                  "The Mud Burrow": "term.mud_burrow",
-                  "Waypoint": "landmark.waypoint",
-                  "The Devourer": "term.devourer",
-                  "Uncut Support Gem": "term.support_uncut",
-                  "Renly": "npc.renly"
-                }
-              }
             }
           ]
         }
@@ -1751,37 +1716,6 @@
               "Mysterious Campsite": "term.campsite",
               "Uncut Skill Gem": "term.skill_uncut"
             }
-          }
-        },
-        {
-          "section": "Optionale Ziele",
-          "hybrid": "Optional: The Devourer → Uncut Support Gem (Stufe 1) bei Renly",
-          "de": "Optional: Schlammgrube → Verschlinger → ungeschnittene Unterstützungsgemme (Stufe 1) bei Renly",
-          "en": "Optional: The Devourer → level 1 Uncut Support Gem from Renly",
-          "checkId": "run:devourer-support",
-          "termRefs": {
-            "de": {
-              "Optional": "term.optional",
-              "Schlammgrube": "term.mud_burrow",
-              "Verschlinger": "term.devourer",
-              "ungeschnittene Unterstützungsgemme": "term.support_uncut",
-              "Renly": "npc.renly"
-            },
-            "en": {
-              "Optional": "term.optional",
-              "The Devourer": "term.devourer",
-              "Uncut Support Gem": "term.support_uncut",
-              "Renly": "npc.renly"
-            },
-            "hybrid": {
-              "Optional": "term.optional",
-              "The Devourer": "term.devourer",
-              "Uncut Support Gem": "term.support_uncut",
-              "Renly": "npc.renly"
-            }
-          },
-          "accents": {
-            "de": {}
           }
         }
       ]
@@ -2494,39 +2428,6 @@
                   "Uncut Skill Gem": "term.skill_uncut"
                 }
               }
-            },
-            {
-              "id": "a1-farmlands-lost-catacombs",
-              "kind": "paragraph",
-              "de": "Nur in der Liga Runen von Aldur: Kehre nach den drei Runensteinen zum Baum der Seelen im Grelwald zurück. Dort führt Farrow dich in die Verschollenen Katakomben.",
-              "hybrid": "Nur in Runes of Aldur: Kehre nach den drei Runestones zum Tree of Souls in The Grelwood zurück. Dort führt Farrow dich in die Lost Catacombs.",
-              "en": "Runes of Aldur only: After touching the three Runestones, return to the Tree of Souls in The Grelwood. Farrow leads you to the Lost Catacombs.",
-              "termRefs": {
-                "de": {
-                  "Runen von Aldur": "website.aldur",
-                  "Runensteinen": "act2.runestone",
-                  "Baum der Seelen": "landmark.tree_of_souls",
-                  "Grelwald": "area.grelwood",
-                  "Farrow": "act2.farrow",
-                  "Verschollenen Katakomben": "act1.lost_catacombs"
-                },
-                "hybrid": {
-                  "Runes of Aldur": "website.aldur",
-                  "Runestones": "act2.runestone",
-                  "Tree of Souls": "landmark.tree_of_souls",
-                  "The Grelwood": "area.grelwood",
-                  "Farrow": "act2.farrow",
-                  "Lost Catacombs": "act1.lost_catacombs"
-                },
-                "en": {
-                  "Runes of Aldur": "website.aldur",
-                  "Runestones": "act2.runestone",
-                  "Tree of Souls": "landmark.tree_of_souls",
-                  "The Grelwood": "area.grelwood",
-                  "Farrow": "act2.farrow",
-                  "Lost Catacombs": "act1.lost_catacombs"
-                }
-              }
             }
           ]
         },
@@ -2535,21 +2436,18 @@
           "tone": "gameplay_title",
           "lines": [
             {
-              "de": "Hol Unas Laute und lauf weiter. Wenn du Erfahrung nachholen musst, sind die Jagdgründe dafür besser geeignet.",
-              "hybrid": "Hol Una’s Lute und lauf weiter. Wenn dir XP fehlen, sind die Hunting Grounds dafür besser geeignet.",
-              "en": "Pick up Una’s Lute and move on. The Hunting Grounds are a better place to catch up on XP.",
+              "de": "Wenn dir Erfahrung fehlt, besiege größere Gruppen in den Jagdgründen.",
+              "hybrid": "Wenn dir XP fehlen, nimm größere Packs in den Hunting Grounds mit.",
+              "en": "If you need to catch up on XP, clear larger packs in the Hunting Grounds.",
               "id": "xp:a1-farmlands-exit",
               "termRefs": {
                 "de": {
-                  "Unas Laute": "quest_item.unas_lute",
-                  "Jagdgründe": "term.jagdgrunde"
+                  "Jagdgründen": "term.jagdgrunde"
                 },
                 "hybrid": {
-                  "Una’s Lute": "quest_item.unas_lute",
                   "Hunting Grounds": "term.hunting_grounds"
                 },
                 "en": {
-                  "Una’s Lute": "quest_item.unas_lute",
                   "Hunting Grounds": "term.hunting_grounds"
                 }
               }
@@ -2633,40 +2531,15 @@
           }
         },
         {
-          "section": "Optionale Ziele",
-          "id": "a1-farmlands-lost-catacombs",
-          "kind": "paragraph",
-          "de": "Nur Runen von Aldur · drei Runensteine → Grelwald → Verschollene Katakomben",
-          "hybrid": "Nur Runes of Aldur · drei Runestones → The Grelwood → Lost Catacombs",
-          "en": "Runes of Aldur only · three Runestones → The Grelwood → Lost Catacombs",
-          "termRefs": {
-            "de": {
-              "Runen von Aldur": "website.aldur",
-              "Runensteine": "act2.runestone",
-              "Grelwald": "area.grelwood",
-              "Verschollene Katakomben": "act1.lost_catacombs"
-            },
-            "hybrid": {
-              "Runes of Aldur": "website.aldur",
-              "Runestones": "act2.runestone",
-              "The Grelwood": "area.grelwood",
-              "Lost Catacombs": "act1.lost_catacombs"
-            },
-            "en": {
-              "Runes of Aldur": "website.aldur",
-              "Runestones": "act2.runestone",
-              "The Grelwood": "area.grelwood",
-              "Lost Catacombs": "act1.lost_catacombs"
-            }
-          }
-        },
-        {
-          "de": "Laute holen und weiter · Erfahrung eher in den Jagdgründen",
-          "hybrid": "Lute holen und weiter · XP eher in den Hunting Grounds",
-          "en": "Get the lute and move on · catch up in the Hunting Grounds",
+          "de": "Fehlende Erfahrung · größere Gruppen in den Jagdgründen",
+          "hybrid": "Fehlende XP · größere Packs in den Hunting Grounds",
+          "en": "Need XP? Clear larger packs in the Hunting Grounds.",
           "section": "Tipps",
           "id": "xp:a1-farmlands-exit",
           "termRefs": {
+            "de": {
+              "Jagdgründen": "term.jagdgrunde"
+            },
             "hybrid": {
               "Hunting Grounds": "term.hunting_grounds"
             },
@@ -3072,7 +2945,7 @@
           "tone": "gameplay_title",
           "lines": [
             {
-              "de": "Besiege auf dem Weg zur Krähenglocke größere Gruppen, wenn du Erfahrung nachholen willst.",
+              "de": "Besiege auf dem Weg zur Glockenkrähe größere Gruppen, wenn du Erfahrung nachholen willst.",
               "hybrid": "Nimm auf dem Weg zum Crowbell größere Packs mit, wenn dir XP fehlen.",
               "en": "Clear larger packs on the way to the Crowbell if you need XP.",
               "id": "xp:a1-hunting-exit",
@@ -3082,6 +2955,9 @@
                 },
                 "en": {
                   "the Crowbell": "term.crowbell"
+                },
+                "de": {
+                  "Glockenkrähe": "term.crowbell"
                 }
               }
             }
@@ -3193,7 +3069,7 @@
           "checkId": "run:hud-8d08656f94b6f9309a697e62"
         },
         {
-          "de": "Erfahrung · größere Gruppen auf dem Weg zur Krähenglocke",
+          "de": "Erfahrung · größere Gruppen auf dem Weg zur Glockenkrähe",
           "hybrid": "XP · größere Packs auf dem Weg zum Crowbell",
           "en": "XP · larger packs on the way to the Crowbell",
           "section": "Tipps",
@@ -3204,6 +3080,9 @@
             },
             "en": {
               "the Crowbell": "term.crowbell"
+            },
+            "de": {
+              "Glockenkrähe": "term.crowbell"
             }
           }
         }
@@ -4785,6 +4664,29 @@
           "tone": "gameplay_title",
           "lines": [
             {
+              "de": "Prüfe vor Graf Geonor deinen Kältewiderstand und rüste eine Saphir-Phiole aus, falls vorhanden.",
+              "hybrid": "Prüfe vor Count Geonor deine Cold Resistance und rüste einen Sapphire Charm aus, falls vorhanden.",
+              "en": "Check your Cold Resistance before Count Geonor and equip a Sapphire Charm if you have one.",
+              "termRefs": {
+                "de": {
+                  "Graf Geonor": "boss.geonor",
+                  "Kältewiderstand": "modifier.cold_resistance",
+                  "Saphir-Phiole": "term.sapphire_charm"
+                },
+                "hybrid": {
+                  "Count Geonor": "boss.geonor",
+                  "Cold Resistance": "modifier.cold_resistance",
+                  "Sapphire Charm": "term.sapphire_charm"
+                },
+                "en": {
+                  "Count Geonor": "boss.geonor",
+                  "Cold Resistance": "modifier.cold_resistance",
+                  "Sapphire Charm": "term.sapphire_charm"
+                }
+              },
+              "id": "tip:a1-geonor-cold"
+            },
+            {
               "de": "Füll deine Lebensflasche auf. Liegst du deutlich unter der Gebietsstufe, nimm vor Geonor größere Gruppen auf den Wallanlagen mit.",
               "hybrid": "Füll deine Life Flask auf. Liegst du deutlich unter der Gebietsstufe, nimm vor Geonor größere Packs in den Manor Ramparts mit.",
               "en": "Refill your life flask. If you are well below the area level, catch up on larger packs in the Manor Ramparts before fighting Geonor.",
@@ -4870,6 +4772,30 @@
               "Akt-1-Endboss": "term.act1_final_boss",
               "Clearfell Encampment": "term.clearfell_camp",
               "Hooded One": "term.hooded_one"
+            }
+          }
+        },
+        {
+          "de": "Vor Graf Geonor · Kältewiderstand prüfen und Saphir-Phiole ausrüsten, falls vorhanden",
+          "hybrid": "Vor Count Geonor · Cold Resistance prüfen und Sapphire Charm ausrüsten, falls vorhanden",
+          "en": "Before Count Geonor · check Cold Resistance and equip a Sapphire Charm if you have one",
+          "section": "Tipps",
+          "id": "tip:a1-geonor-cold",
+          "termRefs": {
+            "de": {
+              "Graf Geonor": "boss.geonor",
+              "Kältewiderstand": "modifier.cold_resistance",
+              "Saphir-Phiole": "term.sapphire_charm"
+            },
+            "hybrid": {
+              "Count Geonor": "boss.geonor",
+              "Cold Resistance": "modifier.cold_resistance",
+              "Sapphire Charm": "term.sapphire_charm"
+            },
+            "en": {
+              "Count Geonor": "boss.geonor",
+              "Cold Resistance": "modifier.cold_resistance",
+              "Sapphire Charm": "term.sapphire_charm"
             }
           }
         },
@@ -18620,6 +18546,97 @@
       ]
     }
   },
+  "beginnerFocusTips": {
+    "devourer-support": {
+      "de": "Wähle für deine meistgenutzte Fertigkeit eine passende Unterstützungsgemme und setze sie ein.",
+      "hybrid": "Wähle für deinen meistgenutzten Skill einen passenden Support Gem und setze ihn ein.",
+      "en": "Choose a suitable Support Gem for the skill you use most and socket it.",
+      "termRefs": {
+        "de": {
+          "Unterstützungsgemme": "term.support_gem"
+        },
+        "hybrid": {
+          "Support Gem": "term.support_gem"
+        },
+        "en": {
+          "Support Gem": "term.support_gem"
+        }
+      }
+    },
+    "identify-items": {
+      "de": "Lass beim Verhüllten alle Gegenstände im Inventar kostenlos identifizieren.",
+      "hybrid": "Lass beim Hooded One alle Items im Inventar kostenlos identifizieren.",
+      "en": "Have the Hooded One identify all the items in your inventory for free.",
+      "termRefs": {
+        "de": {
+          "Verhüllten": "term.hooded_one"
+        },
+        "hybrid": {
+          "Hooded One": "term.hooded_one"
+        },
+        "en": {
+          "Hooded One": "term.hooded_one"
+        }
+      }
+    },
+    "flask-recovery": {
+      "de": "Schau bei Una nach einer Lebensflasche mit teilweise sofortiger Heilung.",
+      "hybrid": "Schau bei Una nach einer Life Flask mit teilweise sofortiger Heilung.",
+      "en": "Check Una’s stock for a Life Flask that applies part of its recovery instantly.",
+      "termRefs": {
+        "de": {
+          "Una": "npc.una",
+          "Lebensflasche": "flask.life"
+        },
+        "hybrid": {
+          "Una": "npc.una",
+          "Life Flask": "flask.life"
+        },
+        "en": {
+          "Una’s": "npc.una",
+          "Life Flask": "flask.life"
+        }
+      }
+    },
+    "salvage-gear": {
+      "de": "Verwerte übrige Waffen und Rüstungen mit Fassungen oder Qualität an der Verwertungswerkbank.",
+      "hybrid": "Verwerte übrige Waffen und Rüstungen mit Sockets oder Quality an der Salvage Bench.",
+      "en": "Salvage spare weapons and armour with sockets or quality at the Salvage Bench.",
+      "termRefs": {
+        "de": {
+          "Verwertungswerkbank": "term.salvage_bench"
+        },
+        "hybrid": {
+          "Salvage Bench": "term.salvage_bench"
+        },
+        "en": {
+          "Salvage Bench": "term.salvage_bench"
+        }
+      }
+    },
+    "geonor-prep": {
+      "de": "Prüfe vor Graf Geonor deinen Kältewiderstand und rüste eine Saphir-Phiole aus, falls vorhanden.",
+      "hybrid": "Prüfe vor Count Geonor deine Cold Resistance und rüste einen Sapphire Charm aus, falls vorhanden.",
+      "en": "Check your Cold Resistance before Count Geonor and equip a Sapphire Charm if you have one.",
+      "termRefs": {
+        "de": {
+          "Graf Geonor": "boss.geonor",
+          "Kältewiderstand": "modifier.cold_resistance",
+          "Saphir-Phiole": "term.sapphire_charm"
+        },
+        "hybrid": {
+          "Count Geonor": "boss.geonor",
+          "Cold Resistance": "modifier.cold_resistance",
+          "Sapphire Charm": "term.sapphire_charm"
+        },
+        "en": {
+          "Count Geonor": "boss.geonor",
+          "Cold Resistance": "modifier.cold_resistance",
+          "Sapphire Charm": "term.sapphire_charm"
+        }
+      }
+    }
+  },
   "townTipPool": {
     "a1-gear-upgrades": {
       "basis": {
@@ -18743,6 +18760,14 @@
       }
     },
     "a1-stash-affinity": {
+      "faqLink": {
+        "id": "stash-tabs",
+        "labels": {
+          "hybrid": "Stash-Tab",
+          "de": "Truhenfach",
+          "en": "stash tab"
+        }
+      },
       "basis": {
         "hybrid": "Rechtsklick auf einen Stash-Tab: Weise ihm eine Affinity für Currency oder Gems zu. Danach sortiert Strg + Linksklick passende Items automatisch dort ein.",
         "de": "Weise einem Truhenfach per Rechtsklick eine Affinität für Währung oder Gemmen zu. Danach sortiert Strg + Linksklick passende Gegenstände automatisch dort ein.",

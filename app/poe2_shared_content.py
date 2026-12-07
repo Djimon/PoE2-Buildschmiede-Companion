@@ -209,7 +209,12 @@ def retired_campaign_record(row):
 
 
 def active_campaign_page(page, base):
-    if page["id"] not in ("a4-kingsmarch", "a4-tavakai"):
+    retired_row = {
+        "a1-clearfell-exit": "run:devourer-support",
+        "a4-kingsmarch": "run:a4-town-interludes",
+        "a4-tavakai": "run:a4-town-interludes",
+    }.get(page["id"])
+    if not retired_row:
         return page
     layouts = {}
     for mode in MODES:
@@ -219,7 +224,7 @@ def active_campaign_page(page, base):
         for section in page["layouts"][mode]:
             rows = []
             for row in section["rows"]:
-                if row["id"] == "run:a4-town-interludes":
+                if row["id"] == retired_row:
                     continue
                 if row["id"] == "route:a4-tavakai" and any(RETIRED_CHAPTER.search(row["text"][lang]) for lang in LANGS):
                     row = updated_rows.get(row["id"], row)

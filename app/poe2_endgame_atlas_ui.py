@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import time
 import tkinter as tk
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from tkinter import ttk
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import quote, urlencode
 import webbrowser
 from poe2_build_art import build_icon
 from poe2_overlay_controls import FlowRow, RoundedSurface, ScrollArrows, detail_action, detail_variant
@@ -16,29 +17,48 @@ from poe2_overlay_theme_art import mix_color
 from poe2_hud_icons import hud_icon
 from poe2_language import area_label, display_label, ui_text
 from poe2_lexicon_ui import LEAGUE_VISUALS, league_visual
+from poe2_overlay_lookup import FARM_GOAL_LEAGUES
 from poe2_r18_features import PALETTE, TERM_CATALOG, TIERS, hud_check_id, term_aliases, term_key, term_matches
 from poe2_regex import LIMIT, query_length
+from poe2_ritual_setup_ui import RitualSetupView
 
 
 ATLAS_TABS = {
     "progression": (("Atlas-Fortschritt", "Atlas-Fortschritt", "Atlas Progression"), "atlas_progression"),
     "quests": (("Atlas-Quests", "Atlas-Quests", "Atlas quests"), "atlas_quests"),
     "tablets": (("Tafeln", "Tablets", "Tablets"), "atlas_tablets"),
-    "tools": (("Werkzeuge", "Werkzeuge", "Tools"), "tools"),
+    "device": (("Kartenapparat", "Map Device", "Map Device"), "endgame"),
 }
 ATLAS_SHORT_TABS = {"progression": ("Fortschritt", "Fortschritt", "Progression"),
-                    "quests": ("Quests", "Quests", "Quests")}
-ATLAS_TOOLS = (
-    (("Build-Planer", "Build Planner", "Build Planner"), "/buildplaner/", "topics/planner-passive.webp", "build"),
-    (("Marktplatz", "Marktplatz", "Marketplace"), "/grundlagen/handel-waehrungsmarkt/?werkzeug=marktplatz", "topics/area-kingsmarch.webp", "currency"),
-    (("Regex", "Regex", "Regex"), "/regex/", "topics/strongbox.webp", "lookup"),
-    (("Affix-Datenbank", "Affix Database", "Affix Database"), "/grundlagen/affixe-modifikatoren/", "topics/gear-sceptre.webp", "modifier"),
-    (("Crafting-Helfer", "Crafting Helper", "Crafting Helper"), "/grundlagen/crafting-basis-itemlevel-affixe/#crafting-helfer", "currency/currency-1f071f03b48ff6c2.webp", "settings"),
-    (("Wegweiser", "Wegweiser", "Site Guide"), "/wegweiser/", "topics/runbook-brand.png", "quest"),
-)
+                    "quests": ("Quests", "Quests", "Quests"),
+                    "device": ("Apparat", "Device", "Device")}
+# The tier path names where each Waystone stage leads.
+STAGE_GOALS = {
+    "early": ("Festung der Wegbereiter", "Precursor Fortress", "Precursor Fortress"),
+    "mid": ("Brennender Monolith", "Burning Monolith", "Burning Monolith"),
+    "late": ("Turm des Ursprungs", "Origin Tower", "Origin Tower"),
+}
+PROGRESSION_QUEST_ANCHORS = ("atlas-precursors.start", "atlas-precursors.western", "atlas-precursors.patriarch")
+# Checkpoint targets as a short value and what it refers to; the full sentence stays the fallback.
+METRIC_SUMMARIES = {
+    "75% each before tougher rolls": ("75 %", ("je Element, vor härteren Mods", "je Element, vor härteren Mods",
+                                               "each, before tougher mods")),
+    "75% each; spare resists for map penalties": ("75 %", ("je Element, mit Reserve für Kartenabzüge",
+                                                           "je Element, mit Reserve für Map-Abzüge",
+                                                           "each, with spare for map penalties")),
+    "75% each; audit penetration and −max res": ("75 %", ("je Element, Durchdringung und −Maximum einrechnen",
+                                                          "je Element, Penetration und −Max Res einrechnen",
+                                                          "each, count penetration and −max res")),
+    "Aim for 0% or better as a gearing target.": ("≥ 0 %", ("als Ausrüstungsziel", "als Gearing-Ziel",
+                                                            "as a gearing target")),
+    "Aim for +30% or better as a gearing target.": ("≥ +30 %", ("als Ausrüstungsziel", "als Gearing-Ziel",
+                                                                "as a gearing target")),
+    "Aim for +50% while gearing and work towards 75%.": ("+50 % → 75 %", ("beim Ausrüsten, dann ausbauen",
+                                                                          "beim Gear-Ausbau, dann ausbauen",
+                                                                          "while gearing, then build up")),
+}
+LOOT_FILTER_CAPTION = ("Stufe für diese Karten", "Stufe für diese Maps", "tier for these maps")
 PROGRESSION_TOPICS = (
-    ("quest", "Nächste Atlasaufgabe", "Next Atlas quest", "gold"),
-    ("targets", "Zielwerte", "Targets", "info"),
     ("entry", "Einstieg", "Getting started", "success"),
     ("advanced", "Für Fortgeschrittene", "For experienced players", "advanced"),
 )
@@ -69,18 +89,42 @@ MASTER_QUEST_ICONS = {
     "atlas-jado": ("#e5c779", "atlas_master_spycraft"),
 }
 DETAIL_LINE_LIMIT = 5
+# A rebuilt page stays covered until Tk has arranged it, at the latest after this time.
+# Freshly created native buttons show the system face colour until Tk draws them.
+ATLAS_COVER_LIMIT_MS = 600
+ATLAS_COVER_POLL_MS = 20
 ATLAS_GLOSSARY_REFS = {
     term_key(name): ident
     for ident, names in (
         ("website.abyssal-depths-troves", ("Abyssal Depths", "Abgründige Tiefen", "Abgründigen Tiefen")),
         ("equipment.precursor_tablet", ("Tablet", "Tablets")),
         ("website.irradiated", ("Irradiated Tablet", "Irradiated Tablets", "Bestrahlte Tafel", "Bestrahlte Tafeln")),
+        ("website.ritual", ("Ritual-Altar", "Ritual-Altäre", "Ritual-Altären", "Ritualaltar", "Ritualaltäre",
+                            "Ritualaltären", "Ritual Altar", "Ritual Altars", "Ritual-Atlas", "Ritual Atlas",
+                            "Ritual-Atlaspunkte", "Ritual Atlas points", "Ritual-Atlasfertigkeit",
+                            "Ritual Atlas passive", "Rituals", "Rituale", "Ritualen")),
         ("website.arbiter-of-ash-lineage", ("Arbiter of Ash", "Richter der Asche")),
         ("website.arbiter-of-divinity-lineage", ("Arbiter of Divinity", "Richter der Göttlichkeit")),
         ("website.the-burning-monolith", ("Brennender Monolith", "Brennenden Monolithen")),
         ("boss.immured-fury", ("Immured Fury", "Fleischgewordener Zorn", "Fleischgewordenen Zorn")),
     )
     for name in names
+}
+RITUAL_STRATEGY_REFS = {
+    **ATLAS_GLOSSARY_REFS,
+    **{term_key(name): ident for ident, names in (
+        ("atlas.ritual-reroll", ("Neuwurf", "Neuwürfe", "Neuwürfen", "zusätzliche Neuwürfe", "zusätzlichen Neuwürfen",
+                                "günstigere Neuwürfe", "günstigeren Neuwürfen", "Neuwurfkosten", "neu würfeln",
+                                "Reroll", "Rerolls", "extra rerolls", "extra-reroll", "Extra-Rerolls", "additional rerolls",
+                                "cheaper rerolls", "günstigeren Rerolls", "reduced reroll cost", "reroll cost",
+                                "Reroll-Kosten", "rerolling")),
+        ("atlas.ritual-deferral", ("Aufbewahren", "aufbewahrst", "aufbewahrt", "günstigeres Aufbewahren", "Aufbewahrungskosten",
+                                  "Defer", "Deferral", "Deferring", "cheaper deferral", "cheaper deferrals",
+                                  "deferrals", "cheaper deferring", "cheaper defer", "defer cost", "günstigerem Aufbewahren",
+                                  "günstigerem Defer", "Bewahre es auf")),
+        ("atlas.ritual-omen", ("Omen", "Omens")),
+        ("atlas.rite-of-the-nameless", ("Ritus", "Rite", "Ritus-Vorschau", "Rite preview")),
+    ) for name in names},
 }
 # Endgame's names also cover quest objects that have no published article of their own.
 ATLAS_TERM_ROLES = {
@@ -106,9 +150,14 @@ ATLAS_TERM_ROLES = {
 }
 ATLAS_LEAGUE_NAMES = {
     "ritual": ("Ritual", "Rituals", "Rituale", "Ritualen", "Ritualgaben",
-               "Ritualaltar", "Ritualaltäre", "Ritualaltären", "Ritualtribut"),
+               "Ritualaltar", "Ritualaltäre", "Ritualaltären", "Ritualtribut",
+               "Ritual Tablet", "Ritual Tablets", "Ritual Precursor Tablet", "Ritual-Tafel", "Ritual-Tafeln",
+               "Ritualtafel", "Ritualtafeln", "Ritual-Altar", "Ritual-Altäre", "Ritual-Altären",
+               "Ritual Altar", "Ritual Altars", "Ritual Atlas", "Ritual-Atlas", "Ritual-Atlaspunkte",
+               "Ritual Atlas points", "Ritual Atlas passive", "Ritual-Atlasfertigkeit"),
     "abyss": ("Abyss", "Abysses", "Abgrund", "Abgründe", "Abgründen",
-              "Abyssal Depths", "Abgründige Tiefen", "Abgründigen Tiefen"),
+              "Abyssal Depths", "Abgründige Tiefen", "Abgründigen Tiefen", "Abyss Tablet", "Abyss Tablets",
+              "Abgrund-Tafel", "Abgrund-Tafeln", "Abgrundtafel", "Abgrundtafeln"),
     "breach": ("Breach", "Breaches", "Riss", "Risse", "Rissen", "Risses"),
     "delirium": ("Delirium", "Delirious", "Deliriumspiegel", "Deliriumspiegels",
                  "deliriöse", "deliriösen"),
@@ -168,6 +217,7 @@ FARM_STRATEGY_ART = {
     "sustain": (WAYSTONE_ART, "atlas_progression"),
     "xp": (TABLET_ART, "atlas_tablets"),
     "jackpot": ("atlas/tablet-overseer.webp", "atlas_tablets"),
+    "ritual-farming": ("topics/ritual.webp", "ritual"),
 }
 FARM_GOAL_ART = {
     "site-waystones": (WAYSTONE_ART, "atlas_progression"),
@@ -177,7 +227,52 @@ FARM_GOAL_ART = {
     "jackpot": ("atlas/tablet-overseer.webp", "atlas_tablets"),
     "danger": (WAYSTONE_ART, "atlas_progression"),
 }
-FARM_GOAL_LEAGUES = {"site-omens": "ritual", "site-depths": "abyss", "site-breach": "breach"}
+# Map Device goal -> stash search, Tablet type, curated affix and the matching strategy in the Atlas data.
+DEVICE_GOALS = (
+    ("site-waystones", "irradiated", "waystone-quantity", "sustain"),
+    ("site-xp", "irradiated", "experience", "xp"),
+    ("site-omens", "ritual", "ritual-omens", "jackpot"),
+    ("site-depths", "abyss", None, "jackpot"),
+    ("site-breach", "breach", "breach-packs", "jackpot"),
+)
+# Only facts the Atlas data states: shared map, uses, empty slots and Irradiation.
+TABLET_RULES_TITLE = ("So greifen die Tafeln ineinander", "So greifen die Tablets ineinander",
+                      "How Tablets work together")
+TABLET_RULES = (
+    ("Alle eingelegten Tafeln wirken auf dieselbe Karte. Jede bringt ihre eigenen Affixe mit.",
+     "Alle eingelegten Tablets wirken auf dieselbe Map. Jedes bringt seine eigenen Affixe mit.",
+     "Every placed Tablet affects the same map and brings its own affixes."),
+    ("Gleiche Tafeln bündeln eine Mechanik. Eine andere Tafel im freien Platz bringt eine zweite Ertragsquelle.",
+     "Gleiche Tablets bündeln eine Mechanik. Ein anderes Tablet im freien Slot bringt eine zweite Ertragsquelle.",
+     "Matching Tablets stack one mechanic. A different Tablet in a free slot adds a second source of rewards."),
+    ("Eine Quelle für Bestrahlung gibt +1 Monsterstufe. Weitere Bestrahlte Tafeln lohnen sich für ihre Affixe.",
+     "Eine Irradiation-Quelle gibt +1 Monster Level. Weitere Irradiated Tablets lohnen sich für ihre Affixe.",
+     "One source of Irradiation gives +1 monster level. Extra Irradiated Tablets are worth it for their affixes."),
+    ("Jede eingelegte Tafel verbraucht beim Öffnen der Karte normalerweise eine Nutzung.",
+     "Jedes eingelegte Tablet verbraucht beim Öffnen der Map normalerweise eine Nutzung.",
+     "Each placed Tablet normally spends one use when the map opens."),
+    ("Jeder leere Platz trägt zu zufälligen Liga-Begegnungen bei, auch ein gesperrter.",
+     "Jeder leere Slot trägt zu zufälligem League-Content bei, auch ein gesperrter.",
+     "Each empty slot, including a locked one, adds to random league content."),
+)
+DEVICE_TEXT = {
+    "intro": ("Wähle ein Farmziel und die Zahl der Mods auf deinem Wegstein. Die Plätze zeigen, welche Tafel hineingehört.",
+              "Wähle ein Farmziel und die Zahl der Mods auf deinem Waystone. Die Slots zeigen, welches Tablet hineingehört.",
+              "Pick a farming goal and the number of modifiers on your Waystone. The slots show which Tablet goes in."),
+    "goal": ("Farmziel", "Farmziel", "Farming goal"),
+    "mods": ("Mods auf dem Wegstein", "Mods auf dem Waystone", "Waystone modifiers"),
+    "city": ("Stadtkarte ab Gebietsstufe 75 · Industrielle Fortschritte",
+             "City Map ab Area Level 75 · Industrial Improvements",
+             "City map, area level 75+ · Industrial Improvements"),
+    "slots": ("Tafelplätze", "Tablet-Slots", "Tablet slots"),
+    "locked": ("Gesperrt\nfrei ab {mods} Mods", "Gesperrt\nfrei ab {mods} Mods", "Locked\nopens at {mods} mods"),
+    "city_slot": ("Stadtkarte\nIndustrielle Fortschritte", "City Map\nIndustrial Improvements",
+                  "City map\nIndustrial Improvements"),
+    "city_needs": ("Stadtkarte\nbraucht {count} reguläre Plätze", "City Map\nbraucht {count} reguläre Slots",
+                   "City map\nneeds {count} regular slots"),
+    "strategy": ("Strategie", "Strategie", "Strategy"),
+    "affixes": ("Affixe dieser Tafel", "Affixe dieses Tablets", "This Tablet's affixes"),
+}
 
 
 def atlas_text(data, value, language):
@@ -189,7 +284,8 @@ class EndgamePanel(tk.Frame):
                  make_font=None, on_view_change=None, fit_height=None,
                  get_language=None, on_check=None, term_tips=None, scale_pixels=None, *,
                  embedded_navigation=True, on_tab_select=None,
-                 make_card=None, card_fill=None, set_card_colors=None, layout_delay=None):
+                 make_card=None, card_fill=None, set_card_colors=None, layout_delay=None,
+                 allow_experimental=None):
         super().__init__(parent, bg=palette["bg"], bd=0, highlightthickness=0)
         self.path = path
         self.palette = palette
@@ -210,11 +306,17 @@ class EndgamePanel(tk.Frame):
         self.fit_job = None
         self.layout_delay = layout_delay or (lambda: 0)
         self.layout_pending = 0
+        self.cover = None
+        self.cover_job = None
+        self.cover_deadline = 0
+        self.cover_signature = None
+        self.cover_stable = 0
         self.scroll_target_job = None
         self.copy_feedback_jobs = {}
         self.on_view_change = on_view_change
         self.fit_height = fit_height
         self.get_language = get_language or (lambda: "hybrid")
+        self.allow_experimental = allow_experimental or (lambda: False)
         self.on_check = on_check
         self.term_tips = term_tips
         self.term_colors = {**PALETTE, "blue": palette["info"], "info": palette["info"],
@@ -234,7 +336,9 @@ class EndgamePanel(tk.Frame):
         self.tab = "progression"
         self.encounter = None
         self.stage_index = 0
-        self.progression_topic = ""
+        self.progression_topic = "entry"
+        self.progression_quest_open = True
+        self.progression_quest_card = None
         self.guide_sections = {}
         self.guide_section_index = ""
         self.quest_index = 0
@@ -252,9 +356,14 @@ class EndgamePanel(tk.Frame):
         self.progression_cards = []
         self.quest_categories = {}
         self.card_grids = []
-        self.detail_rules = []
         self.detail_backgrounds = {}
+        # Detail blocks without a painted line background: the colour-key HUD shades them from behind.
+        self.detail_surfaces = {}
+        # Text insets of the open detail block, how deep blocks nest and the tags of the innermost one.
         self.detail_inset = 0
+        self.detail_right = 0
+        self.detail_depth = 0
+        self.detail_tag_names = None
         self.tablet_goal_index = ""
         self.reader_surface = self.palette["bg"]
         self.quest_preview = None
@@ -267,7 +376,18 @@ class EndgamePanel(tk.Frame):
         self.tablet_query = ""
         self.tablet_affix_note = None
         self.preset_index = None
+        self.ritual_setup = RitualSetupView()
         self.regex_index = None
+        self.device_goal = "site-waystones"
+        self.device_mods = 3
+        self.device_city = False
+        self.device_goal_cards = []
+        self.device_mod_cards = []
+        self.device_city_card = None
+        self.device_slot_cards = []
+        self.stage_cards = []
+        self.metric_frame = None
+        self.deferred_switch = None
         self.page = 0
         self.focus_title = None
         self.lower_tiers = False
@@ -284,23 +404,27 @@ class EndgamePanel(tk.Frame):
         self.nav = tk.Frame(self, bg=self.palette["bg"])
         self.nav.columnconfigure(tuple(range(len(ATLAS_TABS))), weight=1, uniform="atlas-tabs")
         if self.embedded_navigation:
-            self.nav.pack(fill="x", pady=(px(4), px(4)))
+            self.nav.pack(fill="x", pady=(0, self.block_gap))
         self.selectors = tk.Frame(self, bg=self.palette["bg"])
         self.controls = tk.Frame(self, bg=self.palette["bg"])
         self.controls.columnconfigure(0, weight=1)
         self.controls.pack(side="bottom", fill="x", pady=(0, px(5)))
-        self.control_buttons = FlowRow(self.controls, bg=self.palette["bg"], gap=px(3))
+        self.control_buttons = FlowRow(self.controls, bg=self.palette["bg"], gap=self.tile_gap)
         self.control_buttons.grid(row=0, column=0, sticky="nsew")
         display = tk.Frame(self, bg=self.palette["bg"])
-        display.pack(fill="both", expand=True, pady=(0, px(4)))
+        display.pack(fill="both", expand=True)
+        # Two distances only: blocks stand one block gap apart, tiles in a grid one tile gap.
+        # Every line ends with the block gap, so the next block needs no space of its own.
         self.text = tk.Text(
             display, bg=self.palette["bg"], fg=self.palette["text"], font=self.make_font(self.ui_font, 10),
             relief="flat", bd=0, highlightthickness=0, takefocus=False, wrap="word",
-            width=1, height=1, padx=0, pady=px(3), spacing2=px(2), spacing3=px(4), cursor="arrow",
+            width=1, height=1, padx=0, pady=0, spacing1=0, spacing2=px(2), spacing3=self.block_gap,
+            cursor="arrow",
         )
+        # A heading introduces what follows it.
         self.text.tag_configure("heading", foreground=self.palette["gold"],
                                 font=self.make_font(self.title_font, 12, "bold"),
-                                spacing1=px(7), spacing3=px(6))
+                                spacing1=0, spacing3=self.tile_gap)
         self.text.tag_configure("variant-heading", tabstyle="wordprocessor")
         self.text.tag_configure("value", foreground=self.palette["info"], font=self.make_font(self.ui_font, 10, "bold"))
         self.text.tag_configure("muted", foreground=self.palette["muted"], font=self.make_font(self.ui_font, 9))
@@ -311,9 +435,10 @@ class EndgamePanel(tk.Frame):
                                 spacing1=px(3), spacing3=px(5))
         self.text.tag_configure("list", lmargin2=px(17))
         self.text.tag_configure("task", lmargin2=px(17))
-        self.text.tag_configure("quest-step", lmargin1=px(27), lmargin2=px(27), spacing3=px(3))
+        self.text.tag_configure("quest-step", lmargin1=px(27), lmargin2=px(27))
+        # The progress line labels the steps below it.
         self.text.tag_configure("quest-meta", lmargin1=px(10), lmargin2=px(10), rmargin=px(10),
-                                spacing1=px(4), spacing3=px(6), font=self.make_font(self.ui_font, 9))
+                                spacing1=0, spacing3=self.tile_gap, font=self.make_font(self.ui_font, 9))
         self.text.tag_configure("atlas-term", underline=False)
         if self.term_tips:
             self.text.lexicon_at_point = self._lexicon_at
@@ -321,8 +446,12 @@ class EndgamePanel(tk.Frame):
         for kind, color in self.term_colors.items():
             self.text.tag_configure("item_" + kind, foreground=color)
         self.text.bindtags((str(self.text), str(self.winfo_toplevel()), "all"))
-        self.text.tag_configure("card-grid", spacing1=px(1), spacing3=px(2))
-        self.text.tag_configure("detail-rule", font=(self.ui_font, -1), spacing1=px(1), spacing3=px(2))
+        self.text.tag_configure("card-grid", spacing1=0)
+        # Closes a detail block: its padding stays on the surface, the block gap follows outside it.
+        self.text.tag_configure("block-gap", spacing1=0, spacing2=0)
+        # "attached" and "gap-after" are raised above every block tag where used:
+        # a card and the content it opens, a closing note.
+        self._configure_gaps()
         self.text.tag_configure("atlas-query", font=self.make_font("Consolas", 9, "bold"))
         self.text.tag_configure("atlas-affix-title", font=self.make_font(self.ui_font, 10, "bold"))
         self.text.bind("<Configure>", self._fit_card_grids, add="+")
@@ -362,8 +491,6 @@ class EndgamePanel(tk.Frame):
         self.text.tag_configure("quest-meta", foreground=self.palette["muted"], font=self.make_font(body_family, 9))
         self.text.tag_configure("atlas-query", foreground=theme.accent, font=self.make_font("Consolas", 9, "bold"))
         self.text.tag_configure("atlas-affix-title", font=self.make_font(body_family, 10, "bold"))
-        self.text.tag_configure("detail-rule", spacing1=self.px(2 if roomy else 1),
-                                spacing3=self.px(5 if roomy else 2))
         self.text.tag_configure("value", foreground=info)
         self.text.tag_configure("warning", foreground=danger)
         self.text.tag_configure("response", foreground=success, font=self.make_font(body_family, 10, "bold"))
@@ -414,8 +541,39 @@ class EndgamePanel(tk.Frame):
         if isinstance(parent, FlowRow):
             parent.reflow()
         elif parent is not self.text:
-            button.pack(side="left", padx=(0, 4))
+            button.pack(side="left", padx=(0, self.tile_gap),
+                        pady=(0, self.block_gap) if parent is self.selectors else 0)
         return button
+
+    @property
+    def block_gap(self):
+        """Space between blocks: cards, rows, text fields and the selector rows. The same as in the Build Guide."""
+        return self.px(9)
+
+    @property
+    def tile_gap(self):
+        """Space between tiles of one grid, and between a card and the content it opens."""
+        return self.px(4)
+
+    def _configure_gaps(self):
+        """Line gaps follow the current HUD scale, which is only known once the HUD is shown."""
+        key = self.px(100), self.ui_font
+        if getattr(self, "gap_key", None) == key:
+            return
+        self.gap_key = key
+        text, block, tile = self.text, self.block_gap, self.tile_gap
+        text.configure(spacing3=block)
+        for tag in ("heading", "quest-meta", "attached"):
+            text.tag_configure(tag, spacing3=tile)
+        for tag in ("card-grid", "gap-after"):
+            text.tag_configure(tag, spacing3=block)
+        # The spacer line after a detail block counts its own height towards the block gap.
+        font = (self.ui_font, -1)
+        line = int(self.tk.call("font", "metrics", font, "-linespace"))
+        text.tag_configure("block-gap", font=font, spacing3=max(0, block - line))
+        self.control_buttons.gap = tile
+        if self.nav.winfo_manager() == "pack":
+            self.nav.pack_configure(pady=(0, block))
 
     def _render_tabs(self):
         language = self.get_language()
@@ -430,7 +588,7 @@ class EndgamePanel(tk.Frame):
         labels_and_weights = []
         for column, (tab, (labels, icon)) in enumerate(ATLAS_TABS.items()):
             selected = self.tab == tab
-            color = palette["text"] if tab == "tools" and not selected else self.tab_colors.get(tab, palette["gold"])
+            color = self.tab_colors.get(tab, palette["gold"])
             label = display_label(labels, language)
             short = display_label(ATLAS_SHORT_TABS.get(tab, labels), language)
             labels_and_weights.append((label, short, "bold" if selected else "normal"))
@@ -444,8 +602,9 @@ class EndgamePanel(tk.Frame):
         self._fit_tab_labels(labels_and_weights)
 
     def _column_gap(self, index, columns):
-        gap = self.px(2)
-        return (gap if index else 0, gap if index + 1 < columns else 0)
+        """Neighbouring tiles stand one tile gap apart, the outer edges stay flush with the reader."""
+        half = self.tile_gap // 2
+        return (half if index else 0, half if index + 1 < columns else 0)
 
     def _fit_tab_labels(self, labels_and_weights):
         buttons = tuple(self.tab_buttons)
@@ -530,10 +689,10 @@ class EndgamePanel(tk.Frame):
         icon = build_icon(heading, art, self.px(25)) or hud_icon(heading, fallback, self.px(22), color)
         heading.configure(image=icon)
         heading.icon = icon
-        heading.pack(fill="x", pady=(0, self.px(4)))
+        heading.pack(fill="x", pady=(0, self.tile_gap))
 
     def _card_button(self, parent, label, color, selected, command, art=None, fallback=None, *,
-                     nav=False, centered=False, number=None, color_label=False, roomy=False):
+                     nav=False, centered=False, number=None, color_label=False, roomy=False, bold=None):
         p = self.palette
         background = p["active"] if selected else p["control"]
         if selected and nav:
@@ -547,7 +706,8 @@ class EndgamePanel(tk.Frame):
         ink = color if color_label else p["text"]
         padding_y = 9 if roomy else 4 if nav else 5
         button = tk.Button(surface.body, text=label, command=command, width=1,
-                           font=self.make_font(self.ui_font, 9 if nav else 10, "bold" if selected else "normal"),
+                           font=self.make_font(self.ui_font, 9 if nav else 10,
+                                               "bold" if (selected if bold is None else bold) else "normal"),
                            anchor=align, justify="center" if nav or centered else "left",
                            compound="top" if nav else "left", padx=self.px(3 if nav else 7),
                            pady=self.px(padding_y), fg=ink, bg=surface.fill,
@@ -592,12 +752,9 @@ class EndgamePanel(tk.Frame):
         if header_width != self.variant_heading_width:
             self.variant_heading_width = header_width
             self.text.tag_configure("variant-heading", tabs=(max(1, header_width - 2 * self.px(10)), "right"))
-        for rule, inset in self.detail_rules:
-            rule_width = max(1, header_width - 2 * inset)
-            if rule.winfo_exists() and int(rule["width"]) != rule_width:
-                rule.configure(width=rule_width)
         for frame, columns, buttons in self.card_grids:
-            grid_width = max(1, header_width - 2 * getattr(frame, "detail_inset", 0))
+            left = getattr(frame, "detail_inset", 0)
+            grid_width = max(1, header_width - left - getattr(frame, "detail_right", left))
             if not frame.winfo_exists() or getattr(frame, "card_width", None) == grid_width:
                 continue
             frame.card_width = grid_width
@@ -611,7 +768,8 @@ class EndgamePanel(tk.Frame):
                 button_inset = self.px(20) + getattr(button, "row_indent", 0)
                 if badge is not None:
                     button_inset += badge.winfo_reqwidth() + self.px(5)
-                wrap = max(1, cell - button_inset - (icon.width() if icon else 0))
+                icon_width = icon.width() if icon and button.cget("compound") != "top" else 0
+                wrap = max(1, cell - button_inset - icon_width)
                 if button.winfo_pixels(button["wraplength"]) != wrap:
                     button.configure(wraplength=wrap)
 
@@ -624,30 +782,45 @@ class EndgamePanel(tk.Frame):
         columns = len(choices)
         frame = tk.Frame(self.selectors, bg=self.palette["bg"])
         frame.columnconfigure(tuple(range(columns)), weight=1, uniform="atlas-choices")
-        frame.pack(fill="x", pady=(0, self.px(4)))
+        frame.pack(fill="x", pady=(0, self.block_gap))
         buttons = []
         for position, choice in enumerate(choices):
             row, column = divmod(position, columns)
             surface, button = self._card_button(frame, *choice, centered=True, color_label=color_labels)
-            surface.grid(row=row, column=column, sticky="nsew", padx=self._column_gap(column, columns), pady=self.px(2))
+            surface.grid(row=row, column=column, sticky="nsew", padx=self._column_gap(column, columns),
+                         pady=(self.tile_gap if row else 0, 0))
             buttons.append(button)
         self._wrap_grid_buttons(frame, columns, buttons)
         return buttons
 
-    def _text_cards(self, choices, columns, *, inset=0, roomy=False):
+    def _text_cards(self, choices, columns, *, inset=0, roomy=False, stacked=False, bold=None):
         frame = tk.Frame(self.text, bg=self.text["bg"])
-        frame.detail_inset = inset
+        frame.detail_inset, frame.detail_right = self.detail_inset + inset, self.detail_right + inset
         buttons = []
         for position, choice in enumerate(choices):
             row, column = divmod(position, columns)
-            surface, button = self._card_button(frame, *choice, roomy=roomy)
+            surface, button = self._card_button(frame, *choice, roomy=roomy, centered=stacked, bold=bold)
+            if stacked:
+                button.configure(compound="top", pady=self.px(7))
             surface.grid(row=row, column=column, sticky="nsew",
-                         padx=self._column_gap(column, columns), pady=(0, self.px(4)))
+                         padx=self._column_gap(column, columns), pady=(self.tile_gap if row else 0, 0))
             buttons.append(button)
         self.card_grids.append((frame, columns, buttons))
-        self.text.window_create("end", window=frame, padx=inset)
-        self.text.insert("end", "\n", "card-grid")
+        self._embed_line(frame, padx=inset)
         return buttons
+
+    def _embed_line(self, window, *, padx=0, align="center"):
+        """An embedded grid or row on a line of its own, tagged as a whole so the block gap follows it."""
+        start = self.text.index("end-1c")
+        self.text.window_create("end", window=window, padx=padx, align=align)
+        self.text.insert("end", "\n")
+        self.text.tag_add("card-grid", start, "end-1c")
+
+    def _attach_next(self):
+        """The content a card opens follows it at the tile gap instead of the block gap."""
+        line = self.text.index("end-1c -1 lines")
+        self.text.tag_add("attached", f"{line} linestart", "end-1c")
+        self.text.tag_raise("attached")
 
     def _guide_section(self, scope, key, title, tone, show, *, default=""):
         expanded = self.guide_sections.get(scope, default) == key
@@ -660,45 +833,50 @@ class EndgamePanel(tk.Frame):
         if expanded and label == self.focus_title:
             self.guide_section_index = self.text.index("end-1c")
         card = (label + ("  ▾" if expanded else "  ▸"), tone, expanded, toggle)
-        self._text_cards((card,), 1, inset=self.px(10))
+        self._text_cards((card,), 1)
         if expanded:
-            with self._detail_block(tone, nested=True, close_rule=False):
+            self._attach_next()
+            with self._detail_block(tone):
                 show()
 
-    def _detail_rule(self, inset, color):
-        start = self.text.index("end-1c")
-        rule = tk.Frame(self.text, width=1, height=max(1, self.px(1)), bg=color)
-        self.detail_rules.append((rule, inset))
-        self.text.window_create("end", window=rule, padx=inset)
-        self.text.insert("end", "\n")
-        self.text.tag_add("detail-rule", start, "end-1c")
+    def _detail_padding(self):
+        return self.px(12 if self.roomy else 10)
 
-    def _detail_tags(self, inset):
-        block, continued = f"detail-block-{inset}", f"detail-list-{inset}"
-        self.text.tag_configure(block, lmargin1=inset, lmargin2=inset, rmargin=inset,
+    def _detail_tags(self, left, right):
+        pad = self._detail_padding()
+        block, continued = f"detail-block-{left}-{right}", f"detail-list-{left}"
+        self.text.tag_configure(block, lmargin1=left + pad, lmargin2=left + pad, rmargin=right + pad,
                                 spacing1=self.px(5 if self.roomy else 3), spacing2=self.px(3 if self.roomy else 2),
                                 spacing3=self.px(6 if self.roomy else 4))
-        self.text.tag_configure(continued, lmargin2=inset + self.px(17))
+        self.text.tag_configure(continued, lmargin2=left + pad + self.px(17))
         return block, continued
 
     @contextmanager
-    def _detail_block(self, tone, *, nested=False, close_rule=True):
+    def _detail_block(self, tone, *, indent=0):
+        """A free text field on its own translucent surface, flush with the cards around it, without rules.
+
+        ``indent`` lines the block up with a card that starts further in, such as a quest step.
+        """
         p = self.palette
-        previous = self.detail_inset
-        surface_inset = self.px(16 if nested else 6)
-        self.detail_inset = inset = surface_inset + self.px(10 if self.roomy else 6)
-        edge = mix_color(p["edge"], tone, .42) if self.color_headings or self.tint_sections else p["edge"]
-        self._detail_rule(inset, edge)
+        previous = self.detail_inset, self.detail_right, self.detail_tag_names
+        left, right = indent, 0
+        block, continued = self._detail_tags(left, right)
+        pad = self._detail_padding()
+        self.detail_inset, self.detail_right = left + pad, right + pad
+        self.detail_tag_names = block, continued
         start = self.text.index("end-1c")
-        block, continued = self._detail_tags(inset)
-        fill = mix_color(p["control"], tone, .06) if self.tint_sections else p["control"]
-        fill = self.card_fill(fill)
+        color = mix_color(p["control"], tone, .06) if self.tint_sections else p["control"]
+        fill = self.card_fill(color)
         self.text.tag_configure(block, background=fill if fill != self.text["bg"] else "")
         if fill != self.text["bg"]:
-            self.detail_backgrounds[block] = surface_inset
+            self.detail_backgrounds[block] = (left, right)
+        else:
+            self.detail_surfaces[block] = (left, right, color)
+        self.detail_depth += 1
         try:
             yield
         finally:
+            self.detail_depth -= 1
             end = self.text.index("end-1c")
             self.text.tag_add(block, start, end)
             for tag in ("list", "task"):
@@ -706,33 +884,69 @@ class EndgamePanel(tk.Frame):
                 while span := self.text.tag_nextrange(tag, cursor, end):
                     self.text.tag_add(continued, *span)
                     cursor = span[1]
-            if close_rule:
-                self._detail_rule(inset, p["edge"])
-            self.detail_inset = previous
+            if self.text.compare(start, "<", end):
+                # The first and last line carry the padding of the surface, above every block tag.
+                edge = self.px(8 if self.roomy else 6)
+                self.text.tag_configure("detail-first", spacing1=edge)
+                self.text.tag_configure("detail-last", spacing3=edge)
+                self.text.tag_add("detail-first", start, f"{start} lineend +1c")
+                self.text.tag_add("detail-last", f"{end} -1 lines linestart", end)
+                self.text.tag_raise("detail-first")
+                self.text.tag_raise("detail-last")
+            if not self.detail_depth:
+                self.text.insert("end", "\n", "block-gap")
+            self.detail_inset, self.detail_right, self.detail_tag_names = previous
 
-    def _metric_cards(self, checkpoints):
+    def _metric_tile(self, name, value, language):
+        if summary := METRIC_SUMMARIES.get(value):
+            number, caption = summary
+            return name, number.replace(" %", "%") if language == "en" else number, display_label(caption, language)
+        if name == "Loot Filter Stage":
+            return name, self._text(value), display_label(LOOT_FILTER_CAPTION, language)
+        return name, "", self._text(value)
+
+    def _metric_cards(self, tiles):
+        """Targets as tiles: the name, a short value and what it refers to."""
+        px = self.px
         color = self.tab_colors.get("progression", self.palette["info"])
         raw = mix_color(self.palette["control"], color, .10) if self.tint_sections else self.palette["control"]
         surface = self.card_fill(raw)
         frame = tk.Frame(self.text, bg=self.text["bg"])
-        frame.detail_inset = self.detail_inset
+        frame.detail_inset, frame.detail_right = self.detail_inset, self.detail_right
+        value_font = self.make_font(self.ui_font, 12, "bold")
+        name_font = self.make_font(self.ui_font, 9, "bold")
+        widest = max(self._widest_word(name_font, [self._text(name) for name, _, _ in tiles]),
+                     self._widest_word(value_font, [value for _, value, _ in tiles]))
+        width = self.text.winfo_width()
+        width = width if width > 1 else max(self.winfo_width(), self.px(270))
+        columns = len(tiles)
+        while columns > 1 and width // columns - px(20) < widest:
+            columns -= 1
         labels = []
-        for column, (name, value) in enumerate(checkpoints):
+        for position, (name, value, caption) in enumerate(tiles):
+            row, column = divmod(position, columns)
+            last = position == len(tiles) - 1 and column == 0 and columns > 1
             card = tk.Frame(frame, bg=surface)
             card.card_backdrop_color = raw
-            card.grid(row=0, column=column, sticky="nsew", padx=self._column_gap(column, len(checkpoints)))
+            card.grid(row=row, column=column, columnspan=columns if last else 1, sticky="nsew",
+                      padx=self._column_gap(column, columns), pady=(self.tile_gap if row else 0, 0))
             title = tk.Label(card, text=self._text(name), bg=surface,
                              fg=color if self.color_headings else self.palette["text"], anchor="w", justify="left",
-                             font=self.make_font(self.ui_font, 9, "bold"))
-            body = tk.Label(card, text=self._text(value), bg=surface,
-                            fg=self.palette["text"], anchor="w", justify="left",
+                             font=name_font)
+            title.pack(fill="x", padx=px(6), pady=(px(5), px(1)))
+            labels.append(title)
+            if value:
+                number = tk.Label(card, text=value, bg=surface, fg=self.palette["info"], anchor="w", justify="left",
+                                  font=value_font)
+                number.pack(fill="x", padx=px(6))
+                labels.append(number)
+            body = tk.Label(card, text=caption, bg=surface, fg=self.palette["text"], anchor="w", justify="left",
                             font=self.make_font(self.ui_font, 9))
-            title.pack(fill="x", padx=self.px(6), pady=(self.px(5), self.px(2)))
-            body.pack(fill="x", padx=self.px(6), pady=(0, self.px(6)))
-            labels.extend((title, body))
-        self.card_grids.append((frame, len(checkpoints), labels))
-        self.text.window_create("end", window=frame)
-        self.text.insert("end", "\n", "card-grid")
+            body.pack(fill="x", padx=px(6), pady=(px(1), px(6)))
+            labels.append(body)
+        self.metric_frame = frame
+        self.card_grids.append((frame, columns, labels))
+        self._embed_line(frame)
         self._fit_card_grids()
 
     def _dropdown(self, label, field, names, parent=None, *, index=None, on_change=None):
@@ -749,7 +963,7 @@ class EndgamePanel(tk.Frame):
         if isinstance(parent, FlowRow):
             parent.reflow()
         else:
-            cell.pack(fill="x")
+            cell.pack(fill="x", pady=(0, self.tile_gap) if parent is self.selectors else 0)
 
     def _text(self, value):
         return atlas_text(self.data or {}, value, self.get_language())
@@ -769,7 +983,8 @@ class EndgamePanel(tk.Frame):
         return checkbox
 
     def _line(self, value="", tag=None, *, task=None, label="", label_tag="decision",
-              label_separator=" · ", checkable=True, check_color=None, card=False, color_terms=True):
+              label_separator=" · ", checkable=True, check_color=None, card=False, color_terms=True,
+              glossary=True):
         base_tag = tag or ()
         line_start = self.text.index("end-1c linestart")
         if label:
@@ -783,35 +998,51 @@ class EndgamePanel(tk.Frame):
         value = self._text(value)
         if check:
             value = value.removeprefix("•  ")
-        self._write_prose(value, tag, color_terms=color_terms)
+        self._write_prose(value, tag, color_terms=color_terms, glossary=glossary)
         self.text.insert("end", "\n", base_tag)
         if card:
             self.text.tag_add("atlas-card-line", line_start, "end-1c")
         if check:
             self.text.tag_add("task", line_start, "end-1c")
 
-    def _write_prose(self, value, tag, *, color_terms=True):
+    def _write_prose(self, value, tag, *, color_terms=True, glossary=True):
         origin = self.text.index("end-1c")
         self.text.insert("end", value, tag or ())
         if not value or tag == "atlas-query":
             return
         roles = list(term_matches(value, atlas_term_roles(self.get_language())))
+        roles.extend(term_matches(value, ATLAS_LEAGUE_ROLES))
         scoped_names = tuple(term_matches(value, ATLAS_TERM_ROLES))
-        if self.term_tips:
-            for start, end, entry in self.term_tips.term_entries(value, ATLAS_GLOSSARY_REFS):
+        if self.term_tips and glossary:
+            references = ATLAS_GLOSSARY_REFS
+            if self.tab == "tablets" and self.tablet_view == "presets" and self.preset_index is not None:
+                if self.data["tablets"]["presets"][self.preset_index]["id"] == "ritual-farming":
+                    references = RITUAL_STRATEGY_REFS
+            for start, end, entry in self.term_tips.term_entries(value, references, prefer_longer_inferred=True):
                 if any(left <= start and end <= right and (start, end) != (left, right)
                        for left, right, _ in scoped_names):
                     continue
                 first, last = f"{origin}+{start}c", f"{origin}+{end}c"
                 self.text.tag_add("atlas-term", first, last)
                 self.text.tag_add(f'lexicon:{entry["id"]}', first, last)
-                if not any(start < right and end > left for left, right, _ in roles):
-                    roles.append((start, end, entry.get("role")))
+                role = next((role for left, right, role in scoped_names if start <= left and right <= end),
+                            entry.get("role"))
+                if role in self.term_colors and not any(left == start and right == end for left, right, _ in roles):
+                    # The definition can describe a full phrase whose individual words have their own colours.
+                    roles = [span for span in roles if not (start <= span[0] and span[1] <= end)]
+                    roles.append((start, end, role))
         if color_terms and not (tag and tag.startswith("item_")):
-            roles.extend(term_matches(value, ATLAS_LEAGUE_ROLES))
             for start, end, role in roles:
                 if role in self.term_colors:
                     self.text.tag_add(f"item_{role}", f"{origin}+{start}c", f"{origin}+{end}c")
+
+    def scroll_pixels(self, pixels):
+        """Scroll the reader and move its drawn underlines and gutters in the same pass, not one frame later."""
+        self.text.yview_scroll(pixels, "pixels")
+        if self.reader_decoration_job is not None:
+            self.after_cancel(self.reader_decoration_job)
+            self.reader_decoration_job = None
+        self._draw_reader_decoration()
 
     def set_term_tooltips(self, enabled):
         self.term_underlines_enabled = bool(enabled)
@@ -827,15 +1058,17 @@ class EndgamePanel(tk.Frame):
         self._draw_detail_gutters()
         self._draw_term_underlines()
 
-    def _visible_detail_spans(self):
+    def _visible_detail_spans(self, blocks=None):
+        """(left, right, top, bottom) of the visible detail blocks, by default those with a painted background."""
         text = self.text
-        if not (self.detail_backgrounds and text.winfo_viewable()):
+        blocks = self.detail_backgrounds if blocks is None else blocks
+        if not (blocks and text.winfo_viewable()):
             return
         height = text.winfo_height()
         edge = text.winfo_pixels(text["pady"]) + text.winfo_pixels(text["highlightthickness"])
         top = text.index("@0,0 display linestart")
         bottom = text.index(f"@0,{height - 1} display lineend +1c")
-        for tag, inset in self.detail_backgrounds.items():
+        for tag, (left, right) in blocks.items():
             ranges = text.tag_ranges(tag)
             for start, stop in zip(ranges[::2], ranges[1::2]):
                 if text.compare(stop, "<=", top):
@@ -847,7 +1080,14 @@ class EndgamePanel(tk.Frame):
                 y1 = max(edge, first[1]) if first else edge
                 y2 = min(height - edge, last[1] + last[3]) if last else height - edge
                 if y1 < y2:
-                    yield inset, y1, y2
+                    yield left, right, y1, y2
+
+    def backdrop_surfaces(self):
+        """Visible detail blocks a see-through reader needs shaded from behind: (x1, y1, x2, y2, colour)."""
+        width = self.text.winfo_width()
+        for tag, (left, right, color) in self.detail_surfaces.items():
+            for _, _, y1, y2 in self._visible_detail_spans({tag: (left, right)}):
+                yield left, y1, width - right, y2, color
 
     def _draw_detail_gutters(self):
         # Tk's line background ignores text margins. Cover the painted gutters
@@ -855,15 +1095,18 @@ class EndgamePanel(tk.Frame):
         text = self.text
         width = text.winfo_width()
         count = 0
-        for count, (inset, y1, y2) in enumerate(self._visible_detail_spans(), 1):
+        for count, (left, right, y1, y2) in enumerate(self._visible_detail_spans(), 1):
             if count > len(self.detail_gutters):
                 self.detail_gutters.append((tk.Frame(text), tk.Frame(text)))
-            for gutter, x in zip(self.detail_gutters[count - 1], (0, width - inset)):
+            for gutter, x, size in zip(self.detail_gutters[count - 1], (0, width - right), (left, right)):
+                if not size:
+                    gutter.place_forget()
+                    continue
                 if gutter["bg"] != text["bg"]:
                     gutter.configure(bg=text["bg"])
-                box = (x, y1, inset, y2 - y1)
+                box = (x, y1, size, y2 - y1)
                 if getattr(gutter, "detail_box", None) != box or not gutter.winfo_manager():
-                    gutter.place(x=x, y=y1, width=inset, height=y2 - y1, bordermode="ignore")
+                    gutter.place(x=x, y=y1, width=size, height=y2 - y1, bordermode="ignore")
                     gutter.detail_box = box
         for pair in self.detail_gutters[count:]:
             for gutter in pair:
@@ -996,8 +1239,8 @@ class EndgamePanel(tk.Frame):
         start = self.text.index("end-1c")
         tags = (tag,) if tag else ()
         checklist = tag == "list" and self.on_check and self.checklist is not None
-        if self.detail_inset:
-            block, continued = self._detail_tags(self.detail_inset)
+        if self.detail_tag_names:
+            block, continued = self.detail_tag_names
             tags += (block, continued) if tag == "list" else (block,)
         if checklist:
             self.text.tag_configure("variant-check-width", lmargin1=self.detail_inset + self.px(13) + 2 * self.px(2))
@@ -1017,7 +1260,8 @@ class EndgamePanel(tk.Frame):
             self.text.delete(start, "end-1c")
 
     def _variant_heading(self, title, compact, detailed, key, *, body_tag="list", ordered=False,
-                         color_terms=True, art=None):
+                         color_terms=True, art=None, defer_switch=False):
+        self.deferred_switch = None
         full = self._variant_copy(detailed)
         use_compact, switch = detail_variant(self._variant_copy(compact), full,
                                              default_compact=self.default_compact,
@@ -1048,6 +1292,9 @@ class EndgamePanel(tk.Frame):
                          activebackground=self.card_fill(mix_color(self.palette["control"], color, .34)),
                          activeforeground=self.palette["text"],
                          highlightbackground=mix_color(self.palette["edge"], color, .43))
+        if defer_switch and not title:
+            self.deferred_switch = button
+            return use_compact
         if not title:
             self.text.window_create("end", window=button, align="center")
             self.text.insert("end", "\n", "quest-step")
@@ -1186,6 +1433,7 @@ class EndgamePanel(tk.Frame):
             card = (title, color, selected, lambda index=index: self._choose_quest(index), ref, icon)
             self.quest_choices.extend(self._text_cards((card,), 1))
             if selected:
+                self._attach_next()
                 button = self.quest_choices[-1]
                 palette = self.palette
                 fill = mix_color(palette["control"], color, .13) if self.tint_sections else palette["control"]
@@ -1215,17 +1463,22 @@ class EndgamePanel(tk.Frame):
             titles = QUEST_STEP_TITLES.get(ident)
             title = titles[("de", "hybrid", "en").index(language)] if titles else step["text"][language].split(". ", 1)[0]
             self.quest_steps[ident] = self.text.index("end-1c")
-            self._quest_step_row(number, title, ident, foreground, selected)
+            indent = self._quest_step_row(number, title, ident, foreground, selected)
             if not selected:
                 continue
-            with self._detail_block(color, nested=True):
+            self._attach_next()
+            with self._detail_block(color, indent=indent):
                 full = step["text"][language]
                 short = self.data.get("quest_step_compact", {}).get(ident, {}).get(language)
                 use_compact = self._variant_heading("", short, full, ("atlas-quest-step", ident), body_tag="quest-step")
                 self._line(short if use_compact else full, "quest-step", checkable=False)
         preview_label = "Quest preview" if english else "Questvorschau"
+        note = self.text.index("end-1c")
         self._line(f'{preview_label} · Patch {self.quest_preview["last_patch_considered"]} · {self.quest_preview["checked_on"]}',
                    "quest-meta", checkable=False)
+        # The preview note closes the questline: the next questline follows at the block gap.
+        self.text.tag_add("gap-after", note, "end-1c")
+        self.text.tag_raise("gap-after")
         anchor = self.quest_step or quest["id"]
         if self.quest_step:
             label = "Step on website" if english else "Schritt im Web"
@@ -1240,7 +1493,7 @@ class EndgamePanel(tk.Frame):
         frame = tk.Frame(self.text, bg=self.text["bg"])
         row = tk.Frame(frame, bg=self.text["bg"])
         inset = px(10)
-        row.grid(row=0, column=0, sticky="nsew", padx=(inset, 0), pady=(0, px(3)))
+        row.grid(row=0, column=0, sticky="nsew", padx=(inset, 0))
         if self.on_check and self.checklist is not None:
             checkbox = self._task_button(row, self._task(ident), color)
             checkbox.pack(side="left", padx=(0, px(4)))
@@ -1251,15 +1504,15 @@ class EndgamePanel(tk.Frame):
         button.row_indent = inset
         surface.pack(side="left", fill="x", expand=True)
         self.card_grids.append((frame, 1, (button,)))
-        self.text.window_create("end", window=frame)
-        self.text.insert("end", "\n", "card-grid")
+        self._embed_line(frame)
+        return inset
 
     def _choose_quest_step(self, ident):
         top = self.text.index("@0,0")
         self.quest_step = "" if self.quest_step == ident else ident
         self.render(top_index=top)
         if self.quest_step:
-            detail = f"{self.quest_steps[ident]}+2line"
+            detail = f"{self.quest_steps[ident]}+1line"
             self.scroll_target_job = self.after_idle(self._scroll_to_target, detail, True)
 
     def _progression(self):
@@ -1268,10 +1521,7 @@ class EndgamePanel(tk.Frame):
         progression = self.data["progression"]
         stages = progression["stages"]
         stage = stages[self.stage_index]
-        self._control_cards([(self._waystone_stage_label(item, language),
-                              TIER_COLORS.get(item["id"], self.palette["info"]), index == self.stage_index,
-                              lambda index=index: self._set("stage_index", index))
-                             for index, item in enumerate(stages)], color_labels=True)
+        self._stage_cards(stages, language)
         if self.farming_open:
             self._farming(progression["farming"])
             self._button(self.controls, "Back" if english else "Zurück", self._toggle_farming, active=True)
@@ -1282,25 +1532,67 @@ class EndgamePanel(tk.Frame):
             label = "Area boss guide" if english else "Boss-Guide für dieses Gebiet"
             self._button(self.controls, label, lambda: self._set("tab", "boss"))
 
-        for key, de, en, tone in PROGRESSION_TOPICS:
-            selected = key == self.progression_topic
-            label = (en if english else de) + ("  ▾" if selected else "  ▸")
-            color = self.palette.get(tone, self.tab_colors.get(tone, "#c6a9ec"))
-            card = (label, color, selected, lambda key=key: self._choose_progression_topic(key))
-            self.progression_cards.extend(self._text_cards((card,), 1))
-            if selected and key in ("entry", "advanced"):
-                self._progression_sections(key, stage, progression, language, color)
-            elif selected:
-                with self._detail_block(color):
-                    self._progression_detail(key, stage, language)
+        self._progression_quest(stage, language)
+        if checkpoints := stage["checkpoints"]:
+            self._metric_cards([self._metric_tile(name, value, language) for name, value in checkpoints.items()])
+        tones = {key: self.palette.get(tone, self.tab_colors.get(tone, "#c6a9ec"))
+                 for key, _, _, tone in PROGRESSION_TOPICS}
+        # Getting started and the experienced view share one switch below the targets.
+        choices = [(en if english else de, tones[key], key == self.progression_topic,
+                    lambda key=key: self._choose_progression_topic(key))
+                   for key, de, en, _ in PROGRESSION_TOPICS]
+        self.progression_cards.extend(self._text_cards(choices, len(choices)))
+        if self.progression_topic in tones:
+            self._progression_sections(self.progression_topic, stage, progression, language,
+                                       tones[self.progression_topic])
         self._web_guide(PROGRESSION_ANCHORS.get(stage.get("id"), "guide-atlas-progression"),
                         label="Tier on website ↗" if english else "Stufe im Web ↗")
 
-    def _waystone_stage_label(self, stage, language):
-        tier = stage["label"].removeprefix("Waystones ").replace("T", "")
-        if stage["id"] == "early":
-            return ("Wegsteine" if language == "de" else "Waystones") + " " + tier
-        return tier
+    def _stage_cards(self, stages, language):
+        """Tier path: the tier in its colour, the goal of the stage in a smaller line below."""
+        p, px = self.palette, self.px
+        columns = len(stages)
+        frame = tk.Frame(self.selectors, bg=p["bg"])
+        frame.columnconfigure(tuple(range(columns)), weight=1, uniform="atlas-choices")
+        frame.pack(fill="x", pady=(0, self.block_gap))
+        buttons, captions = [], []
+        for column, stage in enumerate(stages):
+            selected = column == self.stage_index
+            tone = TIER_COLORS.get(stage["id"], p["info"])
+            background = p["active"] if selected else p["control"]
+            if self.tint_sections:
+                background = mix_color(background, tone, .10 if selected else .05)
+            border = p["gold"] if selected else p["edge"]
+            surface = self.make_card(frame, bg=p["bg"], fill=background, border=border, radius=px(4), inset=px(2))
+            hover = self.card_fill(mix_color(background, p["text"], .07))
+            title = tk.Button(surface.body, text=stage["label"].removeprefix("Waystones "), width=1,
+                              command=lambda index=column: self._set("stage_index", index),
+                              font=self.make_font(self.ui_font, 10, "bold"), anchor="center", justify="center",
+                              padx=px(3), pady=0, fg=tone, bg=surface.fill, activeforeground=tone,
+                              activebackground=hover, bd=0, cursor="hand2", highlightthickness=0,
+                              highlightcolor=p["gold"])
+            title.pack(fill="x", pady=(px(5), 0))
+            goal = STAGE_GOALS.get(stage["id"])
+            caption = tk.Label(surface.body, text=display_label(goal, language) if goal else "", justify="center",
+                               font=self.make_font(self.ui_font, 8), fg=p["text"] if selected else p["muted"],
+                               bg=surface.fill, padx=px(3), cursor="hand2")
+            caption.pack(fill="x", pady=(px(1), px(5)))
+            caption.bind("<ButtonRelease-1>", lambda _event, button=title: button.invoke())
+            surface.activate(title)
+            surface.grid(row=0, column=column, sticky="nsew", padx=self._column_gap(column, columns))
+            title.atlas_surface, title.atlas_caption = surface, caption
+            buttons.append(title)
+            captions.append(caption)
+
+        def wrap(event):
+            limit = max(px(30), event.width // columns - px(14))
+            for caption in captions:
+                if caption.winfo_pixels(caption["wraplength"]) != limit:
+                    caption.configure(wraplength=limit)
+
+        frame.bind("<Configure>", wrap)
+        self.stage_cards = buttons
+        return buttons
 
     def _choose_progression_topic(self, key):
         top = self.text.index("@0,0")
@@ -1308,21 +1600,39 @@ class EndgamePanel(tk.Frame):
         self.details = False
         self.render(top_index=top)
 
-    def _progression_detail(self, key, stage, language):
+    def _progression_quest(self, stage, language):
         english = language == "en"
-        if key == "quest":
-            anchors = ("atlas-precursors.start", "atlas-precursors.western", "atlas-precursors.patriarch")
-            anchor = anchors[self.stage_index]
-            title = display_label(QUEST_STEP_TITLES[anchor], language)
-            self._progression_checklist(stage, "milestones", title, language, ordered=True)
-            label = "View quest steps" if english else "Zu den Questschritten"
+        anchor = PROGRESSION_QUEST_ANCHORS[self.stage_index]
+        milestones = stage["milestones"]
+        color = self.palette["gold"]
+        title = display_label(QUEST_STEP_TITLES[anchor], language)
+        label = f'{"Next Atlas quest" if english else "Nächste Atlasaufgabe"} · {title}'
+        if self.on_check and self.checklist is not None:
+            checked = self.checklist["checked"]
+            done = sum(bool(checked.get(self._task(line, f"{index}. ")))
+                       for index, line in enumerate(milestones, start=1))
+            label += f"  ·  {done}/{len(milestones)}"
+        label += "  ▾" if self.progression_quest_open else "  ▸"
+        card = (label, color, self.progression_quest_open, self._toggle_progression_quest)
+        self.progression_quest_card = self._text_cards((card,), 1)[0]
+        label = "View quest steps" if english else "Zu den Questschritten"
+        if not self.progression_quest_open:
             self._button(self.controls, label, lambda: self._open_progression_quest(anchor))
-        elif key == "targets":
-            checkpoints = list(stage["checkpoints"].items())
-            if checkpoints:
-                self._metric_cards(checkpoints[:2])
-            for name, value in checkpoints[2:]:
-                self._line(value, label=self._text(name), label_tag="value", checkable=False, card=True)
+            return
+        self._attach_next()
+        with self._detail_block(color):
+            switch = self._progression_checklist(stage, "milestones", "", language, ordered=True, defer_switch=True)
+            link = self._button(self.text, label + " →", lambda: self._open_progression_quest(anchor))
+            self.text.window_create("end", window=link, align="center", padx=self.px(2))
+            if switch is not None:
+                self.text.window_create("end", window=switch, align="center", padx=self.px(4))
+            self.text.insert("end", "\n")
+
+    def _toggle_progression_quest(self):
+        top = self.text.index("@0,0")
+        self.progression_quest_open = not self.progression_quest_open
+        self.render(top_index=top)
+
     def _progression_sections(self, key, stage, progression, language, tone):
         english = language == "en"
         scope = ("progression", stage["id"], key)
@@ -1364,7 +1674,7 @@ class EndgamePanel(tk.Frame):
         compact = self._variant_heading("", short, full, ("atlas-progression-note", field), body_tag=None)
         self._line(short if compact else full, task=self._task(full))
 
-    def _progression_checklist(self, stage, field, title, language, *, ordered=False):
+    def _progression_checklist(self, stage, field, title, language, *, ordered=False, defer_switch=False):
         original = stage[field]
         compact_key = "compact_milestones" if field == "milestones" else "compact_advanced"
         brief = stage.get(compact_key, {}).get(language, ())
@@ -1372,21 +1682,27 @@ class EndgamePanel(tk.Frame):
             brief = original
         use_compact = self._variant_heading(title, brief, original,
                                             ("atlas-progression", stage["id"], field), ordered=ordered,
-                                            color_terms=field != "milestones")
+                                            color_terms=field != "milestones", defer_switch=defer_switch)
+        switch = self.deferred_switch
         if not use_compact:
             self._list(original, ordered=ordered)
-            return
+            return switch
         for index, (canonical, line) in enumerate(zip(original, brief), start=1):
             prefix = f"{index}. " if ordered else "•  "
             self._line(prefix + self._text(line), "list", task=self._task(canonical, prefix))
+        return switch
 
     def select_progression_target(self, anchor):
         anchor = anchor.removeprefix("#")
-        topics = {"quest": "quest", "targets": "targets", "basis": "entry", "veteran": "advanced"}
+        topics = {"basis": "entry", "veteran": "advanced"}
         for index, path in enumerate(PROGRESSION_ANCHORS.values()):
             if anchor == path or anchor.startswith(path + "-"):
                 self.stage_index = index
-                self.progression_topic = topics.get(anchor.removeprefix(path + "-"), "quest")
+                topic = anchor.removeprefix(path + "-")
+                if topic in topics:
+                    self.progression_topic = topics[topic]
+                else:
+                    self.progression_quest_open = True
                 return
         if anchor == "atlas-start":
             self.stage_index, self.progression_topic = 0, "entry"
@@ -1518,6 +1834,7 @@ class EndgamePanel(tk.Frame):
                     *FARM_GOAL_ART.get(item["id"], (TABLET_ART, "atlas_tablets")))
             self._text_cards((card,), 1)
             if selected:
+                self._attach_next()
                 with self._detail_block(goal_tone):
                     self._farming_goal_detail(item)
         self._web_guide("#farming-regex")
@@ -1536,12 +1853,13 @@ class EndgamePanel(tk.Frame):
                               active=True, tone="tablets", disabled=not pattern or query_length(pattern) > LIMIT)
         self.text.window_create("end", window=button, align="center", padx=self.px(5))
         self.text.insert("end", "\n", "atlas-query")
-        self._line("Copy a search and paste it into the stash. Read the full modifier lines before opening a map.", checkable=False)
+        self._line("Copy a search and paste it into the stash. Read the full modifier lines before opening a map.",
+                   "muted", checkable=False)
 
     def _tablet_filter(self, english):
         p = self.palette
         row = tk.Frame(self.selectors, bg=p["bg"])
-        row.pack(fill="x", pady=(self.px(4), 0))
+        row.pack(fill="x", pady=(0, self.block_gap))
         label = "Find tablet affixes" if english else "Tafel-Affixe suchen"
         tk.Label(row, text=label, anchor="w", bg=p["bg"], fg=p["text"],
                  font=self.make_font(self.ui_font, 9, "bold")).pack(fill="x")
@@ -1593,7 +1911,7 @@ class EndgamePanel(tk.Frame):
             short = tablet.get("compact_tip", {}).get(language)
             icon_id = "generic" if tablet["id"] in {"irradiated", "basic"} else tablet["id"]
             artwork = f"{TABLET_ART_ROOT}/tablet-{icon_id}.webp"
-            with self._detail_block(tone, close_rule=False):
+            with self._detail_block(tone):
                 use_compact = self._variant_heading(tablet["label"], short, full, ("tablet-type", tablet["id"]),
                                                     art=artwork)
                 self._line(short if use_compact else full, checkable=False)
@@ -1609,8 +1927,8 @@ class EndgamePanel(tk.Frame):
             if not affixes:
                 self._line("No matching affixes." if english else "Keine passenden Affixe.", "muted", checkable=False)
             visible = affixes[self.page * 4:(self.page + 1) * 4]
-            for index, mod in enumerate(visible):
-                with self._detail_block(tone, close_rule=index == len(visible) - 1):
+            for mod in visible:
+                with self._detail_block(tone):
                     self._tablet_affix_row(tablet, mod, roll_key, english)
             self._pager(len(affixes), 4)
             return
@@ -1624,14 +1942,27 @@ class EndgamePanel(tk.Frame):
                 self._line(crafting["caveat"], "warning")
         else:
             for index, preset in enumerate(presets):
+                if not self._tablet_preset_available(preset):
+                    continue
                 selected = index == self.preset_index
                 card = (self._text(preset["label"]), tone, selected,
                         lambda index=index: self._choose_tablet_strategy(index),
                         *FARM_STRATEGY_ART.get(preset["id"], (TABLET_ART, "atlas_tablets")))
+                if selected and preset["id"] == "ritual-farming" and self.focus_title == card[0]:
+                    self.guide_section_index = self.text.index("end-1c")
                 self._text_cards((card,), 1)
                 if selected:
+                    self._attach_next()
                     self._tablet_strategy_detail(data, preset, tone)
+            # The general rules behind every strategy, folded below the list.
+            language = self.get_language()
+            self._guide_section(("tablets",), "rules", display_label(TABLET_RULES_TITLE, language), tone,
+                                lambda: self._tablet_rules(language))
         self._detail_button("Tablet crafting")
+
+    def _tablet_rules(self, language):
+        for rule in TABLET_RULES:
+            self._line("•  " + display_label(rule, language), "list", checkable=False)
 
     def _tablet_affix_row(self, tablet, mod, roll_key, english):
         self._line(mod.get(roll_key, mod["roll"]), "atlas-affix-title", checkable=False)
@@ -1656,39 +1987,165 @@ class EndgamePanel(tk.Frame):
 
     def _choose_tablet_strategy(self, index):
         self.preset_index = None if index == self.preset_index else index
+        preset = self.data["tablets"]["presets"][index]
+        if self.preset_index is not None and preset["id"] == "ritual-farming":
+            self.focus_title = self._text(preset["label"])
         self.render(top_index=self.text.index("@0,0"))
 
+    def _tablet_preset_available(self, preset):
+        return not preset.get("experimental") or self.allow_experimental()
+
     def _tablet_strategy_detail(self, data, preset, tone):
+        if preset["id"] == "ritual-farming":
+            self.ritual_setup.render(self, self.data, preset, tone)
+            return
         english = self.get_language() == "en"
         scope = ("tablet-preset", preset["id"])
-        with self._detail_block(tone, close_rule=False):
+        with self._detail_block(tone):
             self._line(preset["setup"], checkable=False)
-        self._guide_section(scope, "steps", "Step by step" if english else "Ablauf", tone,
-                            lambda: self._tablet_strategy_steps(preset))
+        if sections := preset.get("sections"):
+            for section in sections:
+                key = section["id"]
+                self._guide_section(scope, key, section["label"], tone,
+                                    lambda section=section, key=key: self._tablet_strategy_steps(section, (*scope, key)))
+        else:
+            self._guide_section(scope, "steps", "Step by step" if english else "Ablauf", tone,
+                                lambda: self._tablet_strategy_steps(preset, scope))
         title = "Affix priorities" if english else "Affix-Prioritäten"
         self._guide_section(scope, "priorities", title, tone, lambda: self._tablet_strategy_affixes(data, preset))
         self._website_section_cards("tablets", scope, tone)
 
-    def _tablet_strategy_steps(self, preset):
-        short, full = preset.get("veteran"), preset.get("basis")
-        use_compact = self._variant_heading("", short, full, ("tablet-preset", preset["id"]))
+    def _tablet_strategy_steps(self, section, scope):
+        short, full = section.get("veteran"), section.get("basis")
+        use_compact = self._variant_heading("", short, full, scope)
         self._list((short if use_compact else full) or ())
 
     def _tablet_strategy_affixes(self, data, preset):
         all_affixes = {mod["id"]: mod for item in data["types"] for mod in item["affixes"]}
         for id_ in preset["priorities"]:
-            self._line("•  " + all_affixes[id_]["label"], "list", checkable=False)
+            self._line("•  " + self._text(all_affixes[id_]["label"]), "list", checkable=False)
 
-    def _tools(self):
+    def _device(self):
         language = self.get_language()
-        self._text_cards(((display_label(labels, language) + "  ↗", self.palette["gold"], False,
-                           lambda target=target: self._open_tool_website(target), art, fallback)
-                          for labels, target, art, fallback in ATLAS_TOOLS), 2, roomy=True)
+        english = language == "en"
+        progression = self.data["progression"]
+        tablets = self.data["tablets"]
+        tone = self.tab_colors.get("device", self.palette["gold"])
+        regexes = {item["id"]: item for item in tablets["regexes"]}
+        types = {item["id"]: item for item in tablets["types"]}
+        goals = [goal for goal in DEVICE_GOALS if goal[0] in regexes and goal[1] in types]
+        if not goals:
+            self._line("No Map Device goals available." if english else "Keine Farmziele verfügbar.", "muted",
+                       checkable=False)
+            return
+        goal_id, type_id, affix_id, preset_id = next((goal for goal in goals if goal[0] == self.device_goal), goals[0])
+        tablet = types[type_id]
+        affix = next((mod for mod in tablet["affixes"] if mod["id"] == affix_id), None)
+        preset = next((item for item in tablets["presets"] if item["id"] == preset_id), None)
 
-    def _open_tool_website(self, target):
-        parts = urlsplit(target)
-        query = urlencode((*parse_qsl(parts.query), ("sprache", self.get_language())))
-        webbrowser.open(urlunsplit(("https", "buildschmiede.de", parts.path, query, parts.fragment)))
+        def goal_tone(ident):
+            league = FARM_GOAL_LEAGUES.get(ident)
+            return LEAGUE_VISUALS[league][0] if league else tone
+
+        self._line(display_label(DEVICE_TEXT["intro"], language), "muted", checkable=False)
+        self._line(display_label(DEVICE_TEXT["goal"], language), "heading", color_terms=False, glossary=False)
+        labels = [self._text(regexes[ident]["label"]) for ident, *_ in goals]
+        # Icons sit beside the goal where two columns fit, otherwise above it.
+        columns = self._word_columns(labels, 3, reserve=self.px(30))
+        stacked = columns < 2
+        self.device_goal_cards = self._text_cards(
+            [(label, goal_tone(ident), ident == goal_id, lambda ident=ident: self._set_device("device_goal", ident),
+              *FARM_GOAL_ART.get(ident, (TABLET_ART, "atlas_tablets"))) for label, (ident, *_) in zip(labels, goals)],
+            self._word_columns(labels, 3) if stacked else columns, stacked=stacked)
+        effect = (f'{self._text(affix["label"])} · {self._text(affix["rank"])}' if affix
+                  else self._text(regexes[goal_id]["label"]))
+        self._device_slots(progression, tablet, effect, goal_tone(goal_id), language)
+        # Searches, strategies and Waystone dangers are on the Tablets tab. The footer leads there.
+        self._button(self.controls, display_label(DEVICE_TEXT["affixes"], language),
+                     lambda: self._open_tablet_affixes(type_id))
+        if preset and self._tablet_preset_available(preset):
+            self._button(self.controls, display_label(DEVICE_TEXT["strategy"], language),
+                         lambda: self._open_tablet_strategy(preset_id))
+        self._web_guide("guide-tablets", label="Tablet guide on website ↗" if english else "Tafeln im Web ↗")
+
+    def _device_slots(self, progression, tablet, effect, tone, language):
+        rows = progression["tablet_slots"]
+        self.device_mods = max(0, min(self.device_mods, len(rows) - 1))
+        regular = rows[self.device_mods]["slots"]
+        most = max(row["slots"] for row in rows)
+        self._line(display_label(DEVICE_TEXT["mods"], language), "heading", color_terms=False, glossary=False)
+        self.device_mod_cards = self._text_cards(
+            [(row["waystone_mods"], tone, index == self.device_mods,
+              lambda index=index: self._set_device("device_mods", index)) for index, row in enumerate(rows)], len(rows))
+        # The City map switch belongs to the mod count above, so it keeps the small gap.
+        self._attach_next()
+        city = (display_label(DEVICE_TEXT["city"], language), tone, self.device_city,
+                lambda: self._set_device("device_city", not self.device_city), None,
+                "checked" if self.device_city else "checkbox")
+        self.device_city_card = self._text_cards((city,), 1)[0]
+        # Industrial Improvements adds a fourth slot only when all regular slots are open.
+        filled = regular + (1 if self.device_city and regular == most else 0)
+        self._line(f'{display_label(DEVICE_TEXT["slots"], language)} · {filled}/{most + 1}', "heading",
+                   color_terms=False, glossary=False)
+        muted = self.palette["muted"]
+        icon = "generic" if tablet["id"] in {"irradiated", "basic"} else tablet["id"]
+        cards = []
+        for number in range(1, most + 2):
+            if number <= filled:
+                cards.append((f'{number} · {self._text(tablet["label"])}\n{effect}', tone, True,
+                              lambda: self._open_tablet_affixes(tablet["id"]),
+                              f"{TABLET_ART_ROOT}/tablet-{icon}.webp", "atlas_tablets"))
+            elif number <= most:
+                index = next(index for index, row in enumerate(rows) if row["slots"] >= number)
+                label = display_label(DEVICE_TEXT["locked"], language).format(mods=rows[index]["waystone_mods"])
+                cards.append((f"{number} · {label}", muted, False,
+                              lambda index=index: self._set_device("device_mods", index), None, "locked"))
+            else:
+                key = "city_slot" if regular == most else "city_needs"
+                label = display_label(DEVICE_TEXT[key], language).format(count=most)
+                cards.append((f"{number} · {label}", muted, False,
+                              lambda: self._open_city_slot(len(rows) - 1), None, "locked"))
+        width = self.text.winfo_width()
+        self.device_slot_cards = self._text_cards(cards, 4 if width > 1 and width // 4 >= self.px(150) else 2,
+                                                  bold=False)
+
+    def _widest_word(self, font, labels):
+        return max((int(self.tk.call("font", "measure", font, word)) for label in labels for word in label.split()),
+                   default=0)
+
+    def _word_columns(self, labels, columns, *, font=None, reserve=0):
+        """Use fewer columns when a single word would otherwise be split inside a card."""
+        width = self.text.winfo_width()
+        if width <= 1:
+            width = max(self.winfo_width(), self.master.winfo_width(), self.px(270))
+        font = font or self.make_font(self.ui_font, 10, "bold")
+        widest = max((int(self.tk.call("font", "measure", font, word)) for label in labels for word in label.split()),
+                     default=0)
+        while columns > 1 and width // columns - self.px(32) - reserve < widest:
+            columns -= 1
+        return columns
+
+    def _set_device(self, field, value):
+        top = self.text.index("@0,0")
+        setattr(self, field, value)
+        self.render(top_index=top)
+
+    def _open_city_slot(self, mods):
+        top = self.text.index("@0,0")
+        self.device_city, self.device_mods = True, mods
+        self.render(top_index=top)
+
+    def _open_tablet_affixes(self, type_id):
+        types = self.data["tablets"]["types"]
+        self.tablet_index = next((index for index, item in enumerate(types) if item["id"] == type_id), 0)
+        self.tablet_view, self.tablet_query, self.tablet_affix_note = "rolls", "", None
+        self.on_tab_select("tablets")
+
+    def _open_tablet_strategy(self, preset_id):
+        presets = self.data["tablets"]["presets"]
+        self.preset_index = next((index for index, item in enumerate(presets) if item["id"] == preset_id), None)
+        self.tablet_view, self.tablet_query = "presets", ""
+        self.on_tab_select("tablets")
 
     def _load(self):
         try:
@@ -1722,22 +2179,23 @@ class EndgamePanel(tk.Frame):
             translation = {key: value for key, value in translation.items() if key != "name"}
         boss = {**self.encounter, **translation}
         self._line(boss["name"], "heading")
-        self._line(ui_text("Angriffe & Phasen", language), "warning")
-        self._line(boss["cue"], label=ui_text("Signal", language))
-        self._line(boss["response"], label=ui_text("Reaktion", language), label_tag="response")
-        if boss.get("window"):
-            self._line(boss["window"], label=ui_text("Konter", language), label_tag="response")
-        self._line()
-        self._line(ui_text("Fundort", language), "heading")
-        for zone in boss["areas"]:
-            url = boss.get("areaUrl")
-            if url:
-                if language == "de":
-                    url = url.replace("poe2db.tw/us/", "poe2db.tw/de/")
-                self._button(self.controls, area_label(zone, language) + " ↗",
-                             lambda url=url: webbrowser.open(url)).configure(fg=self.palette["gold"])
-            else:
-                self._line(area_label(zone, language))
+        with self._detail_block(self.tab_colors.get("boss", self.palette["danger"])):
+            self._line(ui_text("Angriffe & Phasen", language), "warning")
+            self._line(boss["cue"], label=ui_text("Signal", language))
+            self._line(boss["response"], label=ui_text("Reaktion", language), label_tag="response")
+            if boss.get("window"):
+                self._line(boss["window"], label=ui_text("Konter", language), label_tag="response")
+            self._line()
+            self._line(ui_text("Fundort", language), "heading")
+            for zone in boss["areas"]:
+                url = boss.get("areaUrl")
+                if url:
+                    if language == "de":
+                        url = url.replace("poe2db.tw/us/", "poe2db.tw/de/")
+                    self._button(self.controls, area_label(zone, language) + " ↗",
+                                 lambda url=url: webbrowser.open(url)).configure(fg=self.palette["gold"])
+                else:
+                    self._line(area_label(zone, language))
         self._button(self.controls, ui_text("Quellen", language),
                      lambda: webbrowser.open(boss["source"])).configure(fg=self.palette["muted"])
 
@@ -1764,6 +2222,63 @@ class EndgamePanel(tk.Frame):
     def _queue_fit(self):
         self.fit_job = self.after_idle(self._fit)
 
+    @property
+    def covering(self):
+        return self.cover is not None and bool(self.cover.winfo_manager())
+
+    def _cover_content(self):
+        delay = self.layout_delay()
+        if not delay:
+            return
+        if self.cover is None:
+            self.cover = tk.Frame(self, bd=0, highlightthickness=0)
+        self.cover.configure(bg=self.palette["bg"])
+        self.cover.place(x=0, y=0, relwidth=1, relheight=1)
+        self.cover.lift()
+        if self.cover_job is not None:
+            self.after_cancel(self.cover_job)
+        self.cover_deadline = time.monotonic() + ATLAS_COVER_LIMIT_MS / 1000
+        self.cover_signature = None
+        self.cover_stable = 0
+        self.cover_job = self.after(delay, self._uncover_when_arranged)
+
+    def _uncover_when_arranged(self):
+        self.cover_job = None
+        # Fitting the HUD height shows more lines, whose embedded cards are created only then.
+        signature = (self.winfo_toplevel().winfo_height(), self.text.winfo_width(), self.text.winfo_height(),
+                     len(self.text.window_names()))
+        # Hiding the scroll arrows can still enlarge the reader after one quiet poll.
+        self.cover_stable = self.cover_stable + 1 if signature == self.cover_signature else 0
+        self.cover_signature = signature
+        settled = self.cover_stable >= 2
+        waiting = time.monotonic() < self.cover_deadline
+        if waiting and (not settled or self.fit_job is not None or self.variant_resize_job is not None
+                        or self.scroll_target_job is not None or self._arrangement_pending()):
+            self.cover_job = self.after(ATLAS_COVER_POLL_MS, self._uncover_when_arranged)
+            return
+        self.cover.place_forget()
+
+    def _arrangement_pending(self):
+        if self.text.winfo_height() < self.text.winfo_reqheight():
+            # The reader is squeezed while a new HUD height propagates.
+            return True
+        stack = [self]
+        while stack:
+            current = stack.pop()
+            for child in current.winfo_children():
+                manager = child.winfo_manager()
+                if not manager or child is self.cover:
+                    continue
+                if manager == "text" and not child.winfo_ismapped():
+                    # Embedded windows outside the visible lines stay unmapped.
+                    if current.bbox(child) is None:
+                        continue
+                    return True
+                if not child.winfo_ismapped() or child.winfo_height() <= 1 < child.winfo_reqheight():
+                    return True
+                stack.append(child)
+        return False
+
     def destroy(self):
         if self.reader_decoration_job is not None:
             self.after_cancel(self.reader_decoration_job)
@@ -1776,6 +2291,9 @@ class EndgamePanel(tk.Frame):
         if self.scroll_target_job is not None:
             self.after_cancel(self.scroll_target_job)
             self.scroll_target_job = None
+        if self.cover_job is not None:
+            self.after_cancel(self.cover_job)
+            self.cover_job = None
         for job in self.copy_feedback_jobs.values():
             self.after_cancel(job)
         self.copy_feedback_jobs.clear()
@@ -1801,8 +2319,10 @@ class EndgamePanel(tk.Frame):
                     chrome += sum(padding) if isinstance(padding, tuple) else 2 * int(padding)
                 text_padding = int(self.text.cget("pady")) + int(self.text.cget("highlightthickness"))
                 text_height = pixels + 2 * text_padding
+                # The reader frame and the controls share one layout pass, the text inside lags behind.
+                # Mixing both counted the arrow row twice: the arrows vanished and came back endlessly.
                 arrow_space = max(0, self.controls.winfo_height() - footer)
-                if self.scrollbar.winfo_manager() and self.text.winfo_height() + arrow_space >= text_height:
+                if self.scrollbar.winfo_manager() and self.text.master.winfo_height() + arrow_space >= text_height:
                     self.scrollbar.grid_remove()
                 self.fit_height(chrome + text_height)
         if settled and self.on_view_change:
@@ -1845,6 +2365,8 @@ class EndgamePanel(tk.Frame):
         }
         for field, rows, view in selectors.get(self.tab, ()):
             for index, row in enumerate(rows):
+                if field == "preset_index" and not self._tablet_preset_available(row):
+                    continue
                 if self._text(row["label"]) == title:
                     setattr(self, field, index)
                     for key, value in view.items():
@@ -1861,9 +2383,11 @@ class EndgamePanel(tk.Frame):
             self.after_cancel(self.fit_job)
             self.fit_job = None
         self.layout_pending = self.layout_delay() if self.fit_height else 0
+        self._cover_content()
         if self.scroll_target_job is not None:
             self.after_cancel(self.scroll_target_job)
             self.scroll_target_job = None
+        self._configure_gaps()
         self.rendered_mode = self.mode
         self.rendered_compact = self.default_compact
         self.rendered_language = self.get_language()
@@ -1873,7 +2397,9 @@ class EndgamePanel(tk.Frame):
                 child.destroy()
         accent = self.tab_colors.get(self.tab, self.palette["gold"])
         heading = self.palette["gold"] if self.tab == "progression" else accent
-        modern = self.tab in {*ATLAS_TABS, "crafting"}
+        # Endgame pages keep the reader see-through: only cards, buttons and detail blocks carry a surface.
+        see_through = self.tab in {*ATLAS_TABS, "boss"}
+        modern = see_through or self.tab == "crafting"
         self.scrollbar.colors(self.palette["control"], self.palette["gold"])
         self.text.tag_configure("heading",
                                 foreground=heading if self.color_headings else self.palette["text"],
@@ -1882,16 +2408,20 @@ class EndgamePanel(tk.Frame):
         self.text.tag_configure("decision", foreground=accent if self.color_headings else self.palette["text"])
         self.text.tag_configure("atlas-card-line", background=self.card_fill(mix_color(self.palette["control"], accent, 0.08))
                                 if self.tint_sections else "")
-        surface = self.palette["bg"] if self.tab in ATLAS_TABS else self.reader_surface
+        surface = self.palette["bg"] if see_through else self.reader_surface
         self.text.configure(state="normal", bg=surface, highlightthickness=0 if modern else self.card_border)
         self.progression_cards.clear()
         self.quest_categories.clear()
         self.quest_choices.clear()
         self.card_grids.clear()
-        self.detail_rules.clear()
         self.detail_backgrounds.clear()
+        self.detail_surfaces.clear()
+        self.detail_inset = self.detail_right = self.detail_depth = 0
+        self.detail_tag_names = None
         self.guide_section_index = ""
         self.tablet_goal_index = ""
+        for window in self.text.window_names():
+            self.text.nametowidget(str(window)).destroy()
         self.text.delete("1.0", "end")
         self.quest_steps.clear()
         self.quest_detail_index = ""
@@ -1901,6 +2431,9 @@ class EndgamePanel(tk.Frame):
             self._line("Atlas data could not be loaded.", "warning")
             self._button(self.controls, "Retry", self.render)
         else:
+            if self.preset_index is not None and not self._tablet_preset_available(
+                    self.data["tablets"]["presets"][self.preset_index]):
+                self.preset_index = None
             self._focus_search_result()
             if self.embedded_navigation:
                 self._render_tabs()
@@ -1908,13 +2441,18 @@ class EndgamePanel(tk.Frame):
                 "progression": self._progression, "crafting": self._crafting,
                 "affixes": lambda: self._crafting(affix_only=True),
                 "tablets": self._tablets, "boss": self._boss, "quests": self._quests,
-                "tools": self._tools,
+                "device": self._device,
             }[self.tab]()
         if self.selectors.winfo_children():
-            self.selectors.pack(before=self.text.master, fill="x", pady=(0, self.px(5)))
+            self.selectors.pack(before=self.text.master, fill="x")
         else:
             self.selectors.pack_forget()
+        spacer = "block-gap" in self.text.tag_names("end-2c")
         self.text.delete("end-2c", "end-1c")
+        if spacer:
+            # The last line of the reader stays: as the closing spacer it keeps the block gap
+            # instead of a full empty line at the end of the page.
+            self.text.tag_add("block-gap", "end-1c")
         self.text.configure(state="disabled")
         target, self.focus_title = self.focus_title, None
         index = self.guide_section_index or (

@@ -76,6 +76,11 @@ F6 startet, pausiert und setzt den Speedrun-Timer fort. F7 setzt den Lauf
 zurück. F4 steuert die Boss-Zeit.
 Belegt ein anderes Programm eine Taste, steht das im Fehlerprotokoll.
 
+Das Runbook-Symbol im Infobereich der Leiste zeigt das Runbook per Klick.
+Ein Rechtsklick öffnet ein Menü mit Optionen und „Beenden“. Den Infobereich
+gibt es unter KDE Plasma, XFCE, MATE, Cinnamon und LXQt, unter GNOME mit der
+AppIndicator-Erweiterung.
+
 HILFE
 
 • Gebiet wird nicht erkannt: In Optionen „Client.txt wählen“ anklicken.

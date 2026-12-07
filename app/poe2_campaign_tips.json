@@ -138,16 +138,13 @@
       "compactSteps": [
         "Waypoint · The Mud Burrow",
         "Optional: Mysterious Campsite → Uncut Skill Gem I",
-        "Optional: The Devourer → Uncut Support Gem I",
         "Weltkarte (U) → Gebietsrand → The Grelwood"
       ],
       "campsiteTip": "Halte nach dem Mysterious Campsite Ausschau. Dort findest du einen Uncut Skill Gem (Stufe 1).",
       "areaRewards": [
         "Mysterious Campsite in Clearfell · Uncut Skill Gem (Stufe 1)",
-        "Quest in The Mud Burrow · Uncut Support Gem (Stufe 1)",
         "Beira of the Rotten Pack · dauerhaft +10 % Kälteresistenz"
       ],
-      "mudBurrowTip": "Der Eingang zu The Mud Burrow liegt meist direkt neben dem Waypoint. Besiege The Devourer in seinem Bau, um als Questbelohnung einen Uncut Support Gem (Stufe 1) zu erhalten. Empfohlen für Ligastarts und Anfänger.",
       "act": "Act 1",
       "zone": "Clearfell",
       "zoneMatch": [
@@ -2909,16 +2906,13 @@
       "compactSteps": [
         "Waypoint · The Mud Burrow",
         "Optional: Mysterious Campsite → Uncut Skill Gem I",
-        "Optional: The Devourer → Uncut Support Gem I",
         "Weltkarte (U) → Gebietsrand → The Grelwood"
       ],
       "campsiteTip": "Halte nach dem Mysterious Campsite Ausschau. Dort findest du einen Uncut Skill Gem (Stufe 1).",
       "areaRewards": [
         "Mysterious Campsite in Clearfell · Uncut Skill Gem (Stufe 1)",
-        "Quest in The Mud Burrow · Uncut Support Gem (Stufe 1)",
         "Beira of the Rotten Pack · dauerhaft +10 % Kälteresistenz"
       ],
-      "mudBurrowTip": "Der Eingang zu The Mud Burrow liegt meist direkt neben dem Waypoint. Besiege The Devourer in seinem Bau, um als Questbelohnung einen Uncut Support Gem (Stufe 1) zu erhalten. Empfohlen für Ligastarts und Anfänger.",
       "act": "Act 1",
       "zone": "Clearfell",
       "zoneMatch": [

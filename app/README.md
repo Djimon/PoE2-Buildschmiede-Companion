@@ -4,9 +4,9 @@ Kampagne, Bosse, Builds und Atlas im Spiel. **v.0.21.0** bereitet die Kampagne v
 
 ## Funktionsumfang wählen
 
-Im Willkommensdialog schätzt du deine PoE-Erfahrung selbst ein. Unter **Optionen → Funktionsumfang** kannst du die Auswahl später ändern.
+Im Willkommensdialog wählst du deinen Funktionsumfang und die Kampagnenansicht. Die Ansichten **Intelligent**, **Kompakt** und **Ausführlich** stehen in allen vier Profilen zur Wahl. Unter **Optionen → Spiel → Standardansicht der Kampagne** wechselst du die Ansicht.
 
-| Auswahl | Verfügbare Funktionen | Voreinstellung |
+| Auswahl | Verfügbare Funktionen | Details in Intelligent |
 | --- | --- | --- |
 | **Ich bin neu in PoE 2** | Kampagnenguide, Gebietsauswahl und Tipps für den Einstieg. | Ausführlich |
 | **Die ersten Schritte sind mir vertraut.** | Zusätzlich Builds, Boss-Guides, Lexikon, Atlas und Crafting. | Ausführlich |
@@ -14,6 +14,8 @@ Im Willkommensdialog schätzt du deine PoE-Erfahrung selbst ein. Unter **Optione
 | **Ich öffne zuerst PoB und dann das Spiel.** | Zusätzlich experimentelle Funktionen und weitere Einstellungen. | Kompakt |
 
 Bei einem Update mit bereits abgeschlossenem Willkommensdialog startet ein älteres Profil ohne gespeicherten Funktionsumfang mit Profil 3 und behält seine bisherige Textdichte.
+
+Mit **Kampagnenbuch anzeigen** unter **Optionen → Spiel** kannst du unten in der Kampagnenansicht die Gebietsübersicht öffnen.
 
 ## Build importieren
 

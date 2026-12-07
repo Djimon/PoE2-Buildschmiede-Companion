@@ -1,5 +1,177 @@
 {
   "schema": "buildschmiede.lexicon-guides.v1",
+  "farming": [
+    {
+      "items": ["unique:Mageblood"],
+      "note": {
+        "de": "Magierblut kann als seltener Zufallsfund aus dem allgemeinen Beutepool fallen. Eine Sphäre der Möglichkeiten auf einem normalen Universalgürtel ist ebenfalls eine Chance.\n\nIm Ritual-Atlas schaltet die Stunde der Namenlosen seltene einzigartige Ritusgaben frei. Kündigt die Kartenvorschau Magierblut an, kannst du es am Ritualaltar dieser Karte für Tribut kaufen.",
+        "hybrid": "Mageblood kann als seltener World Drop fallen. Eine Orb of Chance auf einem normalen Utility Belt ist ebenfalls eine Chance.\n\nIm Ritual Atlas schaltet Hour of the Nameless seltene Unique Favours im Rite frei. Zeigt die Map-Vorschau Mageblood als Foretold Bounty, kannst du es am Ritual Altar dieser Map für Tribute kaufen.",
+        "en": "Mageblood is a rare drop from the general loot pool. An Orb of Chance on a normal Utility Belt can also roll it.\n\nIn the Ritual Atlas tree, Hour of the Nameless unlocks rare unique Favours in the Rite. If the map preview lists Mageblood as a Foretold Bounty, you can buy it for Tribute at the Ritual Altar on that map."
+      },
+      "guides": ["atlas-ritual-quest"],
+      "source": "https://poe2db.tw/us/Rite_of_the_Nameless"
+    },
+    {
+      "items": ["currency.an-audience-with-the-king"],
+      "note": {
+        "de": "Opfere bei Ritualen überschüssigen Tribut für den König. Die volle Leiste gewährt eine Audienz. Behalte sie im Inventar, um den Kern des Nichts auf dem Atlas aufzudecken.",
+        "hybrid": "Opfere bei Rituals überschüssigen Tribute für den King. Die volle Leiste gewährt An Audience with the King. Behalte sie im Inventar, um The Crux of Nothingness auf dem Atlas aufzudecken.",
+        "en": "Offer spare Tribute to the King in Rituals. Filling the bar grants an Audience. Keep it in your inventory to reveal The Crux of Nothingness on the Atlas."
+      },
+      "guides": ["atlas-ritual-quest"],
+      "source": "https://www.poe2wiki.net/wiki/An_Audience_with_the_King"
+    },
+    {
+      "items": ["currency.head-of-the-king"],
+      "note": {
+        "de": "Den Kopf erhältst du vom König in den Nebeln. Bring ihn zu Aoife in Caer Tarth, um den Ritus der Namenlosen zu beginnen.",
+        "hybrid": "Den Head of the King erhältst du vom King in the Mists. Bring ihn zu Aoife in Caer Tarth, um den Rite of the Nameless zu beginnen.",
+        "en": "Obtain the head from the King in the Mists. Take it to Aoife at Caer Tarth to begin the Rite of the Nameless."
+      },
+      "guides": ["atlas-ritual-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Head_of_the_King"
+    },
+    {
+      "items": [
+        "currency.omen-of-whittling", "currency.omen-of-sinistral-annulment", "currency.omen-of-dextral-annulment",
+        "currency.omen-of-sinistral-erasure", "currency.omen-of-dextral-erasure",
+        "currency.omen-of-the-blessed", "currency.omen-of-sanctification"
+      ],
+      "note": {
+        "de": "Dieses Omen kann im Gabenfenster eines Rituals erscheinen. Sammle Tribut, um es zu kaufen oder für ein späteres Ritual vorzumerken.",
+        "hybrid": "Dieses Omen kann unter den Ritual Favours auftauchen. Sammle Tribute, um es zu kaufen oder für ein späteres Ritual vorzumerken.",
+        "en": "This Omen can appear in the Ritual Favours window. Earn Tribute to buy it or defer it to a later Ritual."
+      },
+      "guides": ["atlas-ritual-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Omen"
+    },
+    {
+      "items": ["currency.breach-splinter", "currency.breachstone"],
+      "note": {
+        "de": "Sammle in Rissen 300 Riss-Splitter und vereine sie zu einem Fruchtkeim. Lass ihn am Genesisbaum heranwachsen, um einen Riss-Stein zu erhalten.",
+        "hybrid": "Sammle in Breaches 300 Breach Splinters und vereine sie zum Revelatory Wombgift. Lass es am Genesis Tree heranwachsen, um einen Breachstone zu erhalten.",
+        "en": "Collect 300 Breach Splinters from Breaches and combine them into a Revelatory Wombgift. Grow it at the Genesis Tree to obtain a Breachstone."
+      },
+      "guides": ["atlas-breach-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Breach_Splinter"
+    },
+    {
+      "items": ["currency.breachlord-sac"],
+      "note": {
+        "de": "Die Riss-Bosse Tul und Esh können den Kokon fallen lassen. Bring ihn zum Träumer im Kloster der Hüter, um Zugang zu Xesht zu bekommen.",
+        "hybrid": "Die Breach-Bosse Tul und Esh können den Breachlord Sac droppen. Bring ihn zum Dreamer im Monastery of the Keepers, um Zugang zu Xesht zu bekommen.",
+        "en": "The Breach bosses It That Was Tul and It That Was Esh can drop the sac. Take it to the Dreamer in the Monastery of the Keepers to access Xesht."
+      },
+      "guides": ["atlas-breach-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Breachlord_Sac"
+    },
+    {
+      "items": [
+        "currency.adaptive-catalyst", "currency.carapace-catalyst", "currency.chayulas-catalyst",
+        "currency.eshs-catalyst", "currency.flesh-catalyst", "currency.necrotic-catalyst",
+        "currency.neural-catalyst", "currency.reaver-catalyst", "currency.sibilant-catalyst",
+        "currency.skittering-catalyst", "currency.tuls-catalyst", "currency.uul-netols-catalyst",
+        "currency.xophs-catalyst"
+      ],
+      "note": {
+        "de": "Katalysatoren erhältst du aus Riss-Begegnungen. Ailith führt dich in die Risse des Atlas und zum Genesisbaum.",
+        "hybrid": "Catalysts bekommst du aus Breach Encounters. Ailith führt dich in die Breaches des Atlas und zum Genesis Tree.",
+        "en": "Catalysts come from Breach encounters. Ailith introduces Atlas Breaches and the Genesis Tree."
+      },
+      "guides": ["atlas-breach-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Catalyst"
+    },
+    {
+      "items": ["currency.omen-of-light", "currency.omen-of-abyssal-echoes"],
+      "note": {
+        "de": "Dieses Omen kann von seltenen Abgrund-Monstern mit den besonderen Modifikatoren von Amanamu, Kurgal oder Ulaman fallen.",
+        "hybrid": "Dieses Omen kann von seltenen Abyss-Monstern mit den Lichborn-Mods von Amanamu, Kurgal oder Ulaman droppen.",
+        "en": "This Omen can drop from rare Abyssal monsters with the Amanamu, Kurgal or Ulaman Lichborn modifiers."
+      },
+      "guides": ["abyss-guide", "atlas-abyss-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Abyss#Rewards"
+    },
+    {
+      "items": ["currency.omen-of-the-blackblooded"],
+      "note": {
+        "de": "Halte in Abgrund-Begegnungen nach seltenen Gegnern mit Kurgals Modifikator Ausschau. Sie können dieses Omen fallen lassen.",
+        "hybrid": "Halte in Abyss Encounters nach seltenen Gegnern mit Kurgal's Final Gasp Ausschau. Sie können dieses Omen droppen.",
+        "en": "Look for rare Abyssal monsters with Kurgal's Final Gasp. They can drop this Omen."
+      },
+      "guides": ["abyss-guide", "atlas-abyss-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Omen_of_the_Blackblooded"
+    },
+    {
+      "items": ["currency.amanamus-gaze", "currency.kurgals-gaze", "currency.ulamans-gaze", "currency.tecrods-gaze"],
+      "note": {
+        "de": "Die Augen der Lichfürsten können in den Abgründigen Tiefen als Belohnung erscheinen. Suche nach einem Zugang, nachdem du die Abgrundgrube gesäubert hast.",
+        "hybrid": "Die Abyssal Eyes können in den Abyssal Depths als Reward erscheinen. Suche nach einem Zugang, wenn du den Abyss Pit gesäubert hast.",
+        "en": "Abyssal Eyes can appear as rewards in the Abyssal Depths. Look for an entrance after clearing the Abyssal Pit."
+      },
+      "guides": ["abyss-guide", "atlas-abyss-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Abyssal_eye"
+    },
+    {
+      "items": ["currency.kulemaks-invitation"],
+      "note": {
+        "de": "Die Einladung fällt von Abgrund-Bossen. Nimm sie zum Brunnen der Seelen mit und spring hinein, um die Schwarze Kathedrale zu betreten.",
+        "hybrid": "Die Invitation droppt von Abyss Bosses. Nimm sie zum Well of Souls mit und spring hinein, um die Black Cathedral zu betreten.",
+        "en": "The invitation drops from Abyssal bosses. Take it to the Well of Souls and jump in to enter the Black Cathedral."
+      },
+      "guides": ["atlas-abyss-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Kulemak%27s_Invitation"
+    },
+    {
+      "items": ["currency.simulacrum", "currency.simulacrum-splinter"],
+      "note": {
+        "de": "Mit der passenden Delirium-Atlasfertigkeit können Delirium-Monster ab Gebietsstufe 75 Splitter fallen lassen. Vereine 300 Splitter zu einem Simulakrum.",
+        "hybrid": "Mit dem passenden Delirium Atlas Passive können Delirium-Monster ab Gebietsstufe 75 Splinters droppen. Vereine 300 davon zum Simulacrum.",
+        "en": "With the relevant Delirium Atlas passive allocated, Delirium monsters in level 75+ areas can drop Splinters. Combine 300 to make a Simulacrum."
+      },
+      "guides": ["atlas-delirium-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Simulacrum_Splinter"
+    },
+    {
+      "items": ["currency.potent-liquid-contempt"],
+      "note": {
+        "de": "Nach einem Großen Spiegel kannst du mit der passenden Atlasfertigkeit Groll von einzigartigen Konstrukten im aktiven Delirium-Nebel erhalten. Die Fundortliste zeigt die passenden Karten.",
+        "hybrid": "Nach einem Grand Mirror kannst du mit dem passenden Atlas Passive Potent Liquid Contempt von Unique Constructs im aktiven Delirium Fog bekommen. Die Fundortliste zeigt die passenden Maps.",
+        "en": "After a Grand Mirror, the relevant Atlas passive lets eligible unique Constructs drop Potent Liquid Contempt while in active Delirium fog. The location list shows which maps to run."
+      },
+      "guides": ["delirium-constructs", "atlas-delirium-quest"],
+      "source": "https://buildschmiede.de/lexikon/?fundliste=konstrukte"
+    },
+    {
+      "items": ["currency.expedition-logbook"],
+      "note": {
+        "de": "Expeditionsmonster können ein Logbuch fallen lassen. Nutze es an einem passenden Expeditionspunkt am Ozean auf dem Atlas, um Inselkarten aufzudecken.",
+        "hybrid": "Expedition Monsters können ein Logbook droppen. Nutze es an einem passenden Expedition Node am Ozean auf dem Atlas, um Island Maps aufzudecken.",
+        "en": "Expedition monsters can drop a Logbook. Use it at a suitable Expedition node on the ocean edge of the Atlas to reveal island maps."
+      },
+      "guides": ["atlas-expedition-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Expedition_Logbook"
+    },
+    {
+      "items": ["currency.aldurs-saga"],
+      "note": {
+        "de": "Bestimmte Runenwörter in Verisium-Überresten geben Aldurs Saga. Setze sie mit einem Logbuch ein, um Große Expeditionen mit besonderen Modifikatoren aufzudecken.",
+        "hybrid": "Bestimmte Runewords in Verisium Remnants geben Aldur's Saga. Setze sie mit einem Logbook ein, um Grand Expeditions mit speziellen Mods aufzudecken.",
+        "en": "Specific Runewords in Verisium Remnants yield Aldur's Saga. Use it with a Logbook to reveal Grand Expeditions with special modifiers."
+      },
+      "guides": ["atlas-expedition-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Aldur%27s_Saga"
+    },
+    {
+      "items": ["currency.vaal-catalysing-infuser"],
+      "note": {
+        "de": "Im Tempel von Atziri kannst du den Infusor in der Goldenen Schmiede anstelle der Werkbank wählen. Er kann auch nach Atziris Niederlage in der Königlichen Schatzkammer liegen.",
+        "hybrid": "Im Atziri Temple kannst du den Vaal Catalysing Infuser in der Golden Forge anstelle der Crafting Bench wählen. Er kann auch nach Atziris Niederlage im Royal Trove liegen.",
+        "en": "In Atziri's Temple, you can take the infuser at a Golden Forge instead of using the crafting bench. It can also drop from the Royal Trove after defeating Atziri."
+      },
+      "guides": ["atlas-temple-quest"],
+      "source": "https://www.poe2wiki.net/wiki/Vaal_Catalysing_Infuser"
+    }
+  ],
   "terms": {
     "cooldown-recovery-rate": [
       "swap",
