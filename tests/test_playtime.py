@@ -258,6 +258,9 @@ class PlaytimeTest(unittest.TestCase):
         self.assertFalse(classes.ascended("Shadow"))
         self.assertTrue((classes.ART / "portraits" / "shadow.png").is_file())
         for base in ("duelist", "shadow"):
+            for size in ("", "_s"):
+                self.assertTrue((classes.ART / "portraits" / f"{base}{size}.png").is_file(), base + size)
+        for base in ("duelist", "shadow"):
             self.assertTrue((classes.ART / "symbols" / f"{base}_16.png").is_file(), base)
         for name in ("Master at Arms", "Master-at-Arms", "Knight"):
             tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 1, "G1_1", "The Riverbank"),
