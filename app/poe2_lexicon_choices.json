@@ -1,0 +1,55 @@
+{
+  "schema": "buildschmiede.lexicon-choices.v1",
+  "patch": "1.0",
+  "checked": "2026-12-09",
+  "note": "Random choices of a unique that the catalogue only shows as an index, such as Legacy of (1-14). Names and effects come from the item's PoE2DB page in both languages.",
+  "uniques": {
+    "Mageblood": {
+      "source": "https://poe2db.tw/us/Mageblood",
+      "heading": {
+        "de": "Vermächtnisse des Magiers",
+        "hybrid": "Mage's Legacies",
+        "en": "Mage's Legacies"
+      },
+      "note": {
+        "de": "Magierblut würfelt vier davon, doppelte sind möglich.",
+        "hybrid": "Mageblood würfelt vier davon, doppelte sind möglich.",
+        "en": "Mageblood rolls four of these, duplicates included."
+      },
+      "choices": [
+        {"en": "Legacy of Amethyst", "de": "Vermächtnis des Amethysten",
+         "effect": {"en": "+45% to Chaos Resistance", "de": "+45% zu Chaoswiderstand"}},
+        {"en": "Legacy of Basalt", "de": "Vermächtnis des Basalts",
+         "effect": {"en": "150% increased Armour", "de": "150% erhöhte Rüstung"}},
+        {"en": "Legacy of Bismuth", "de": "Vermächtnis des Bismuts",
+         "effect": {"en": "+45% to all Elemental Resistances", "de": "+45% zu allen Elementarwiderständen"}},
+        {"en": "Legacy of Diamond", "de": "Vermächtnis des Diamanten",
+         "effect": {"en": "75% increased Critical Hit Chance", "de": "75% erhöhte kritische Trefferchance"}},
+        {"en": "Legacy of Gold", "de": "Vermächtnis des Golds",
+         "effect": {"en": "45% increased Rarity of Items found", "de": "45% erhöhte Seltenheit gefundener Gegenstände"}},
+        {"en": "Legacy of Granite", "de": "Vermächtnis des Granits",
+         "effect": {"en": "+2000 to Armour", "de": "+2000 zu Rüstung"}},
+        {"en": "Legacy of Jade", "de": "Vermächtnis der Jade",
+         "effect": {"en": "+2000 to Evasion Rating", "de": "+2000 zu Ausweichwert"}},
+        {"en": "Legacy of Quicksilver", "de": "Vermächtnis des Quecksilbers",
+         "effect": {"en": "30% increased Movement Speed", "de": "30% erhöhte Bewegungsgeschwindigkeit"}},
+        {"en": "Legacy of Ruby", "de": "Vermächtnis des Rubins",
+         "effect": {"en": "+60% to Fire Resistance and +5% to Maximum Fire Resistance",
+                    "de": "+60% zu Feuerwiderstand und +5% zu maximalem Feuerwiderstand"}},
+        {"en": "Legacy of Sapphire", "de": "Vermächtnis des Saphirs",
+         "effect": {"en": "+60% to Cold Resistance and +5% to Maximum Cold Resistance",
+                    "de": "+60% zu Kältewiderstand und +5% zu maximalem Kältewiderstand"}},
+        {"en": "Legacy of Silver", "de": "Vermächtnis des Silbers",
+         "effect": {"en": "30% increased Skill Speed", "de": "30% erhöhte Fertigkeitengeschwindigkeit"}},
+        {"en": "Legacy of Stibnite", "de": "Vermächtnis des Stibnits",
+         "effect": {"en": "150% increased Evasion Rating", "de": "150% erhöhter Ausweichwert"}},
+        {"en": "Legacy of Sulphur", "de": "Vermächtnis des Sulfurs",
+         "effect": {"en": "60% increased Damage. The area within 2.5 metres of you is Consecrated Ground while you're stationary",
+                    "de": "60% erhöhter Schaden. Während Ihr nicht in Bewegung seid, ist der Bereich im Radius von 2,5 Metern um Euch geweihter Boden"}},
+        {"en": "Legacy of Topaz", "de": "Vermächtnis des Topas",
+         "effect": {"en": "+60% to Lightning Resistance and +5% to Maximum Lightning Resistance",
+                    "de": "+60% zu Blitzwiderstand und +5% zu maximalem Blitzwiderstand"}}
+      ]
+    }
+  }
+}

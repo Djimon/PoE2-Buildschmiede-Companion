@@ -17,14 +17,17 @@ HIDEOUT_COMMAND = "/hideout"
 ITEM_CHECK_ACTION = 13
 # Internal: "Item prüfen" was pressed in game, which copies the item under the mouse (Ctrl+C) along.
 ITEM_COPY_ACTION = 20
+# Opens the search and lets the player type right away, even while the HUD is locked.
+SEARCH_FOCUS_ACTION = 21
 HUD_HOTKEYS = {1: ("HUD anzeigen / verbergen", "F8"), 2: ("HUD bearbeiten", "F9"),
                3: ("Overlay beenden", "F10"), 4: ("Bedienung zurückholen", "Strg+Umschalt+F9"),
                5: ("Start / Pause / Weiter", ""), 6: ("Timer zurücksetzen", ""),
                7: ("Boss-Zeit Start / Stopp", ""), 8: ("Optionen öffnen", ""),
                9: ("HUD-Inhalte ein- / ausblenden", ""), 10: ("Nachschlagen öffnen", ""),
+               SEARCH_FOCUS_ACTION: ("In die Suche springen", "Strg+Umschalt+F"),
                11: ("Kompakt / Ausführlich umschalten", ""),
                12: ("Maus bei gesperrtem HUD durchlassen", ""),
-               ITEM_CHECK_ACTION: ("Item prüfen öffnen", ""), 14: ("Marktpreise öffnen", ""),
+               ITEM_CHECK_ACTION: ("Item prüfen öffnen", "Strg+D"), 14: ("Marktpreise öffnen", ""),
                15: ("Atlas öffnen", ""), 16: ("Build-Guide öffnen", ""),
                17: ("Zurück im Runbook", ""), 18: ("Zweitmonitor-Modus umschalten", ""),
                HIDEOUT_ACTION: ("Zum Versteck reisen (/hideout)", "")}
@@ -84,6 +87,67 @@ NAMED_KEYS = {
 }
 KEY_ALIASES = {alias: key for key, aliases in NAMED_KEYS.items() for alias in aliases}
 KEY_ALIASES.update({f"NUM{digit}": 0x60 + digit for digit in range(10)})
+
+# Pressed keys as the hotkey fields write them: Tk keysym -> (German, English). Every name parses above.
+MODIFIER_KEYSYMS = {"Control_L": "ctrl", "Control_R": "ctrl", "Shift_L": "shift", "Shift_R": "shift",
+                    "Alt_L": "alt", "Alt_R": "alt", "Meta_L": "alt", "Meta_R": "alt",
+                    "Win_L": "win", "Win_R": "win", "Super_L": "win", "Super_R": "win"}
+MODIFIER_NAMES = {"ctrl": ("Strg", "Ctrl"), "alt": ("Alt", "Alt"), "shift": ("Umschalt", "Shift"),
+                  "win": ("Win", "Win")}
+KEYSYM_NAMES = {
+    "Return": ("Eingabe", "Enter"), "KP_Enter": ("NumEingabe", "NumEnter"), "space": ("Leertaste", "Space"),
+    "Prior": ("BildAuf", "PageUp"), "Next": ("BildAb", "PageDown"), "Home": ("Pos1", "Home"),
+    "End": ("Ende", "End"), "Insert": ("Einfg", "Insert"), "Delete": ("Entf", "Delete"),
+    "BackSpace": ("Rücktaste", "Backspace"), "Left": ("Links", "Left"), "Right": ("Rechts", "Right"),
+    "Up": ("Oben", "Up"), "Down": ("Unten", "Down"), "Pause": ("Pause", "Pause"),
+    "Print": ("Druck", "PrintScreen"), "Scroll_Lock": ("Rollen", "ScrollLock"), "Num_Lock": ("Num", "NumLock"),
+    "Caps_Lock": ("Feststelltaste", "CapsLock"), "Menu": ("Menü", "Menu"), "App": ("Menü", "Menu"),
+    "KP_Add": ("NumPlus", "NumAdd"), "KP_Subtract": ("NumMinus", "NumSubtract"),
+    "KP_Multiply": ("NumMal", "NumMultiply"), "KP_Divide": ("NumGeteilt", "NumDivide"),
+    "KP_Decimal": ("NumKomma", "NumDecimal"), "KP_Separator": ("NumKomma", "NumDecimal"),
+    # Keypad without NumLock: the keys of the navigation block.
+    "KP_Prior": ("BildAuf", "PageUp"), "KP_Next": ("BildAb", "PageDown"), "KP_Home": ("Pos1", "Home"),
+    "KP_End": ("Ende", "End"), "KP_Insert": ("Einfg", "Insert"), "KP_Delete": ("Entf", "Delete"),
+    "KP_Left": ("Links", "Left"), "KP_Right": ("Rechts", "Right"), "KP_Up": ("Oben", "Up"),
+    "KP_Down": ("Unten", "Down"),
+}
+
+
+def display_hotkey(text, english=False):
+    """A saved key in the HUD's language: Strg+D reads Ctrl+D in English and the other way round."""
+    names = {alias.upper(): pair for pair in MODIFIER_NAMES.values() for alias in pair}
+    names.update({"CONTROL": MODIFIER_NAMES["ctrl"], "UMSCHALT": MODIFIER_NAMES["shift"]})
+    prefix, name = _parts(text.strip())
+    return "+".join([*(names[piece.upper()][english] if piece.upper() in names else piece for piece in prefix),
+                     name]) if text.strip() else ""
+
+
+def pressed_hotkey(keysym, char, modifiers, english=False, *, virtual_key=None):
+    """Field text for a key pressed in a hotkey field, None while only modifiers are down or for unknown keys.
+
+    modifiers: names from MODIFIER_KEYSYMS ("ctrl", "alt", "shift", "win") held with the key. virtual_key: the
+    Windows virtual-key code (Tk's keycode there); it names digits and letters that Shift turned into symbols.
+    """
+    if virtual_key is not None and (0x30 <= virtual_key <= 0x39 or 0x41 <= virtual_key <= 0x5A) \
+            and not re.fullmatch(r"[A-Za-z0-9]", keysym) and keysym not in KEYSYM_NAMES:
+        keysym = chr(virtual_key)
+    if keysym in MODIFIER_KEYSYMS or keysym in ("ISO_Level3_Shift", "Mode_switch"):
+        return None
+    if re.fullmatch(r"F(?:[1-9]|1[0-9]|2[0-4])", keysym):
+        name = keysym
+    elif re.fullmatch(r"KP_[0-9]", keysym):
+        name = "Num" + keysym[3:]
+    elif keysym in KEYSYM_NAMES:
+        name = KEYSYM_NAMES[keysym][english]
+    elif len(keysym) == 1 and keysym.isalnum() and keysym.isascii():
+        name = keysym.upper()
+    elif char and len(char) == 1 and char.isprintable() and not char.isspace() and "shift" not in modifiers:
+        # Symbols of the native layout such as # or ß; parsing resolves them against the same layout.
+        name = char.upper() if char.isalpha() else char
+    else:
+        return None
+    order = [MODIFIER_NAMES[mod][english] for mod in ("ctrl", "alt", "shift", "win") if mod in modifiers]
+    return "+".join([*order, name])
 
 
 class HotkeyRegistrationError(ValueError):

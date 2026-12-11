@@ -78,9 +78,9 @@
           "en": "Find the Eye of the Storm on the Atlas. Activate a Karui Beacon in a nearby map to reveal access to The Jade Isles."
         },
         {
-          "de": "Rakiatas Fluss ist für elementare Treffer interessant. Positive Elementarwiderstände des Gegners werden für unterstützte Treffer als negative Werte behandelt.",
-          "hybrid": "Rakiata's Flow ist für Elemental Hits interessant. Bei unterstützten Hits werden positive gegnerische Elemental Resistances als negative Werte behandelt.",
-          "en": "Rakiata's Flow is useful for elemental hits. A supported hit treats positive enemy elemental resistances as negative."
+          "de": "Rakiatas Fluss ist für elementare Treffer interessant und unterstützt seit 1.0 nur noch ermächtigte Zauber oder Angriffe. Positive Elementarwiderstände des Gegners werden für unterstützte Treffer als negative Werte behandelt.",
+          "hybrid": "Rakiata's Flow ist für Elemental Hits interessant und unterstützt seit 1.0 nur noch Empowered Spells oder Attacks. Bei unterstützten Hits werden positive gegnerische Elemental Resistances als negative Werte behandelt.",
+          "en": "Rakiata's Flow is useful for elemental hits and since 1.0 only supports Empowered Spells or Attacks. A supported hit treats positive enemy elemental resistances as negative."
         }
       ],
       "aliases": [

@@ -4,7 +4,8 @@
     {
       "id": "stash-tabs",
       "topic": "basics",
-      "patch": "0.5.5",
+      "patch": "1.0",
+      "patchStatus": "verified",
       "question": {
         "de": "Welche Truhenfächer lohnen sich zuerst?",
         "en": "Which stash tabs should I buy first?",
@@ -47,7 +48,8 @@
     {
       "id": "amulet-anoint",
       "topic": "mechanics",
-      "patch": "0.5.5",
+      "patch": "1.0",
+      "patchStatus": "verified",
       "question": {
         "de": "Wie weihe ich mein Amulett, wenn der Rechtsklick auf eine Emotion nicht mehr funktioniert?",
         "en": "How do I anoint an amulet now that right-clicking an emotion no longer works?",
@@ -92,90 +94,10 @@
       ]
     },
     {
-      "id": "dominion",
-      "topic": "mechanics",
-      "patch": "0.5.5",
-      "question": {
-        "de": "Warum fehlt Herrschaft im Passivbaum und wie bekomme ich es?",
-        "en": "Why is Dominion missing from my passive tree and how do I get it?",
-        "hybrid": "Warum finde ich Dominion nicht im Passive Tree?"
-      },
-      "answer": {
-        "de": "Herrschaft ist eine bedeutende passive Fertigkeit, die du in 0.5.5 durch Weihen eines Amuletts erhältst. Lege an der Karaffe zuerst Wirkungsvollen Flüssigen Groll, dann Konzentriertes Flüssiges Leiden und zuletzt Konzentrierte Flüssige Isolation ein. Kontrolliere, ob die Vorschau „Herrschaft“ anzeigt, bevor du die Emotionen verbrauchst.",
-        "en": "Dominion is an instil-only notable in 0.5.5. At the Decanter of Madness, use Potent Liquid Contempt first, Concentrated Liquid Suffering second and Concentrated Liquid Isolation third. Check that the preview says Dominion before spending the emotions.",
-        "hybrid": "Dominion ist in 0.5.5 ein Anoint für dein Amulett. Die Reihenfolge am Decanter ist Potent Liquid Contempt, Concentrated Liquid Suffering, Concentrated Liquid Isolation. Achte auf „Concentrated“ bei beiden letzten Zutaten und bestätige erst, wenn die Vorschau Dominion zeigt."
-      },
-      "aliases": [
-        "Dominion",
-        "Herrschaft",
-        "geheimer Anoint",
-        "hidden notable",
-        "Archon buffs",
-        "Dominion recipe",
-        "Concentrated Liquid Suffering",
-        "Concentrated Liquid Isolation",
-        "Dominion Rezept"
-      ],
-      "target": {
-        "path": "/lexikon/",
-        "anchor": "begriff-dominion",
-        "dependency": ""
-      },
-      "source_slides": [
-        35
-      ],
-      "sources": [
-        "https://exiledb.com/passives/dominion",
-        "https://poe2db.tw/de/Dominion"
-      ]
-    },
-    {
-      "id": "ruzhans-trap",
-      "topic": "builds",
-      "patch": "0.5 · Archon Djinn",
-      "question": {
-        "de": "Kann ich Terences Varashta mit Ruzhans Falle spielen?",
-        "en": "Can I use Ruzhan’s Trap with Terence’s Varashta build?",
-        "hybrid": "Kann ich in Terences Varashta Ruzhan’s Trap spielen?"
-      },
-      "answer": {
-        "de": "Ja. In Terences ursprünglichem Archon-Djinn-Guide für 0.5 ist die Falle eine Variante. Sie gibt Ruzhan einen Befehl, der Feuerrunen legt. Für schnelleres Räumen oder zusätzlichen Schaden empfiehlt die Folie im Softcore-Handel den Fallenpfad schon mit Aufstiegspunkten 3 und 4. Im Hardcore-Selbstfund bevorzugt Terence an dieser Stelle Defensive. Du kannst die Falle später wählen, wenn dein Charakter die Begegnungen sicher übersteht.",
-        "en": "Yes. The original 0.5 Archon Djinn guide treats the trap as an option. It gives Ruzhan a command that lays fire runes. For faster clearing or extra burst in Softcore Trade, the guide offers the trap branch as early as Ascendancy points three and four. Terence’s Hardcore SSF route spends those points on defence. You can add the trap later if your character already survives the content comfortably.",
-        "hybrid": "Ja. Im 0.5-Guide für Archon Djinn ist Ruzhan’s Trap optional. Der Command legt Fire Runes und kann Clear und Burst verbessern. Für SC Trade zeigt die Folie den Trap-Pfad bereits mit Ascendancy-Punkten 3 und 4. Terences HCSSF-Variante nimmt an der Stelle Defense. Wenn dein Setup stabil läuft, kannst du Trap später nachholen."
-      },
-      "aliases": [
-        "Ruzhans Trap",
-        "Ruzhan’s Trap",
-        "Ruzhan Trap",
-        "Ruzhans Falle",
-        "Ruthless Trap",
-        "Varasta",
-        "Varashta",
-        "Djinn",
-        "terence",
-        "HCSSF",
-        "Feuerfalle",
-        "Fire Trap",
-        "Archon Djinn"
-      ],
-      "target": {
-        "path": "/build-klassen/",
-        "anchor": "faq-ruzhans-trap",
-        "dependency": ""
-      },
-      "build": "varashta-archon",
-      "source_slides": [
-        22
-      ],
-      "sources": [
-        "https://www.youtube.com/watch?v=VhAG-jEyry8",
-        "https://poe2db.tw/us/Ruzhans_Trap"
-      ]
-    },
-    {
       "id": "construct-maps",
       "topic": "mechanics",
       "patch": "0.5.5",
+      "patchStatus": "review",
       "question": {
         "de": "Wo suche ich nach Wirkungsvollem Flüssigem Groll?",
         "en": "Where should I look for Potent Liquid Contempt?",
@@ -214,7 +136,8 @@
     {
       "id": "loot-craft-sell",
       "topic": "tools",
-      "patch": "0.5.5",
+      "patch": "1.0",
+      "patchStatus": "verified",
       "question": {
         "de": "Woran erkenne ich, ob ich einen Fund behalten, herstellen oder verkaufen sollte?",
         "en": "How do I decide whether to keep, craft or sell a drop?",
@@ -253,58 +176,10 @@
       ]
     },
     {
-      "id": "build-import",
-      "topic": "tools",
-      "patch": "0.5 · Companion 0.21",
-      "question": {
-        "de": "Wie öffne ich eine .build-Datei im Spiel oder im Companion?",
-        "en": "How do I open a .build file in the game or the Companion?",
-        "hybrid": "Wie importiere ich eine .build-Datei ins Spiel oder ins Overlay?"
-      },
-      "answer": {
-        "de": "Für den Windows-Spielclient kopierst du die gewünschte .build-Datei in deinen Dokumente-Ordner unter My Games/Path of Exile 2/BuildPlanner. Öffne den Passivbaum, wähle den Guide und prüfe eine Gemme oder einen Knoten der gewünschten Variante. Für das Overlay öffnest du das Build Import Interface und wählst „Build importieren“. Dort kannst du die .build-Datei direkt auswählen oder einen Exportcode aus Path of Building 2 über dessen eigenen Import einfügen.",
-        "en": "For the Windows game client, place the .build file under My Games/Path of Exile 2/BuildPlanner in your Documents folder. Open the passive tree, select the guide and check a gem or passive from the variant you wanted. For the overlay, open the Build Import Interface and choose “Import build”. Pick the .build file directly, or use the separate Path of Building 2 option to paste a PoB export code.",
-        "hybrid": "Für den Windows-Client kopierst du die .build-Datei unter My Games/Path of Exile 2/BuildPlanner in deinen Dokumente-Ordner. Wähle den Guide im Passive Tree und prüfe an einem Gem oder Node die Variante. Im Overlay geht es über das Build Import Interface und „Build importieren“. Dort öffnest du die .build-Datei direkt. Für einen PoB2-Code gibt es einen eigenen Import."
-      },
-      "aliases": [
-        "Buildplaner",
-        "Build Planner",
-        "Build Import",
-        "Build importieren",
-        ".build",
-        "PoB",
-        "Path of Building",
-        "Import Interface",
-        "Mobalytics",
-        "Varianten",
-        "Build import interface"
-      ],
-      "target": {
-        "path": "/companion-hilfe/",
-        "anchor": "companion-start",
-        "dependency": ""
-      },
-      "source_slides": [
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-      ],
-      "sources": [
-        "https://www.pathofexile.com/forum/view-thread/3932540",
-        "https://mobalytics.gg/poe-2/guides/build-files"
-      ]
-    },
-    {
       "id": "weapon-sets",
       "topic": "basics",
-      "patch": "0.5.5",
+      "patch": "1.0",
+      "patchStatus": "verified",
       "question": {
         "de": "Wie benutze ich dieselbe Waffe in beiden Waffensätzen?",
         "en": "How do I use the same weapon in both weapon sets?",
@@ -337,47 +212,10 @@
       ]
     },
     {
-      "id": "atlas-start",
-      "topic": "atlas",
-      "patch": "0.5.5",
-      "question": {
-        "de": "Die Kampagne ist fertig. Was mache ich im Atlas als Erstes?",
-        "en": "I have finished the campaign. What is my first Atlas objective?",
-        "hybrid": "Story fertig: Wie starte ich meine erste Map?"
-      },
-      "answer": {
-        "de": "Hol dir in der Zikkurat-Zuflucht bei Doryani den ersten Wegstein. Setze ihn in den Kartenapparat ein und öffne eine erreichbare Karte. Arbeite dich zum ersten Wegbereiter-Turm vor. Sein Leuchtfeuer weist den Weg zur Festung. Die nächsten Wegpunkte findest du im Atlas-Guide.",
-        "en": "Get your first Waystone from Doryani in the Ziggurat Refuge. Use it in the Map Device to open a connected map. Head towards the first Precursor Tower and activate its beacon to locate the Fortress. The Atlas guide shows the next milestones.",
-        "hybrid": "Hol bei Doryani im Ziggurat Refuge deinen ersten Waystone. Öffne am Map Device eine erreichbare Map und arbeite dich zum ersten Precursor Tower vor. Sein Beacon zeigt zur Fortress. Im Atlas-Guide findest du danach die weiteren Wege."
-      },
-      "aliases": [
-        "erster Wegstein",
-        "Kampagne fertig",
-        "erste Map",
-        "Atlas starten",
-        "erste Atlasquest",
-        "first map",
-        "Endgame starten",
-        "Wegbereiter-Turm"
-      ],
-      "target": {
-        "path": "/endgame-atlas/",
-        "anchor": "atlas-start",
-        "dependency": ""
-      },
-      "source_slides": [
-        27,
-        29
-      ],
-      "sources": [
-        "https://www.pathofexile.com/forum/view-thread/3932540",
-        "https://poe2db.tw/de/Legacy_of_the_Precursors"
-      ]
-    },
-    {
       "id": "atlas-masters",
       "topic": "atlas",
-      "patch": "0.5.5",
+      "patch": "1.0",
+      "patchStatus": "announced",
       "question": {
         "de": "Wie beginne ich die Aufträge von Doryani, Hilda und Jado?",
         "en": "How do I start Doryani’s, Hilda’s and Jado’s Atlas quests?",
@@ -413,84 +251,10 @@
       ]
     },
     {
-      "id": "ritual-audience",
-      "topic": "atlas",
-      "patch": "0.5.5",
-      "question": {
-        "de": "Wo benutze ich die Audienz mit dem König?",
-        "en": "Where do I use An Audience with the King?",
-        "hybrid": "Wo benutze ich An Audience with the King?"
-      },
-      "answer": {
-        "de": "Folge Aoifes Ritualquest nach Caer Tarth westlich des Atlasstarts. Behalte die Audienz im Inventar. Am passenden Ziel auf dem Atlas wählst du die Aktion zum Aufdecken des Kerns des Nichts. Sie verbraucht die Audienz. Erreiche das aufgedeckte Gebiet und besiege dort den König in den Nebeln. Für die Quest bringst du seinen Kopf zum Abbild in Caer Tarth.",
-        "en": "Follow Aoife’s Ritual quest to Caer Tarth, west of the Atlas start. Keep the Audience in your inventory. At the appropriate Atlas location, use the action to reveal The Crux of Nothingness. This consumes the Audience. Reach the revealed area and defeat the King in the Mists. For the quest, take his head back to the effigy in Caer Tarth.",
-        "hybrid": "Folge Aoifes Ritual Quest nach Caer Tarth westlich vom Atlasstart. Lass die Audience im Inventar. Nutze am passenden Atlasziel „Reveal The Crux of Nothingness“. Das verbraucht die Audience. Erreiche das Gebiet, besiege den King in the Mists und bring seinen Kopf für die Quest zum Effigy in Caer Tarth."
-      },
-      "aliases": [
-        "Audience with the King",
-        "An Audience with the King",
-        "Audienz mit dem König",
-        "King in the Mists",
-        "König in den Nebeln",
-        "Crux of Nothingness",
-        "Caer Tarth"
-      ],
-      "target": {
-        "path": "/endgame-atlas/",
-        "anchor": "atlas-ritual.king",
-        "dependency": "atlas"
-      },
-      "source_slides": [
-        26,
-        43
-      ],
-      "sources": [
-        "https://poe2db.tw/de/Legacy_of_the_Maji",
-        "https://www.pathofexile.com/forum/view-thread/4000864"
-      ]
-    },
-    {
-      "id": "breachstone",
-      "topic": "atlas",
-      "patch": "0.5.5",
-      "question": {
-        "de": "Wofür brauche ich den Riss-Stein in Ailiths Quest?",
-        "en": "What do I do with the Breachstone in Ailith’s quest?",
-        "hybrid": "Wie nutze ich den Breachstone in Ailiths Quest?"
-      },
-      "answer": {
-        "de": "Im Kloster der Hüter führt Ailith dich zuerst zum Genesisbaum. Stabilisiere anschließend fünf Risse für sie. Nimm den Riss-Stein von Ailith und benutze ihn, um die Riss-Stadt auf dem Atlas aufzudecken. Reise dorthin und hilf ihr gegen die Schwarmgeborenen. Die Audienz mit dem König gehört zur separaten Ritualquest.",
-        "en": "At the Monastery of the Keepers, Ailith first introduces the Genesis Tree. Stabilise five Breaches for her, then take her Breachstone and use it to reveal the Breach City on the Atlas. Travel there and help her fight the Hiveborn. An Audience with the King belongs to the separate Ritual quest.",
-        "hybrid": "Im Monastery of the Keepers zeigt Ailith dir den Genesis Tree. Stabilisiere fünf Breaches und nimm ihren Breachstone. Damit deckst du die Breach City auf dem Atlas auf. Reise hin und hilf Ailith gegen die Hiveborn. Die Audience with the King gehört zu Ritual."
-      },
-      "aliases": [
-        "Breach Stone",
-        "Breachstone",
-        "Riss-Stein",
-        "Rissstein",
-        "Breach City",
-        "Riss-Stadt",
-        "Ailith",
-        "Einladung",
-        "Breach Zugang"
-      ],
-      "target": {
-        "path": "/endgame-atlas/",
-        "anchor": "atlas-breach.stone",
-        "dependency": "atlas"
-      },
-      "source_slides": [
-        43
-      ],
-      "sources": [
-        "https://poe2db.tw/de/Keepers_of_the_Flame",
-        "https://www.pathofexile.com/forum/view-thread/3932540"
-      ]
-    },
-    {
       "id": "tablet-slots",
       "topic": "atlas",
       "patch": "0.5.5f",
+      "patchStatus": "review",
       "question": {
         "de": "Wie bekomme ich einen vierten Tafelplatz für eine Karte?",
         "en": "How do I get a fourth tablet slot for a map?",
@@ -530,7 +294,8 @@
     {
       "id": "league-choice",
       "topic": "mechanics",
-      "patch": "0.5.5",
+      "patch": "1.0",
+      "patchStatus": "announced",
       "question": {
         "de": "Welche Liga-Mechanik hilft mir bei meinem nächsten Ausrüstungsziel?",
         "en": "Which league mechanic fits my next upgrade?",
@@ -566,87 +331,19 @@
       "sources": [
         "https://www.pathofexile.com/forum/view-thread/3932540",
         "https://www.pathofexile.com/forum/view-thread/4000864"
-      ]
-    },
-    {
-      "id": "azak-bog",
-      "topic": "campaign",
-      "patch": "0.5.5",
-      "question": {
-        "de": "Wo finde ich den Zugang zum Azak-Moor in Akt 3?",
-        "en": "Where is the entrance to the Azak Bog in Act 3?",
-        "hybrid": "Wie komme ich in Akt 3 ins Azak Bog?"
-      },
-      "answer": {
-        "de": "Der Zugang zum Azak-Moor zweigt in 0.5.5 von den Matlan-Wasserwegen ab. Erkunde das Moor und aktiviere den Wegpunkt. Hier findest du Ignagduk, die Moorhexe. Die Übersicht der Kampagnenbelohnungen zeigt dir den zugehörigen dauerhaften Bonus.",
-        "en": "In 0.5.5, the entrance to the Azak Bog branches off the Matlan Waterways in Act 3. Enter the bog and activate the waypoint. Ignagduk, the Bog Witch, is the boss to look for here. The campaign rewards guide lists the permanent bonus for this encounter.",
-        "hybrid": "Der Zugang zum Azak Bog zweigt in 0.5.5 von den Matlan Waterways in Akt 3 ab. Aktiviere im Bog den Waypoint. Hier findest du Ignagduk, the Bog Witch. In den Campaign Rewards siehst du den zugehörigen permanenten Bonus."
-      },
-      "aliases": [
-        "Azak-Moor",
-        "Azak Bog",
-        "Matlan Waterways",
-        "Ignagduk",
-        "Bog Witch",
-        "Act 3",
-        "Akt drei",
-        "Wegpunkt Moor"
       ],
-      "target": {
-        "path": "/grundlagen/kampagnenbelohnungen/",
-        "anchor": "akt-3",
-        "dependency": ""
-      },
-      "source_slides": [
-        13
-      ],
-      "sources": [
-        "https://poe2db.tw/de/The_Azak_Bog",
-        "https://www.poe2wiki.net/wiki/The_Matlan_Waterways"
-      ]
-    },
-    {
-      "id": "runeseeker",
-      "topic": "campaign",
-      "patch": "0.5.5",
-      "question": {
-        "de": "Warum finde ich den Verisium-Amboss nicht an der alten Stelle in Akt 1?",
-        "en": "Why can’t I find the Verisium Anvil at the old Act 1 location?",
-        "hybrid": "Wo schalte ich den Verisium Anvil außerhalb der Runes-of-Aldur-Liga frei?"
-      },
-      "answer": {
-        "de": "Prüfe die Liga deines Charakters. Die frühen Routen in den Akten 1 bis 3 stammen aus der ursprünglichen Liga Runen von Aldur. Seit 0.5.5 schaltest du den Verisium-Amboss außerhalb dieser Liga über den Abschluss von „The Runeseeker“ in Akt 4 frei. Danach kann Farrow in deinem Versteck stehen.",
-        "en": "Check your character’s league. The early Act 1–3 routes were part of the original Runes of Aldur league. From 0.5.5 onwards, outside that league, complete The Runeseeker in Act 4 to unlock the Verisium Anvil. After the unlock, Farrow can be placed in your hideout.",
-        "hybrid": "Prüfe zuerst deine League. Die alten Akt-1-bis-3-Routen gehören zur ursprünglichen Runes of Aldur League. Außerhalb dieser League schaltest du seit 0.5.5 den Verisium Anvil nach The Runeseeker in Akt 4 frei. Dann kannst du Farrow in dein Hideout holen."
-      },
-      "aliases": [
-        "Runeseeker",
-        "Runensucher",
-        "Runen von Aldur",
-        "Runes of Aldur",
-        "Amboss",
-        "Verisium Anvil",
-        "Runesteine",
-        "Aldur Forge"
-      ],
-      "target": {
-        "path": "/lexikon/?thema=league",
-        "anchor": "begriff-aldur",
-        "dependency": "mechanics"
-      },
-      "source_slides": [
-        14,
-        15,
-        16
-      ],
-      "sources": [
-        "https://www.pathofexile.com/forum/view-thread/4000864"
+      "leagues": [
+        "delirium",
+        "abyss",
+        "breach",
+        "ritual"
       ]
     },
     {
       "id": "ci-heavy-buffer",
       "topic": "builds",
-      "patch": "0.5.5",
+      "patch": "1.0",
+      "patchStatus": "verified",
       "question": {
         "de": "Warum sterbe ich nach dem Wechsel zu Chaos-Impfung trotz vollem Energieschild?",
         "en": "Why can I die with full Energy Shield after switching to Chaos Inoculation?",
@@ -681,6 +378,80 @@
         "https://exiledb.com/passives/heavy-buffer",
         "https://www.poe2wiki.net/wiki/Chaos_Inoculation",
         "https://poe2db.tw/de/Heavy_Buffer"
+      ]
+    },
+    {
+      "id": "gem-reshaping",
+      "topic": "basics",
+      "patch": "1.0",
+      "patchStatus": "verified",
+      "question": {
+        "de": "Kann ich eine Gemme wieder in eine ungeschnittene Gemme zurückverwandeln?",
+        "en": "Can I turn a gem back into an Uncut Gem?",
+        "hybrid": "Kann ich eine Gem wieder in eine Uncut Gem zurückverwandeln?"
+      },
+      "answer": {
+        "de": "Ja, seit 1.0 beim Verhüllten. Er formt Fertigkeiten- und Unterstützungsgemmen gegen Gold um. Du bekommst eine ungeschnittene Gemme derselben Art und Stufe zurück und kannst daraus eine andere Gemme schneiden. Gemmen, die sich nicht aus einer ungeschnittenen Gemme herstellen lassen, nimmt er nicht an.",
+        "en": "Yes, since 1.0 at the Hooded One. He reshapes skill and support gems for gold. You get back an Uncut Gem of the same type and level and can cut a different gem from it. Gems that cannot be made from an Uncut Gem cannot be reshaped.",
+        "hybrid": "Ja, seit 1.0 beim Hooded One. Er reshaped Skill und Support Gems gegen Gold. Du bekommst eine Uncut Gem derselben Art und Stufe zurück und kannst daraus eine andere Gem schneiden. Gems, die sich nicht aus einer Uncut Gem herstellen lassen, nimmt er nicht an."
+      },
+      "aliases": [
+        "Reshape",
+        "Reshaping",
+        "Gem umformen",
+        "Gemme umformen",
+        "Gemme zurück",
+        "Gem zurück",
+        "Verhüllte",
+        "Hooded One",
+        "Uncut Gem",
+        "ungeschnittene Gemme"
+      ],
+      "target": {
+        "path": "/lexikon/",
+        "anchor": "begriff-uncut-skill-gem",
+        "dependency": ""
+      },
+      "source_slides": [],
+      "sources": [
+        "https://pathofexile2.com/community/post/683"
+      ]
+    },
+    {
+      "id": "death-recap",
+      "topic": "basics",
+      "patch": "1.0",
+      "patchStatus": "announced",
+      "question": {
+        "de": "Wie finde ich heraus, woran mein Charakter gestorben ist?",
+        "en": "How do I find out what killed my character?",
+        "hybrid": "Wie finde ich heraus, woran mein Charakter gestorben ist?"
+      },
+      "answer": {
+        "de": "Seit 1.0 zeigt das Spiel nach einem Tod den Death Recap. Er schlüsselt den erlittenen Schaden nach Schadensart auf und zeigt für jede Art, wie viel Prozent davon deine Verteidigung gemindert hat. Steht bei einer Schadensart viel Schaden und wenig Minderung, liegt dort die Lücke, die du zuerst schließen solltest. Das gelingt zum Beispiel mit höheren Widerständen gegen Elementar- und Chaosschaden oder mit mehr Rüstung gegen physischen Schaden.",
+        "en": "Since 1.0 the game shows a Death Recap after you die. It breaks down the damage you took by damage type and shows, for each type, what percentage your defences mitigated. A damage type with a lot of damage and little mitigation is the gap to close first, for example with higher resistances against elemental and chaos damage or more Armour against physical damage.",
+        "hybrid": "Seit 1.0 zeigt das Spiel nach einem Tod den Death Recap. Er schlüsselt den erlittenen Damage nach Damage Type auf und zeigt für jeden Typ, wie viel Prozent davon deine Defences mitigiert haben. Steht bei einem Damage Type viel Schaden und wenig Mitigation, liegt dort die Lücke, die du zuerst schließen solltest. Das gelingt zum Beispiel mit höheren Resistances gegen Elemental und Chaos Damage oder mit mehr Armour gegen Physical Damage."
+      },
+      "aliases": [
+        "Death Recap",
+        "Todesübersicht",
+        "Todesursache",
+        "woran gestorben",
+        "gestorben",
+        "Tod",
+        "what killed me",
+        "Mitigation",
+        "Schadensart"
+      ],
+      "target": {
+        "path": "/lexikon/",
+        "anchor": "begriff-resistance",
+        "dependency": ""
+      },
+      "source_slides": [],
+      "sources": [
+        "https://www.pathofexile.com/forum/view-thread/4021629",
+        "https://pathofexile2.com/community/post/683"
       ]
     }
   ]

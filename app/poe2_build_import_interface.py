@@ -8,6 +8,7 @@ import re
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
+from poe2_ascendancies import CLASS_DE
 from poe2_build_editorial import WEBSITE_FIELDS, plain_guide_text, read_website_export, website_export
 from poe2_files import replace_file
 from poe2_website_content import (ContentError, EDITOR_FORMAT, EDITOR_PATHS, LEGACY_BUILD_CLASSES, LIMITS, PACKAGES,
@@ -19,8 +20,6 @@ LOCAL_ID = re.compile(r"(?:build-import|planner)-[0-9a-f]{32}")
 LEVEL = re.compile(r"(?:^\s*(\d{1,3})(?:\s*[-–—]|\s*$)|\b(?:level|stufe|lvl\.?)\s*(\d{1,3})\b)", re.I)
 LEVEL_UPPER_BOUND = re.compile(r"\b(?:bis|up\s+to|until|through|before)\s*$", re.I)
 
-CLASS_DE = {"Ranger": "Waldläuferin", "Witch": "Hexe", "Sorceress": "Zauberin", "Mercenary": "Söldner",
-            "Warrior": "Krieger", "Monk": "Mönch", "Huntress": "Jägerin", "Druid": "Druide"}
 
 
 def blank_setup():
@@ -34,7 +33,7 @@ def new_plan(name=""):
 
 def phase_setup(build):
     keys = (*blank_setup(), "treeOptions", "treeNotes", "treeOrder", "questBudget", "notablePriority", "clusterEnds",
-            "rotations", "statPriorities", "setAdvice", "overlayPassives")
+            "rotations", "statPriorities", "setAdvice", "overlayPassives", "targetPatch", "treeVersion", "wishAffixes")
     return {key: deepcopy(build[key]) for key in keys if key in build}
 
 
@@ -113,6 +112,24 @@ def bundled_plans(directory=None):
     return plans
 
 
+def import_code(text):
+    """A Blueprint code (BSBP1. or BSBP2.) or short link from the website's Schmiedeplan as one editable plan."""
+    from poe2_blueprint import read
+
+    return [read_website_export(validate_editor_export(read(text)), LIMITS["lines"], LIMITS["line"])]
+
+
+def import_text(text):
+    """Plans from a pasted Blueprint code, a buildschmiede.de/b/… short link or a Path of Building 2 export code."""
+    from poe2_blueprint import is_code, short_link_key
+    from poe2_build_interchange import pob_code, pob_plan
+
+    text = (text or "").strip()
+    if is_code(text) or short_link_key(text):
+        return import_code(text)
+    return [validate_editor_export(editor_file(pob_plan(pob_code(text), "Path of Building 2")))]
+
+
 def import_plans(path):
     from poe2_build_interchange import game_archive, pob_code, pob_plan
     from poe2_game_build import game_plan
@@ -121,6 +138,8 @@ def import_plans(path):
     raw = _read_bytes(path)
     prefix = raw.removeprefix(b"\xef\xbb\xbf").lstrip()[:1]
     suffix = path.suffix.lower()
+    if raw.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"BSBP"):
+        return import_code(raw.decode("utf-8-sig", "replace"))
     if suffix == ".zip" or raw.startswith(b"PK\x03\x04"):
         return [validate_editor_export(editor_file(plan)) for plan in game_archive(raw)]
     if suffix == ".xml" or prefix == b"<":
@@ -140,6 +159,11 @@ def import_plans(path):
         if not builds:
             raise ContentError("Der Katalog enthält keine Builds.")
         return [{**plan_from_guide(build, sources), "id": build["id"]} for build in builds]
+    # A file saved with the website's reconstructed 1.0 tree names new ascendancy nodes by the website's own IDs.
+    if isinstance(data, dict):
+        from poe2_tree_versions import game_build_ids
+
+        game_build_ids(data.get("build") if isinstance(data.get("build"), dict) else data)
     return [read_website_export(validate_editor_export(data), LIMITS["lines"], LIMITS["line"])]
 
 
@@ -276,7 +300,12 @@ def _guide_text(stage, phase, *, website_guide=False):
             if website_guide:
                 stage["nowNote"] = lines[0]
     hints = _ref(phase.get("guideHints"))
+    # The editor writes its stat priorities a second time as gear hints; the HUD shows them from the setup instead.
+    derived = (bool(_ref(phase.get("setup")).get("statPriorities"))
+               and hints.get("gear") == phase.get("plannerPriorityHints"))
     for group, field in (("gems", "skills"), ("gear", "craft"), ("tree", "passives")):
+        if group == "gear" and derived:
+            continue
         if isinstance(hints.get(group), list):
             stage.setdefault(field, []).extend(line.strip() if website_guide else plain(line)
                                               for line in hints[group] if plain(line))
@@ -289,13 +318,74 @@ def _guide_text(stage, phase, *, website_guide=False):
         block = _ref(block)
         body = plain(block.get("text"))
         if body:
-            field = placements.get(_string(block.get("placement") or block.get("type")))
+            kind = _string(block.get("placement") or block.get("type"))
+            field = placements.get(kind)
+            # Titled sections for the HUD pages; the flat lines below stay for search and older readers.
+            stage.setdefault("guideBlocks", []).append(
+                {"topic": field or "playstyle", "title": plain(block.get("title")), "text": body,
+                 **({"ordered": True} if kind in ("gemPriority", "itemPriority") else {})})
             if field:
                 stage.setdefault(field, []).append(body)
             elif not stage.get("quick"):
                 stage["quick"] = body
             else:
                 stage.setdefault("notes", []).append(body)
+
+
+ROTATION_SITUATIONS = ("clear", "boss")
+
+
+def _localized(row, key):
+    """A text field together with the editor's language variants (key + "I18n")."""
+    result = {}
+    if text := plain_guide_text(row.get(key)):
+        result[key] = text
+    variants = row.get(key + "I18n")
+    if isinstance(variants, dict):
+        clean = {lang: plain_guide_text(value) for lang, value in variants.items()
+                 if lang in ("de", "hybrid", "en") and plain_guide_text(value)}
+        if clean:
+            result[key + "I18n"] = clean
+    return result
+
+
+def _guide_setup(stage, phase):
+    """Carry rotation, weapon sets, key gems, setup notes and stat priorities of a published guide phase."""
+    setup = _ref(phase.get("setup"))
+    rotations = {}
+    for situation, steps in _ref(setup.get("rotations")).items():
+        if situation not in ROTATION_SITUATIONS or not isinstance(steps, list):
+            continue
+        rows = []
+        for step in map(_ref, steps):
+            skills = step.get("skills")
+            skills = list(dict.fromkeys(ident for ident in skills if isinstance(ident, str) and ident)) \
+                if isinstance(skills, list) else []
+            row = {"skills": skills, **_localized(step, "note")}
+            if len(row) > 1 or skills:
+                rows.append(row)
+        if rows:
+            rotations[situation] = rows
+    if rotations:
+        stage["rotations"] = rotations
+    advice = _ref(setup.get("setAdvice"))
+    if sets := {key: value for weapon_set in ("I", "II") for key, value in _localized(advice, weapon_set).items()}:
+        stage["setAdvice"] = sets
+    text = _ref(phase.get("guideText"))
+    if isinstance(text.get("keyGems"), list):
+        if gems := list(dict.fromkeys(ident for ident in text["keyGems"] if isinstance(ident, str) and ident)):
+            stage["keyGems"] = gems
+    if notes := {key: plain_guide_text(value) for key, value in _ref(text.get("notes")).items()
+                 if key.startswith(("gem:", "item:")) and plain_guide_text(value)}:
+        stage["setupNotes"] = notes
+    priorities = {}
+    for slot, rows in _ref(setup.get("statPriorities")).items():
+        if isinstance(rows, list) and (rows := [entry for row in rows if (entry := _localized(_ref(row), "text"))]):
+            priorities[slot] = rows
+    if priorities:
+        stage["statPriorities"] = priorities
+    if purposes := {slot: value for slot, value in _ref(text.get("gearPriority")).items() if isinstance(value, str)}:
+        stage["gearPriority"] = purposes
 
 
 def _gem_references(phase):
@@ -357,6 +447,7 @@ def guide_build(key, build):
         if references := _gem_references(phase):
             stage["gemReferences"] = references
         _guide_text(stage, phase, website_guide=website_guide or bool(stage.get("assessment")) or bool(references))
+        _guide_setup(stage, phase)
         if index == 0 and (intro := _string(build.get("guideIntro"))):
             stage.setdefault("quick", intro)
         if notes := stage.pop("notes", []):
@@ -375,5 +466,6 @@ def guide_build(key, build):
             "glossary": {key: value for key, value in _ref(build.get("glossary")).items() if isinstance(value, str)},
             **{field: deepcopy(build[field]) for field in
                ("editorial", *WEBSITE_FIELDS, "buildTags", "toolRecommendations") if field in build},
+            **{field: text for field in ("guideTitle", "classNotes") if (text := plain_guide_text(build.get(field)))},
             **({"websiteGuide": guide_url} if guide_url else {}),
             "stages": stages}

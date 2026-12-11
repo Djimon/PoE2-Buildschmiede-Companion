@@ -10,10 +10,11 @@ import json
 from pathlib import Path
 import re
 import tkinter as tk
+from tkinter import font as tkfont
 
 from poe2_build_art import build_icon, item_art_ref
 from poe2_game_de import inverted_stat, translate_rolls
-from poe2_lexicon import catalogue, german_stat_translations, public_stats
+from poe2_lexicon import catalogue, german_stat_translations, public_stats, website_bases
 from poe2_lexicon_explain import currency_copy
 from poe2_website_content import localized_text
 
@@ -82,15 +83,18 @@ def _gear_data():
 
 @lru_cache(maxsize=1)
 def _items():
-    return {key: row for row in catalogue()["items"]
-            for key in (row["name"], row.get("gameId"), row.get("currencyId")) if key}
+    # Gear data names bases by the website's keys; where 1.0 gave a key's name to another base, the key wins.
+    return {**{key: row for row in catalogue()["items"]
+               for key in (row["name"], row.get("gameId"), row.get("currencyId")) if key}, **website_bases()}
 
 
 def _gear_aliases(names):
     localized = _gear_data()["deNames"]
     matches = defaultdict(set)
     for name in names:
-        for label in (name, _items().get(name, {}).get("de"), localized.get(name)):
+        # name10: the 1.0 name of a base the website still keys by its 0.5 name (tools/import_client_items.py)
+        for label in (name, _items().get(name, {}).get("de"), localized.get(name),
+                      _gear_data()["bases"].get(name, {}).get("name10")):
             if label:
                 matches[label.casefold()].add(name)
     return matches
@@ -115,6 +119,21 @@ def canonical_base(name):
     if name in _gear_data()["bases"]:
         return name
     return _base_aliases().get(name.strip().casefold(), name)
+
+
+@lru_cache(maxsize=1)
+def _game_names():
+    return {row["name10"].casefold(): key for key, row in _gear_data()["bases"].items() if row.get("name10")}
+
+
+def game_base(name):
+    """Resolve a base name as the 1.0 game writes it (item copied in game).
+
+    A few bases swapped names in 1.0 (Clay Trap and Clamping Trap, Greatbow and Double Limb Bow, ...); the website
+    keys still carry the 0.5 meaning, so a game name looks up the 1.0 name first."""
+    if isinstance(name, str) and (key := _game_names().get(name.strip().casefold())):
+        return key
+    return canonical_base(name)
 
 
 def _canonical_unique(name, base):
@@ -399,69 +418,140 @@ def item_card(gear, language, *, show_targets=False):
         title = title_record.get("de") or _gear_data()["deNames"].get(title, title)
         base_title = _items().get(base_name, {}).get("de") or source["deNames"].get(base_name, base_name)
     else:
-        base_title = base_name
+        base_title = _items().get(base_name, {}).get("name") or base_name
     icon = record.get("imageLocal") if record.get("kind") == "currency" else None
     icon = icon or item_art_ref(record.get("name") or name, base_name)
     return ItemCard(title, base_title if base_title != title else "", rarity, icon, sections,
                     RARITIES[rarity][language == "en"] if title else "")
 
 
+def _section_key(heading):
+    return next((key for key, labels in SECTIONS.items() if heading in labels), "")
+
+
+def _card_font(widget, family, pixels, weight="normal", slant="roman"):
+    root = widget._root()
+    cache = getattr(root, "_poe2_card_fonts", None)
+    if cache is None:
+        root._poe2_card_fonts = cache = {}
+    key = family, pixels, weight, slant
+    if key not in cache:
+        cache[key] = tkfont.Font(root=root, family=family, size=-max(8, pixels), weight=weight, slant=slant)
+    return cache[key]
+
+
+ITEM_LEVEL = re.compile(r"^(?:Item Level|Gegenstandsstufe):\s*(\d+)", re.I)
+# The game's text marks the kind of a line in brackets; the card shows it as colour instead, as the website does.
+LINE_KIND = re.compile(r"\s*\((implicit|enchant|rune|desecrated|crafted|fractured|augmented)\)\s*$", re.I)
+MOD_BLOCKS = ("enchant", "implicit", "rune", "explicit")
+
+
 def render_item_card(parent, card, theme, *, px=lambda n: n, font=None, gear=None, language="en", app=None):
-    """Build a width-responsive, read-only card with game rarity colours."""
-    color = rarity_color(card.rarity)
-    frame = tk.Frame(parent, bg=theme.panel, highlightthickness=px(1), highlightbackground=color)
+    """A read-only item card in the look of the website's tooltip: framed header in the rarity's art, centred
+    properties and requirements, mod blocks under thin gold rules, the item's actions as a footer."""
+    from poe2_item_frame import CARD, ItemHeader, fontin_installed, game_family, separator
+
+    frame = tk.Frame(parent, bg=CARD["window"], highlightthickness=px(1), highlightbackground=CARD["border"])
     frame.columnconfigure(0, weight=1)
     labels = []
+    family = game_family(frame)
+    fontin = fontin_installed(frame)
 
-    def label(parent, text, fg, size, weight="normal", **kwargs):
+    def body_font(size, weight="normal", slant="roman"):
+        if fontin:
+            return _card_font(frame, family, px(size + 5), weight, slant)
         face = font(size, weight) if font else ("TkDefaultFont", size, weight)
-        widget = tk.Label(parent, text=text, fg=fg, bg=parent.cget("bg"), font=face, bd=0,
-                          justify="left", anchor="w", wraplength=px(170), **kwargs)
+        if slant == "roman":
+            return face
+        actual = tkfont.Font(font=face).actual()
+        return _card_font(frame, actual["family"], abs(actual["size"]) if actual["size"] < 0 else px(size + 3),
+                          weight, slant)
+
+    def label(parent, text, fg, size=10, weight="normal", slant="roman", **kwargs):
+        widget = tk.Label(parent, text=text, fg=fg, bg=parent.cget("bg"), font=body_font(size, weight, slant), bd=0,
+                          justify="center", anchor="center", wraplength=px(170), **kwargs)
         labels.append(widget)
         return widget
 
-    head = tk.Frame(frame, bg=theme.control, padx=px(9), pady=px(6))
-    head.grid(row=0, column=0, sticky="ew")
-    head.columnconfigure(1, weight=1)
-    icon = build_icon(head, card.icon, size=px(40)) if card.icon else None
+    if family:
+        title_font, base_font = _card_font(frame, family, px(17)), _card_font(frame, family, px(13))
+    else:
+        title_font, base_font = body_font(12, "bold"), body_font(9)
+    kind = card.rarity if card.rarity in ("normal", "magic", "rare", "unique") else "normal"
+    row = 0
+    if card.title or card.base:
+        header = ItemHeader(frame, kind, card.title, card.base, px=px, title_font=title_font, base_font=base_font)
+        header.grid(row=row, column=0, sticky="ew")
+        tk.Frame(frame, bg=rarity_color(card.rarity), height=px(1)).grid(row=row + 1, column=0, sticky="ew")
+        row += 2
+    body = tk.Frame(frame, bg=CARD["window"], padx=px(10), pady=px(4))
+    body.grid(row=row, column=0, sticky="ew")
+    row += 1
+    icon = build_icon(body, card.icon, size=px(40)) if card.icon else None
     if icon:
-        image = tk.Label(head, bg=theme.control, image=icon, bd=0)
-        image.image = icon
-        image.grid(row=0, column=0, rowspan=2, padx=(0, px(8)))
-    header_row = 0
-    if card.title:
-        label(head, card.title, color, 12, "bold").grid(row=0, column=1, sticky="ew")
-        header_row = 1
-    subtitle = "  ·  ".join(filter(None, (card.base, card.rarity_label)))
-    if subtitle:
-        label(head, subtitle, theme.text, 9).grid(row=header_row, column=1, sticky="ew")
-    if not (card.title or subtitle or icon):
-        head.grid_remove()
-    first_section = 1
+        art = tk.Label(body, bg=CARD["window"], image=icon, bd=0)
+        art.image = icon
+        art.pack(pady=(px(2), px(2)))
+
+    sections = {}
+    for heading, lines in card.sections:
+        sections.setdefault(_section_key(heading), []).extend(lines)
+    item_level = ""
+    for line in sections.get("properties", ()):
+        if match := ITEM_LEVEL.match(line):
+            item_level = match.group(1)
+            continue
+        name, colon, value = LINE_KIND.sub("", line).partition(": ")
+        if colon:
+            holder = tk.Frame(body, bg=CARD["window"])
+            holder.pack()
+            label(holder, name + ":", CARD["label"]).pack(side="left")
+            label(holder, value, CARD["value"]).pack(side="left", padx=(px(3), 0))
+        else:
+            label(body, line, CARD["value"]).pack(fill="x")
+    requirements = list(sections.get("requirements", ()))
+    if item_level:
+        requirements.append(f"iLvl {item_level}")
+    if requirements:
+        label(body, "   ".join(requirements), CARD["requires"], 9).pack(fill="x", pady=(px(1), 0))
+    blocks = {key: [] for key in MOD_BLOCKS}
+    for key in ("enchant", "implicit", "rune", "explicit", "desecrated"):
+        for line in sections.get(key, ()):
+            match = LINE_KIND.search(line)
+            kind = match.group(1).casefold() if match else key
+            text = LINE_KIND.sub("", line)
+            block = kind if kind in ("enchant", "implicit", "rune") else "explicit"
+            blocks[block].append((kind, text))
+    colors = {"rune": CARD["crafted"], "crafted": CARD["crafted"], "fractured": CARD["fractured"]}
+    for key in MOD_BLOCKS:
+        if lines := blocks[key]:
+            separator(body, px).pack(fill="x", pady=(px(3), px(1)))
+            for kind, text in lines:
+                label(body, text, colors.get(kind, CARD["mod"])).pack(fill="x")
+    if lines := sections.get("status"):
+        separator(body, px, share=.58).pack(fill="x", pady=(px(3), px(1)))
+        for line in lines:
+            corrupted = line.casefold() in ("corrupted", "verderbt", "double corrupted")
+            label(body, line, CARD["corrupted"] if corrupted else CARD["text"], 9).pack(fill="x")
+    if lines := sections.get("description"):
+        tk.Frame(body, bg=CARD["rule"], height=px(1)).pack(fill="x", pady=(px(5), px(3)))
+        label(body, "\n".join(lines), CARD["text"], 9, slant="italic").pack(fill="x")
+    for key in ("goal", "mod"):
+        if lines := sections.get(key):
+            tk.Frame(body, bg=CARD["rule"], height=px(1)).pack(fill="x", pady=(px(5), px(2)))
+            label(body, SECTIONS[key][language == "en"], theme.accent, 9, "bold").pack(fill="x")
+            label(body, "\n".join(lines), CARD["text"], 9).pack(fill="x")
     if gear is not None:
         from poe2_item_actions_ui import render_item_actions
 
-        actions = render_item_actions(frame, gear, theme, language, px, app, card=card)
+        actions = render_item_actions(frame, gear, theme, language, px, app, card=card, footer=True)
         if actions is not None:
-            actions.grid(row=1, column=0, sticky="ew")
-            first_section = 2
-    for row, (heading, lines) in enumerate(card.sections, first_section):
-        section = tk.Frame(frame, bg=theme.panel, padx=px(9), pady=px(3))
-        section.grid(row=row, column=0, sticky="ew")
-        label(section, heading, theme.accent, 9, "bold").pack(fill="x")
-        tone = theme.text
-        if heading in (*SECTIONS["explicit"], *SECTIONS["implicit"], *SECTIONS["enchant"]):
-            tone = "#aaaaff"
-        elif heading in SECTIONS["desecrated"]:
-            tone = "#d1aeed"
-        elif heading in SECTIONS["rune"]:
-            tone = "#9cd4d1"
-        label(section, "\n".join(lines), tone, 10).pack(fill="x")
+            tk.Frame(frame, bg=CARD["footer_line"], height=px(1)).grid(row=row, column=0, sticky="ew")
+            actions.grid(row=row + 1, column=0, sticky="ew")
 
     def wrap(event):
+        width = max(px(40), event.width - px(26))
         for child in labels:
-            inset = 74 if icon and child.master == head else 24
-            width = max(px(40), event.width - px(inset))
             if child.winfo_pixels(child.cget("wraplength")) != width:
                 child.configure(wraplength=width)
 

@@ -4,14 +4,13 @@ from collections import Counter
 from dataclasses import dataclass
 import tkinter as tk
 from tkinter import font as tkfont
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import ttk
 from urllib.parse import quote
-from uuid import uuid4
 
 from poe2_build_editorial import BUILD_TOPICS, PHASE_TOPICS, editorial_lines, phase_label, reference_parts
 from poe2_build_loadout import SLOTS, slot_label
-from poe2_build_import_interface import phase_setup
 from poe2_build_terms import gem_color, gem_entry, gem_spans
+from poe2_overlay_theme_art import status_color, theme_family
 from poe2_r18_features import ITEM_COLORS, term_key, term_matches
 from poe2_website_content import LIMITS
 
@@ -124,7 +123,8 @@ def guide_links(phase, setup, data, language, fields=()):
     def gem(ident, fallback=""):
         if not isinstance(ident, str) or not ident:
             return
-        row = data["skills"].get(ident) or data["supports"].get(ident) or {}
+        row = next((data[group][ident] for group in ("skills", "supports", "previewSkills", "previewSupports")
+                    if ident in data.get(group, {})), {})
         name = (row.get("de") if language == "de" else None) or row.get("name") or fallback
         if name:
             names = tuple(x for x in (row.get("name"), row.get("de")) if isinstance(x, str))
@@ -207,34 +207,16 @@ def linked_segments(value, links, language=None):
 
 class BuildImportGuideMixin:
     def make_phases(self, page):
+        """Guide notes of the selected phase. The phase rail beside the tabs picks and orders the phases."""
         self.guide_topic = "general"
         self.guide_resize_job = None
         self.guide_reader_width = 0
         page.columnconfigure(1, weight=1)
         page.rowconfigure(0, weight=1)
-        rail = ttk.Frame(page)
-        rail.grid(row=0, column=0, sticky="ns", padx=(0, 12))
-        ttk.Label(rail, text=self.text("Phasen", "Phases")).pack(anchor="w", pady=(0, 4))
-        ttk.Button(rail, text=self.text("+ Phase aus Setup", "+ Phase from setup"),
-                   command=self.add_phase).pack(fill="x", pady=(0, 6))
-        self.phases = self.listbox(rail, height=5)
-        self.phases.configure(width=19, activestyle="none")
-        self.phases.bind("<<ListboxSelect>>", self.open_phase)
-        controls = ttk.Frame(rail)
-        controls.pack(fill="x", pady=(6, 0))
-        self.phase_actions = ttk.Menubutton(controls, text=self.text("Phase verwalten ▾", "Manage phase ▾"))
-        self.phase_actions.pack(fill="x")
-        self.phase_menu = menu = tk.Menu(self.phase_actions, tearoff=False, bg=self.theme.control, fg=self.theme.text)
-        self.phase_actions.configure(menu=menu)
-        for label, action in ((("Umbenennen", "Rename"), self.rename_phase),
-                              (("Nach oben", "Move up"), lambda: self.move_phase(-1)),
-                              (("Nach unten", "Move down"), lambda: self.move_phase(1)),
-                              (("Phase entfernen", "Remove phase"), self.remove_phase)):
-            menu.add_command(label=self.text(*label), command=action)
         self.guide_page = right = ttk.Frame(page)
         right.grid(row=0, column=1, sticky="nsew")
         self.guide_title = tk.Label(right, anchor="w", bg=self.theme.panel, fg=self.theme.accent,
-                                    font=(self.app.ui_family, 14, "bold"))
+                                    font=(theme_family(self.app, heading=True), 14, "bold"))
         self.guide_title.pack(fill="x", pady=(0, 8))
         self.guide_topics = ttk.Frame(right)
         self.guide_topics.pack(fill="x", pady=(0, 6))
@@ -247,15 +229,15 @@ class BuildImportGuideMixin:
         self.guide_box = box = ttk.Frame(right)
         box.pack(fill="x")
         self.guide_reader = reader = tk.Text(box, wrap="word", borderwidth=0, padx=10, pady=8, height=5, width=1,
-                                              font=(self.app.ui_family, 11), cursor="arrow", highlightthickness=0,
+                                              font=(theme_family(self.app), 11), cursor="arrow", highlightthickness=0,
                                               takefocus=True)
         self.guide_scroll = ttk.Scrollbar(box, command=reader.yview)
         reader.configure(yscrollcommand=self.guide_scroll.set)
         reader.pack(fill="both", expand=True)
         reader.tag_configure("heading", foreground=self.theme.accent, spacing1=3, spacing3=3,
-                             font=(self.app.ui_family, 11, "bold"))
-        reader.tag_configure("strengths", foreground="#a0ee7d")
-        reader.tag_configure("weaknesses", foreground="#ffbdb0")
+                             font=(theme_family(self.app, heading=True), 11, "bold"))
+        reader.tag_configure("strengths", foreground=status_color(self.theme, "#a0ee7d"))
+        reader.tag_configure("weaknesses", foreground=status_color(self.theme, "#ffbdb0"))
         reader.tag_configure("link", underline=True, foreground=self.theme.accent)
         reader.tag_configure("focused", background=self.theme.selection_color, foreground=self.theme.selection_text)
         reader.tag_bind("link", "<Button-1>", self.follow_guide_reference)
@@ -337,72 +319,7 @@ class BuildImportGuideMixin:
         if gear or gems or nodes:
             self.guide_setup.pack(fill="x", pady=(8, 0))
 
-    def phase_fields(self, default=None):
-        name = simpledialog.askstring(self.text("Guide-Phase", "Guide phase"), self.text("Name der Phase", "Phase name"),
-                                      initialvalue=((default or {}).get("names", {}).get(self.language)
-                                                    or (default or {}).get("name", "")), parent=self.window)
-        if not name or not name.strip():
-            return None
-        span = simpledialog.askstring(self.text("Guide-Phase", "Guide phase"),
-                                      self.text("Stufenbereich (optional)", "Level range (optional)"),
-                                      initialvalue=(default or {}).get("range", ""), parent=self.window)
-        return (name.strip(), span.strip()) if span is not None else None
-
-    def add_phase(self):
-        phases = self.build["phases"]
-        if len(phases) < 100 and (fields := self.phase_fields()):
-            phases.append({"id": uuid4().hex, "name": fields[0], "range": fields[1], "setup": phase_setup(self.setup)})
-            self.phase = len(phases) - 1
-            self.remember_phase()
-            self.refresh()
-
-    def open_phase(self, _event=None):
-        selected = self.phases.curselection()
-        if selected and selected[0] != self.phase:
-            self.phase_picker.current(selected[0] + 1)
-            self.pick_phase()
-
-    def rename_phase(self):
-        if self.phase < 0:
-            return
-        phase = self.build["phases"][self.phase]
-        if fields := self.phase_fields(phase):
-            if phase.get("names"):
-                phase["names"][self.language] = fields[0]
-            else:
-                phase["name"] = fields[0]
-            if phase.get("range", "") != fields[1]:
-                phase.pop("min_level", None)
-                phase["range"] = fields[1]
-            self.refresh()
-
-    def remove_phase(self):
-        if self.phase >= 0 and messagebox.askyesno(self.text("Phase entfernen", "Remove phase"),
-                self.text("Diese Phase mit ihrem Setup und ihren Hinweisen entfernen?",
-                          "Remove this phase with its setup and notes?"), parent=self.window):
-            phases = self.build["phases"]
-            phases.pop(self.phase)
-            self.phase = min(self.phase, len(phases) - 1)
-            self.remember_phase()
-            self.refresh()
-
-    def move_phase(self, offset):
-        phases = self.build["phases"]
-        target = self.phase + offset
-        if self.phase >= 0 and 0 <= target < len(phases):
-            phases[self.phase], phases[target] = phases[target], phases[self.phase]
-            self.phase = target
-            self.remember_phase()
-            self.refresh()
-
     def refresh_phases(self):
-        rows = [phase_label(row, self.language) for row in self.build["phases"]]
-        self.replace_rows(self.phases, rows, max(0, self.phase))
-        if self.phase < 0:
-            self.phases.selection_clear(0, "end")
-        self.phase_actions.configure(state="normal" if self.phase >= 0 else "disabled")
-        self.phase_menu.entryconfigure(1, state="normal" if self.phase > 0 else "disabled")
-        self.phase_menu.entryconfigure(2, state="normal" if self.phase < len(rows) - 1 else "disabled")
         self.select_guide_topic(self.guide_topic)
 
     def guide_excerpt(self, tab_index):
@@ -582,6 +499,7 @@ class BuildImportGuideMixin:
             return
         dialog = tk.Toplevel(self.window)
         dialog.transient(self.window)
+        dialog.attributes("-topmost", True)  # in front of the HUD and the game, like every popup
         dialog.title(self.text("Hinweis bearbeiten", "Edit note"))
         pane = ttk.Frame(dialog, padding=12)
         pane.pack(fill="both", expand=True)
@@ -659,9 +577,10 @@ class BuildImportGuideMixin:
                     rows = [row.strip() for row in value.splitlines() if row.strip()]
                     if len(rows) > LIMITS["lines"] or any(len(row) > LIMITS["line"] for row in rows):
                         maximum, length = LIMITS["lines"], LIMITS["line"]
-                        messagebox.showerror(field.heading, self.text(
-                            f"Pro Abschnitt sind bis zu {maximum} Hinweise mit je {length} Zeichen möglich.",
-                            f"Each section accepts up to {maximum} notes of {length} characters each."), parent=dialog)
+                        self.error(self.text(
+                            f"{field.heading}: Pro Abschnitt sind bis zu {maximum} Hinweise mit je {length} Zeichen möglich.",
+                            f"{field.heading}: Each section accepts up to {maximum} notes of {length} characters each."),
+                            parent=dialog)
                         return
             for field, value in zip(fields, drafts):
                 if value != field.value:
@@ -677,6 +596,7 @@ class BuildImportGuideMixin:
         ttk.Button(end, text=self.text("Abbrechen", "Cancel"), command=dialog.destroy).pack(side="right", padx=5)
         self.apply_palette(pane)
         render()
+        self.looks.dress(dialog)
         dialog.grab_set()
         box.focus_set()
         dialog.bind("<Escape>", lambda _: dialog.destroy())

@@ -16,6 +16,7 @@ from plattform import (CLIPBOARD_IMAGE_MAX_BYTES, CLIPBOARD_IMAGE_MAX_PIXELS, PN
                         clipboard_image_png, game_boss_header_region, game_panel_header_height, is_poe2_window,
                         is_poe_executable, panel_bitmap)
 from .windows_panel_ocr import WindowsPanelOCR
+from .windows_shell import CommandEvents, TrayIcon, set_jump_list
 from poe2_hotkeys import HUD_HOTKEYS, timer_bindings  # noqa: F401  (re-exported for older imports)
 from poe2_hotkeys import (HIDEOUT_ACTION, HIDEOUT_COMMAND, ITEM_CHECK_ACTION, ITEM_COPY_ACTION, HideoutHotkey,
                          HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY)
@@ -206,6 +207,8 @@ class WindowsOverlay:
             ident for name in ("PNG", "image/png", "JPEG", "JFIF", "image/jpeg")
             if (ident := register_format(name)))
         self.event = None
+        self.commands = None  # commands a second start hands over, see plattform.windows_shell
+        self.tray = None
         self.worker = None
         self.stop = Event()
         self.extra_hotkeys = {}
@@ -224,6 +227,10 @@ class WindowsOverlay:
                 raise c.WinError(error)
             if error != 183:  # ERROR_ALREADY_EXISTS
                 self.event = handle
+                try:
+                    self.commands = CommandEvents()
+                except OSError:
+                    logging.warning("Runbook-Befehle aus der Sprungliste sind nicht verfügbar.", exc_info=True)
                 return True
             try:
                 peer = self._running_overlay()
@@ -308,6 +315,19 @@ class WindowsOverlay:
     def recovery_requested(self):
         return self.event is not None and self.wait(self.event, 0) == 0
 
+    def requested_commands(self):
+        return self.commands.requested() if self.commands is not None else ()
+
+    def show_tray_icon(self, root, image, activate, menu, *, icon=None):
+        """The Runbook's icon beside the clock, from the .ico file; image serves the Linux tray."""
+        if icon and self.tray is None:
+            self.tray = TrayIcon(root, icon, APP_NAME, activate, menu)
+
+    def set_jump_list(self, tasks, *, icon=None):
+        from plattform import APP_USER_MODEL_ID
+
+        set_jump_list(APP_USER_MODEL_ID, tasks, icon)
+
     def hwnd(self, window):
         child = window.winfo_id()
         return self.ancestor(child, 2) or child  # GA_ROOT
@@ -384,6 +404,34 @@ class WindowsOverlay:
         for attribute, color in zip((20, 34, 35, 36), (1, *colors)):
             value = w.DWORD(color)
             setter(hwnd, attribute, c.byref(value), c.sizeof(value))
+
+    def style_popup(self, window, *, border=None):
+        # Windows 11 rounds the corners of a borderless popup like its own menus; older builds ignore it.
+        setter = _bind(c.WinDLL("dwmapi"), "DwmSetWindowAttribute", c.c_long,
+                       w.HWND, w.DWORD, c.c_void_p, w.DWORD)
+        hwnd = self.hwnd(window)
+        values = [(33, 3)]  # DWMWA_WINDOW_CORNER_PREFERENCE: DWMWCP_ROUNDSMALL
+        if border:
+            values.append((34, int.from_bytes(bytes.fromhex(border[1:]), "little")))
+        for attribute, setting in values:
+            value = w.DWORD(setting)
+            setter(hwnd, attribute, c.byref(value), c.sizeof(value))
+
+    def repaint_changed_only(self, window):
+        # Tk's window classes carry CS_HREDRAW | CS_VREDRAW: every size change of a window made Windows repaint it
+        # with all its content, although each Tk widget redraws itself when its own size changes. On a large
+        # window that doubled the work of each drag step. The class style holds for every Tk window of the process.
+        user = c.WinDLL("user32")
+        try:
+            get = _bind(user, "GetClassLongPtrW", c.c_size_t, w.HWND, c.c_int)
+            put = _bind(user, "SetClassLongPtrW", c.c_size_t, w.HWND, c.c_int, c.c_size_t)
+        except AttributeError:  # 32-bit Windows names them without Ptr
+            get = _bind(user, "GetClassLongW", w.DWORD, w.HWND, c.c_int)
+            put = _bind(user, "SetClassLongW", w.DWORD, w.HWND, c.c_int, w.DWORD)
+        for hwnd in (self.hwnd(window), window.winfo_id()):  # the frame window and Tk's own windows
+            style = get(hwnd, -26)  # GCL_STYLE
+            if style & 0x3:
+                put(hwnd, -26, style & ~0x3)
 
     def positioned_at(self, hwnd):
         rect = w.RECT()
@@ -821,6 +869,12 @@ class WindowsOverlay:
         self.stop.set()
         if self.worker:
             self.worker.join(timeout=.3)
+        if self.tray is not None:
+            self.tray.close()
+            self.tray = None
+        if self.commands is not None:
+            self.commands.close()
+            self.commands = None
         if self.event:
             self.close_handle(self.event)
             self.event = None

@@ -5,19 +5,20 @@ from contextlib import closing
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR
 from functools import lru_cache
+import base64
 import gzip
 from http.client import HTTPSConnection, HTTPException
 import json
-from math import isfinite
+from math import ceil, isfinite
 from pathlib import Path
 import re
 from threading import Lock, Thread
-from time import monotonic
-from urllib.parse import quote, urlencode, urlsplit
+from time import monotonic, sleep
+from urllib.parse import quote, urlencode
 
 from poe2_affix_catalog import AffixFilters, profile_keys
 from poe2_build_items import (NUMBERS, RANGE, RARITY_HEADER, RUNE_LINE, SECTIONS, SOCKET_LINE,
-                              _gear_data, _items, _parsed_source, _socketed_lines, canonical_base, imported_runes,
+                              _gear_data, _items, _parsed_source, _socketed_lines, canonical_base, game_base, imported_runes,
                               item_card)
 from poe2_item_craft import english_imported_stats
 from poe2_lexicon import catalogue, german_stat_translations
@@ -27,8 +28,8 @@ from poe2_overlay_version import BUILD_LABEL
 TRADE_HOST = "www.pathofexile.com"
 TRADE_SITE = f"https://{TRADE_HOST}/trade2/search/poe2"
 TRADE_LEAGUE_PATH = "/api/trade2/data/leagues"
-MARKET_HOST = "buildschmiede.de"
-MARKET_OFFER_PATH = "/buildschmiede/v1/market-offers"
+TRADE_SEARCH_PATH = "/api/trade2/search/poe2"
+TRADE_FETCH_PATH = "/api/trade2/fetch"
 MARKET_PRICE_UNITS = ("exalted", "divine", "chaos", "annul")
 # Official Trade options: seller status, listing age and rarity.
 MARKET_STATUSES = ("securable", "available", "onlineleague", "online", "any")
@@ -45,10 +46,34 @@ ADVANCED_HEADER = re.compile(r'^\{\s*(?P<kind>[^"{}()—]+?)\s*(?:"(?P<name>[^"{
                              r'(?:\((?:Level|Tier|Stufe):\s*\d+\)\s*)?(?:\((?:Rang|Rank):\s*\d+\)\s*)?(?:—[^{}]*)?\}$')
 ROLL = re.compile(r"(?P<value>[+-]?\d+(?:\.\d+)?)(?:\((?P<low>[+-]?\d+(?:\.\d+)?)\s*[-–—]\s*(?P<high>[+-]?\d+(?:\.\d+)?)\))?")
 MAX_OFFER_BYTES = 2_000_000
+# GGG's search returns up to 100 listing IDs; one fetch reads ten of them.
 OFFER_PAGE_SIZE = 10
-OFFER_CURSOR = re.compile(r"[a-zA-Z0-9]+:[1-9][0-9]{0,4}")
-OFFLINE_TRADE_LEAGUES = ("Forbidden Rites", "HC Forbidden Rites", "Runes of Aldur", "HC Runes of Aldur",
-                         "Standard", "Hardcore")
+MAX_OFFER_IDS = 100
+# Search IDs are base64 text since 1.0 (H4sI…), listing IDs 64 hex digits.
+TRADE_SEARCH_ID = re.compile(r"[A-Za-z0-9+/=_-]{1,2048}")
+TRADE_LISTING_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+# Longest pause before a request that GGG's limits still allow; a longer one answers "busy".
+TRADE_WAIT = 2.0
+# Share of each GGG limit the Runbook uses. Half leaves room for the trade site or another tool on the same IP
+# and keeps GGG's penalties (30 minutes for 30 searches in 5 minutes) far away. Raise it only after live experience.
+TRADE_BUDGET = 0.5
+# Added to every window: GGG counts a request when it arrives, a little after it left here.
+TRADE_LATENCY = 1.0
+# Pause after a failed answer without Retry-After: 401/403 can mean a block, 5xx maintenance or overload.
+TRADE_BACKOFF = {401: 300, 403: 300}
+TRADE_SERVER_BACKOFF = 60
+# Price IDs of the Trade API and the names the market art knows them by.
+TRADE_CURRENCIES = {
+    "exalted": "Exalted Orb", "divine": "Divine Orb", "chaos": "Chaos Orb", "annul": "Orb of Annulment",
+    "alch": "Orb of Alchemy", "regal": "Regal Orb", "vaal": "Vaal Orb", "mirror": "Mirror of Kalandra",
+    "chance": "Orb of Chance", "artificers": "Artificer's Orb", "transmute": "Orb of Transmutation",
+    "aug": "Orb of Augmentation",
+}
+# Keyword markup of the Trade API: [Resistances|Cold Resistance] reads "Cold Resistance", [Quality] "Quality".
+TRADE_MARKUP = re.compile(r"\[(?:[^\[\]|]*\|)?([^\[\]|]*)\]|<<[^<>]*>>")
+TRADE_FRAMES = {0: "Normal", 1: "Magic", 2: "Rare", 3: "Unique", 9: "Relic"}
+# Without GGG's live list: the 1.0 launch league from 11 December 2026. The live list replaces it once it loads.
+OFFLINE_TRADE_LEAGUES = ("Conquerors of Wraeclast", "HC Conquerors of Wraeclast", "Standard", "Hardcore")
 TRADE_STATS = Path(__file__).with_name("poe2_trade_stats.json.gz")
 RARITIES = {"normal": "Normal", "magic": "Magic", "rare": "Rare", "unique": "Unique", "relic": "Relic"}
 GAME_TAG = re.compile(r" (?P<tag>\((?:implicit|enchant|rune|fractured|crafted|desecrated|mutated)\))$")
@@ -136,6 +161,7 @@ class TradeLeagues:
 
     def __init__(self):
         self._leagues = OFFLINE_TRADE_LEAGUES
+        self.live = False  # True once GGG's list arrived: then a missing league has really ended
         self._refresh_at = 0
         self._pending = False
         self._lock = Lock()
@@ -154,6 +180,7 @@ class TradeLeagues:
         with self._lock:
             if leagues:
                 self._leagues = leagues
+                self.live = True
             self._refresh_at = monotonic() + (3600 if leagues else 900)
             self._pending = False
 
@@ -259,7 +286,7 @@ def item_clipboard_text(gear):
             return raw
 
     card = item_card(gear, "en")
-    base = canonical_base(card.base or card.title)
+    base = game_base(card.base or card.title)
     base_record = _gear_data()["bases"].get(base, {})
     if not base or (not base_record and base not in _items()):
         return ""
@@ -469,13 +496,13 @@ def _item_levels(gear, groups):
 def item_levels(gear):
     """Levels of a listed item; unknown values are None."""
     card = item_card(gear, "en")
-    base = canonical_base(card.base or card.title)
+    base = game_base(card.base or card.title)
     return _item_levels(gear, _english_sections(gear, card, base)) if base else (None, None)
 
 
 def trade_item(gear):
     card = item_card(gear, "en")
-    base = canonical_base(card.base or card.title)
+    base = game_base(card.base or card.title)
     if not base or (base not in _gear_data()["bases"] and base not in _items()):
         return None
     category = _trade_category(base)
@@ -969,80 +996,141 @@ class TradeOffer:
 
 
 @dataclass(frozen=True)
+class TradeOfferCursor:
+    """The next page of a GGG search: its ID and the listing IDs it found, read ten at a time."""
+    league: str
+    search_id: str
+    ids: tuple[str, ...]
+    offset: int
+
+
+@dataclass(frozen=True)
 class TradeOfferPage:
     offers: tuple[TradeOffer, ...]
-    next_cursor: str | None
+    next_cursor: TradeOfferCursor | None
 
 
 class TradeOfferError(ValueError):
     """Service error suitable for a localized message at the existing Trade button."""
 
-    def __init__(self, code):
+    def __init__(self, code, retry_after=None):
         self.code = code
+        # Whole seconds until GGG accepts the next request, where known.
+        self.retry_after = retry_after
         super().__init__(code)
 
 
-def _offer_label(value, limit):
-    return isinstance(value, str) and 0 < len(value) <= limit and value.isprintable()
+def _rate_triples(value):
+    """Read "5:10:60,15:60:300" from an X-Rate-Limit header as (hits, seconds, penalty) triples."""
+    triples = []
+    for part in value.split(",") if isinstance(value, str) else ():
+        numbers = part.strip().split(":")
+        if len(numbers) == 3 and all(number.isdecimal() for number in numbers):
+            triples.append(tuple(int(number) for number in numbers))
+    return triples
 
 
-def _offer_trade_url(value, league):
-    if not _offer_label(value, 16_000):
-        return ""
+class TradeRateLimit:
+    """Keep one of GGG's request policies well below its published limits and honour its penalties.
+
+    Every request is counted here before it leaves. The answer's X-Rate-Limit headers then replace the
+    limits and report the hits GGG counted for this IP, including those of other tools and the browser.
+    The Runbook uses only TRADE_BUDGET of each limit and pads each window by TRADE_LATENCY.
+    """
+
+    def __init__(self, rules):
+        self.rules = tuple(rules)
+        self._sent = []
+        self._blocked_until = 0.0
+        self._lock = Lock()
+
+    @staticmethod
+    def _allowed(hits):
+        return max(1, int(hits * TRADE_BUDGET))
+
+    def reserve(self):
+        """Count a request and return 0 when it may go now, else the seconds until it may."""
+        with self._lock:
+            now = monotonic()
+            if now < self._blocked_until:
+                return self._blocked_until - now
+            longest = max((seconds for _, seconds in self.rules), default=0) + TRADE_LATENCY
+            self._sent = [moment for moment in self._sent if moment > now - longest]
+            wait = 0.0
+            for hits, seconds in self.rules:
+                allowed, window = self._allowed(hits), seconds + TRADE_LATENCY
+                recent = [moment for moment in self._sent if moment > now - window]
+                if len(recent) >= allowed:
+                    wait = max(wait, recent[-allowed] + window - now)
+            if not wait:
+                self._sent.append(now)
+            return wait
+
+    def update(self, header):
+        """Read the answer's limits, GGG's own count and any restriction or Retry-After."""
+        names = header("X-Rate-Limit-Rules")
+        rules, wait = [], 0
+        for name in names.split(",") if isinstance(names, str) else ():
+            name = name.strip()
+            if not name.isalnum():
+                continue
+            limits = _rate_triples(header(f"X-Rate-Limit-{name}"))
+            rules += [(hits, seconds) for hits, seconds, _ in limits if hits and seconds]
+            allowed = {seconds: self._allowed(hits) for hits, seconds, _ in limits if hits}
+            for hits, seconds, restricted in _rate_triples(header(f"X-Rate-Limit-{name}-State")):
+                wait = max(wait, restricted)
+                # GGG counted this window full: wait it out rather than guess when its hits expire.
+                if seconds in allowed and hits >= allowed[seconds]:
+                    wait = max(wait, seconds + TRADE_LATENCY)
+        retry = header("Retry-After")
+        if isinstance(retry, str) and retry.strip().isdecimal():
+            wait = max(wait, int(retry.strip()))
+        with self._lock:
+            if rules:
+                self.rules = tuple(rules)
+        if wait:
+            self.hold(wait)
+
+    def hold(self, seconds):
+        """Send nothing for the given seconds."""
+        with self._lock:
+            self._blocked_until = max(self._blocked_until, monotonic() + seconds)
+
+    def blocked(self):
+        """Seconds until GGG accepts requests again after a restriction."""
+        with self._lock:
+            return max(0.0, self._blocked_until - monotonic())
+
+
+# Starting limits as GGG published them for the 1.0 launch; every answer brings the current ones.
+TRADE_SEARCH_LIMIT = TradeRateLimit(((5, 10), (15, 60), (30, 300), (600, 21600)))
+TRADE_FETCH_LIMIT = TradeRateLimit(((12, 4), (16, 12), (50, 300), (1000, 21600)))
+
+
+def _trade_request(limit, method, path, body=None, errors=None):
+    """Send one request to the Trade API from this computer and return its JSON object."""
+    wait = limit.reserve()
+    if 0 < wait <= TRADE_WAIT:
+        sleep(wait)
+        wait = limit.reserve()
+    if wait:
+        raise TradeOfferError("busy", ceil(wait))
+    headers = {"Accept": "application/json", "User-Agent": f"Buildschmiede Runbook/{BUILD_LABEL}"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
     try:
-        url = urlsplit(value)
-    except ValueError:
-        return ""
-    base = f"/trade2/search/poe2/{quote(league, safe='')}"
-    if url.scheme == "https" and url.netloc == TRADE_HOST:
-        is_listing = url.path.startswith(base + "/") and re.fullmatch(r"[a-zA-Z0-9]+", url.path[len(base) + 1:])
-        if is_listing or url.path == base and url.query.startswith("q="):
-            return value
-    return ""
-
-
-def _offer_record(record, league):
-    if not isinstance(record, dict):
-        return None
-    ident, text, price = record.get("id"), record.get("text"), record.get("price")
-    if not (_offer_label(ident, 128) and isinstance(text, str) and 0 < len(text) <= 32_000
-            and RARITY_HEADER.search(text) and isinstance(price, dict)):
-        return None
-    amount, currency = price.get("amount"), price.get("currency")
-    if type(amount) not in (int, float) or not 0 < amount < float("inf") or not _offer_label(currency, 128):
-        return None
-    sockets = record.get("sockets")
-    sockets = tuple(name if _offer_label(name, 180) else None for name in sockets[:5]) if isinstance(sockets, list) else ()
-    return TradeOffer(ident, text, sockets, amount, currency, record.get("online") is True,
-                      _offer_trade_url(record.get("tradeUrl"), league))
-
-
-def fetch_trade_offers(league, payload, cursor=None):
-    """Read an offer page from the same first-party service used by the site."""
-    league = _market_league(league)
-    body = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    if (len(body.encode("utf-8")) > 16_000
-            or cursor is not None and (not isinstance(cursor, str) or not OFFER_CURSOR.fullmatch(cursor))):
-        raise TradeOfferError("query")
-    params = {"rest_route": MARKET_OFFER_PATH, "league": league, "q": body}
-    if cursor:
-        params["cursor"] = cursor
-    status_errors = {400: "query", 403: "disabled", 404: "disabled", 410: "expired", 429: "busy"}
-    try:
-        with closing(HTTPSConnection(MARKET_HOST, timeout=15)) as connection:
-            connection.request("GET", "/?" + urlencode(params), headers={
-                "Accept": "application/json", "User-Agent": f"Buildschmiede Runbook/{BUILD_LABEL}",
-            })
+        with closing(HTTPSConnection(TRADE_HOST, timeout=15)) as connection:
+            connection.request(method, path, body=None if body is None else body.encode("utf-8"), headers=headers)
             response = connection.getresponse()
             status = response.status
+            limit.update(response.getheader)
             raw = response.read(MAX_OFFER_BYTES + 1)
+        if status == 429:
+            raise TradeOfferError("busy", ceil(limit.blocked()) or None)
+        if status in TRADE_BACKOFF or status >= 500:
+            limit.hold(TRADE_BACKOFF.get(status, TRADE_SERVER_BACKOFF))
         if status != 200:
-            error = status_errors.get(status, "source_unavailable")
-            if status == 503 and len(raw) <= MAX_OFFER_BYTES:
-                details = json.loads(raw)
-                if isinstance(details, dict) and details.get("code") == "bs_market_source_access":
-                    error = "source_access"
-            raise TradeOfferError(error)
+            raise TradeOfferError((errors or {}).get(status, "source_unavailable"))
         if len(raw) > MAX_OFFER_BYTES:
             raise TradeOfferError("source_unavailable")
         data = json.loads(raw)
@@ -1050,15 +1138,184 @@ def fetch_trade_offers(league, payload, cursor=None):
         raise
     except (OSError, HTTPException, ValueError, RecursionError) as error:
         raise TradeOfferError("source_unavailable") from error
-    if not isinstance(data, dict) or data.get("league") != league:
+    if not isinstance(data, dict) or "error" in data or not isinstance(data.get("result"), list):
         raise TradeOfferError("source_unavailable")
-    records = data.get("offers")
-    if not isinstance(records, list) or len(records) > OFFER_PAGE_SIZE:
+    return data
+
+
+def _offer_label(value, limit):
+    return isinstance(value, str) and 0 < len(value) <= limit and value.isprintable()
+
+
+def _trade_plain(value):
+    """Text of a Trade API string without its keyword markup."""
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    return TRADE_MARKUP.sub(lambda match: match.group(1) or "", str(value)).strip()
+
+
+def _trade_list(record, field):
+    value = record.get(field) if isinstance(record, dict) else None
+    return value if isinstance(value, list) else []
+
+
+def _trade_values(row):
+    return [(_trade_plain(value[0]), value[1] if len(value) > 1 else 0)
+            for value in _trade_list(row, "values") if isinstance(value, list) and value and _trade_plain(value[0])]
+
+
+def _trade_property(row):
+    """One property line as the game copies it, e.g. "Quality: +20% (augmented)"."""
+    if not isinstance(row, dict):
+        return ""
+    name, values = _trade_plain(row.get("name")), _trade_values(row)
+    if re.search(r"\{\d+\}|%\d+", name):
+        return re.sub(r"\{(\d+)\}|%(\d+)",
+                      lambda match: (values[int(match.group(1) or match.group(2))][0]
+                                     if int(match.group(1) or match.group(2)) < len(values) else ""), name)
+    shown = ", ".join(text + (" (augmented)" if kind == 1 else "") for text, kind in values)
+    return f"{name}: {shown}" if name and shown else name or shown
+
+
+def _trade_requirement(row):
+    """One requirement as the game copies it: "Level 65" or, for attributes, "107 Int"."""
+    if not isinstance(row, dict):
+        return ""
+    name, values = _trade_plain(row.get("name")), _trade_values(row)
+    if not name or not values:
+        return name
+    return f"{values[0][0]} {name}" if row.get("displayMode") == 1 else f"{name} {values[0][0]}"
+
+
+def _trade_mods(item, field, tag=""):
+    lines = []
+    for mod in _trade_list(item, field):
+        for line in _trade_plain(mod).splitlines() if isinstance(mod, str) else ():
+            if line.strip():
+                lines.append(f"{line.strip()} ({tag})" if tag else line.strip())
+    return lines
+
+
+def _offer_text(item):
+    """The listed item as Ctrl+C text: GGG's own copy where it sends one, else built from its fields."""
+    extended = item.get("extended")
+    encoded = extended.get("text") if isinstance(extended, dict) else None
+    if isinstance(encoded, str) and len(encoded) <= 48_000:
+        try:
+            text = base64.b64decode(encoded, validate=True).decode("utf-8").replace("\r\n", "\n")
+        except ValueError:
+            text = ""
+        if RARITY_HEADER.search(text):
+            return text
+    base = _trade_plain(item.get("typeLine")) or _trade_plain(item.get("baseType"))
+    if not base:
+        return ""
+    rarity = _trade_plain(item.get("rarity")) or TRADE_FRAMES.get(item.get("frameType"), "Normal")
+    name = _trade_plain(item.get("name"))
+    blocks = [[f"Rarity: {rarity}", *([name] if name and name != base else []), base]]
+    properties = [_trade_property(row) for field in ("properties", "additionalProperties")
+                  for row in _trade_list(item, field)]
+    for row in _trade_list(item, "grantedSkills"):
+        if line := _trade_property(row):
+            properties.append(line if line.startswith("Grants Skill:") else f"Grants Skill: {line}")
+    blocks.append([line for line in properties if line])
+    if requirements := [line for row in _trade_list(item, "requirements") if (line := _trade_requirement(row))]:
+        blocks.append([f"Requires: {', '.join(requirements)}"])
+    if sockets := _trade_list(item, "sockets"):
+        blocks.append([f"Sockets: {' '.join('S' for _ in sockets[:6])}"])
+    if type(item.get("ilvl")) is int and item["ilvl"] > 0:
+        blocks.append([f"Item Level: {item['ilvl']}"])
+    blocks += [_trade_mods(item, "enchantMods", "enchant"), _trade_mods(item, "runeMods", "rune"),
+               _trade_mods(item, "implicitMods", "implicit")]
+    # Fractured, desecrated and crafted lines stand among the explicit mods, as the game copies them.
+    blocks.append([*_trade_mods(item, "fracturedMods", "fractured"), *_trade_mods(item, "explicitMods"),
+                   *_trade_mods(item, "desecratedMods", "desecrated"), *_trade_mods(item, "craftedMods", "crafted"),
+                   *_trade_mods(item, "mutatedMods", "mutated")])
+    if item.get("identified") is False:
+        blocks.append(["Unidentified"])
+    for flag, line in (("corrupted", "Corrupted"), ("sanctified", "Sanctified"), ("mirrored", "Mirrored")):
+        if item.get(flag) is True:
+            blocks.append([line])
+    return "\n--------\n".join("\n".join(lines) for lines in blocks if lines)
+
+
+def _offer_sockets(item):
+    """Rune names by socket; an empty socket stays None."""
+    names = [None] * min(len(_trade_list(item, "sockets")), 6)
+    for rune in _trade_list(item, "socketedItems"):
+        if not isinstance(rune, dict):
+            continue
+        index, name = rune.get("socket"), _trade_plain(rune.get("typeLine")) or _trade_plain(rune.get("baseType"))
+        if type(index) is int and 0 <= index < len(names) and _offer_label(name, 180):
+            names[index] = name
+    return tuple(names)
+
+
+def _offer_record(record, trade_url):
+    """Map one result of GGG's fetch to a TradeOffer; listings without a price or readable item drop out."""
+    if not isinstance(record, dict) or not isinstance(record.get("item"), dict):
+        return None
+    ident, item = record.get("id"), record["item"]
+    listing = record.get("listing") if isinstance(record.get("listing"), dict) else {}
+    price = listing.get("price") if isinstance(listing.get("price"), dict) else {}
+    amount, currency = price.get("amount"), price.get("currency")
+    if (not isinstance(ident, str) or not TRADE_LISTING_ID.fullmatch(ident)
+            or type(amount) not in (int, float) or not 0 < amount < float("inf") or not _offer_label(currency, 128)):
+        return None
+    text = _offer_text(item)
+    if not (0 < len(text) <= 32_000 and RARITY_HEADER.search(text)):
+        return None
+    account = listing.get("account") if isinstance(listing.get("account"), dict) else {}
+    online = account.get("online") not in (None, False)
+    return TradeOffer(ident, text, _offer_sockets(item), amount, TRADE_CURRENCIES.get(currency, currency), online,
+                      trade_url)
+
+
+def _trade_search(league, payload):
+    body = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    if len(body.encode("utf-8")) > 16_000:
+        raise TradeOfferError("query")
+    data = _trade_request(TRADE_SEARCH_LIMIT, "POST", f"{TRADE_SEARCH_PATH}/{quote(league, safe='')}", body,
+                          {400: "query"})
+    search_id, found = data.get("id"), data["result"]
+    if not isinstance(search_id, str) or not TRADE_SEARCH_ID.fullmatch(search_id):
         raise TradeOfferError("source_unavailable")
-    next_cursor = data.get("nextCursor")
-    if next_cursor is not None and (not isinstance(next_cursor, str) or not OFFER_CURSOR.fullmatch(next_cursor)):
+    ids = tuple(dict.fromkeys(ident for ident in found[:MAX_OFFER_IDS]
+                              if isinstance(ident, str) and TRADE_LISTING_ID.fullmatch(ident)))
+    if found and not ids:
         raise TradeOfferError("source_unavailable")
-    offers = tuple(offer for record in records if (offer := _offer_record(record, league)))
-    if records and not offers:
-        raise TradeOfferError("source_unavailable")
-    return TradeOfferPage(offers, next_cursor)
+    return TradeOfferCursor(league, search_id, ids, 0)
+
+
+def fetch_trade_offers(league, payload, cursor=None):
+    """Search GGG's official Trade API from this computer and read one page of up to ten listings.
+
+    Without a cursor this runs the search; the page's next_cursor reads the next ten of its listing IDs.
+    """
+    league = _market_league(league)
+    first = cursor is None
+    if first:
+        cursor = _trade_search(league, payload)
+    elif (not isinstance(cursor, TradeOfferCursor) or cursor.league != league
+          or not 0 <= cursor.offset < len(cursor.ids)):
+        raise TradeOfferError("query")
+    page = cursor.ids[cursor.offset:cursor.offset + OFFER_PAGE_SIZE]
+    offers = ()
+    if page:
+        # A later page can outlive its search on GGG's side; then a new search helps.
+        errors = {400: "query"} if first else {400: "expired", 404: "expired"}
+        path = f"{TRADE_FETCH_PATH}/{','.join(page)}?{urlencode({'query': cursor.search_id})}"
+        records = _trade_request(TRADE_FETCH_LIMIT, "GET", path, errors=errors)["result"]
+        if len(records) > OFFER_PAGE_SIZE:
+            raise TradeOfferError("source_unavailable")
+        trade_url = f"{TRADE_SITE}/{quote(league, safe='')}/{quote(cursor.search_id, safe='')}"
+        found = {}
+        for record in records:
+            if (offer := _offer_record(record, trade_url)) and offer.id in page:
+                found.setdefault(offer.id, offer)
+        # Sold listings come back as null; listings GGG sends but nobody can read point to a changed format.
+        if not found and any(isinstance(record, dict) for record in records):
+            raise TradeOfferError("source_unavailable")
+        offers = tuple(found[ident] for ident in page if ident in found)
+    following = cursor.offset + OFFER_PAGE_SIZE
+    return TradeOfferPage(offers, replace(cursor, offset=following) if following < len(cursor.ids) else None)

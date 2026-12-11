@@ -7,6 +7,7 @@ from hashlib import sha256
 from http.client import HTTPException
 import json
 from pathlib import Path
+import random
 import re
 from tempfile import NamedTemporaryFile
 from threading import Lock, Thread
@@ -134,7 +135,9 @@ EXTRA_MARKET_UNITS = ("Chaos Orb", "Orb of Annulment")
 REFRESH_SECONDS = 3600
 HISTORY_SECONDS = 7 * 24 * REFRESH_SECONDS
 HISTORY_INTERVAL = 4 * REFRESH_SECONDS
-EMPTY_RETRY_SECONDS = 60
+# Without any saved prices: five minutes between tries, spread by up to a minute per Runbook, so that many
+# Runbooks on a new league do not ask the website together while it has no data yet.
+EMPTY_RETRY_SECONDS = 300 + random.randrange(60)
 MANUAL_RETRY_SECONDS = 15
 PAGE_SIZE = 96
 DEFAULT_ITEMS = 12
@@ -147,8 +150,8 @@ class MarketLeague:
 
 
 FALLBACK_LEAGUES = (
-    MarketLeague("Forbidden Rites", "Forbidden Rites"),
-    MarketLeague("HC Forbidden Rites", "HC Forbidden Rites"),
+    MarketLeague("Conquerors of Wraeclast", "Conquerors of Wraeclast"),
+    MarketLeague("HC Conquerors of Wraeclast", "HC Conquerors of Wraeclast"),
     MarketLeague("Standard", "Standard"),
     MarketLeague("Hardcore", "Hardcore"),
 )
@@ -279,6 +282,11 @@ class MarketState:
 def _refresh_due(checked, snapshot, now):
     interval = REFRESH_SECONDS if snapshot is not None else EMPTY_RETRY_SECONDS
     return not 0 <= now - checked < interval
+
+
+def _leagues_refresh_due(checked, catalogue, now):
+    # At a league launch the list can briefly hold only Standard; ask again within minutes, not after an hour.
+    return _refresh_due(checked, catalogue if market_active_league(catalogue) else None, now)
 
 
 def _number(value, minimum=0, maximum=1e12):
@@ -626,7 +634,7 @@ class MarketStore:
             last_manual = self.leagues_manual_checked
             manual = refresh and (last_manual is None or not 0 <= now - last_manual < MANUAL_RETRY_SECONDS)
             if not self.leagues_pending and (manual or self.leagues_checked is None or online
-                    and _refresh_due(self.leagues_checked, self.league_catalogue, now)):
+                    and _leagues_refresh_due(self.leagues_checked, self.league_catalogue, now)):
                 self.leagues_pending = True
                 if manual:
                     self.leagues_manual_checked = now
@@ -712,7 +720,7 @@ class MarketStore:
             self.league_catalogue = catalogue
         try:
             now = time()
-            if online and (manual or _refresh_due(checked, catalogue, now)):
+            if online and (manual or _leagues_refresh_due(checked, catalogue, now)):
                 checked = now
                 try:
                     fresh = fetch("market-leagues", base=API_BASE)

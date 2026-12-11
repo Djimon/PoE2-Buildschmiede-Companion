@@ -8,9 +8,9 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 from threading import RLock
-import sys
 
 from plattform import data_dir
+from poe2_overlay_version import INSTALLED_BUILD
 from poe2_shared_catalogs import CATALOG_FILES, check_catalog_refs, merge_catalog, validate_catalog
 from poe2_files import replace_file
 
@@ -349,7 +349,7 @@ class Exchange:
             return {"revision":revision,"changed":changed,"modified":base!=result}
 
 
-SHARED = Exchange(data_dir(APP,getattr(sys,"frozen",False)) / "shared-data")
+SHARED = Exchange(data_dir(APP,INSTALLED_BUILD) / "shared-data")
 
 
 def native_page(page, previous):

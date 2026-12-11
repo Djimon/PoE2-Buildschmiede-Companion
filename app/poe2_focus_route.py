@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from poe2_focus_act2 import ACT_TWO_ZONES, act_two_steps
 from poe2_focus_act3 import ACT_THREE_ZONES, act_three_steps
 from poe2_focus_act4 import ACT_FOUR_ZONES, act_four_steps
+from poe2_focus_conquerors import CONQUEROR_STEPS
 from poe2_language import CATALOG, display_label
 from poe2_focus_steps import FocusStep, step
 from poe2_r18_features import area_key
@@ -112,6 +113,12 @@ UNA = step(
     "Sprich mit Una über den Baum der Seelen.",
     "Sprich mit Una über den Tree of Souls.",
     "Speak to Una about the Tree of Souls.",
+    check=UNA_QUEST,
+)
+UNA_AT_TREE = step(
+    "Ruf Una am Baum der Seelen und sprich direkt dort mit ihr. Ins Lager musst du dafür nicht zurück.",
+    "Ruf Una am Tree of Souls und sprich direkt dort mit ihr. Ins Lager musst du dafür nicht zurück.",
+    "Summon Una at the Tree of Souls and speak to her there. There is no need to return to town.",
     check=UNA_QUEST,
 )
 GRIM_TANGLE = step(
@@ -616,6 +623,8 @@ def _hunting_steps(checked, recent):
 
 
 def _steps(zone, checked, recent):
+    if battle := CONQUEROR_STEPS.get(zone):
+        return battle
     if route := LATER_ACT_ROUTES.get(zone):
         return route(zone, checked, recent)
     if zone == "clearfell encampment":
@@ -636,12 +645,13 @@ def _steps(zone, checked, recent):
     if zone == "ogham village" and checked.get(LEITIS_REWARD) and not checked.get(EXECUTIONER):
         return (TO_RAMPARTS,)
     if zone == "grelwood":
+        # Since 1.0, Una can be summoned at the tree once the Hooded One is free.
         if checked.get(UNA_QUEST):
-            return (UNA, GRIM_TANGLE)
+            return (UNA_AT_TREE, GRIM_TANGLE)
         if checked.get(SPIKES_USED):
-            return USE_SPIKES, RETURN_TO_CAMP
+            return USE_SPIKES, UNA_AT_TREE, GRIM_TANGLE
         if checked.get(RENLY_SPIKES):
-            return RENLY, USE_SPIKES, RETURN_TO_CAMP
+            return RENLY, USE_SPIKES, UNA_AT_TREE, GRIM_TANGLE
         if red_vale_runes_complete(checked):
             return (RETURN_TO_CAMP,)
         if recent and recent[-1] == "red vale":

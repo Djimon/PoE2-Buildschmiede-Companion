@@ -204,6 +204,13 @@ def validate_editor_export(data):
             raise ContentError(f"{field}: Setup fehlt.")
         for key in ("className", "ascendancy"):
             _text(value.get(key), f"{field}.{key}", LIMITS["title"], required=False)
+        for key in ("targetPatch", "treeVersion"):
+            _text(value.get(key), f"{field}.{key}", 32, required=False)
+        wishes = value.get("wishAffixes", [])
+        if not isinstance(wishes, list) or len(wishes) > 200:
+            raise ContentError(f"{field}.wishAffixes: Höchstens 200 Wunschmods erwartet.")
+        for wish in wishes:
+            _text(wish, f"{field}.wishAffixes", 240)
         for name, gem in _records(value.get("gems", []), f"{field}.gems", 64):
             _text(gem.get("id"), f"{name}.id", 240)
             sockets = gem.get("sockets", [])
@@ -458,16 +465,25 @@ def api_base():
     return base
 
 
-def fetch(name, base=None):
-    """GET one package. Returns the parsed JSON or raises OSError/ContentError."""
+class NotModified(Exception):
+    """The website still serves the revision the Runbook keeps (HTTP 304)."""
+
+
+def fetch(name, base=None, *, revision=None):
+    """GET one package. Returns the parsed JSON or raises OSError/ContentError. With the revision of the kept
+    copy the website answers 304 while it is current: NotModified, without sending the package again."""
     url = urlsplit(f"{base or api_base()}/{name}")
     connection_type = HTTPSConnection if url.scheme == "https" else HTTPConnection
+    headers = {"Accept": "application/json", "User-Agent": f"Buildschmiede-Runbook/{BUILD_LABEL}"}
+    if revision and revision.isprintable() and '"' not in revision:
+        headers["If-None-Match"] = f'"{revision}"'
     with closing(connection_type(url.hostname, url.port, timeout=TIMEOUT)) as connection:
         request_path = url.path + ("?" + url.query if url.query else "")
-        connection.request("GET", request_path, headers={"Accept": "application/json",
-                                                     "User-Agent": f"Buildschmiede-Runbook/{BUILD_LABEL}"})
+        connection.request("GET", request_path, headers=headers)
         response = connection.getresponse()
         body = response.read(MAX_BYTES + 1)
+    if response.status == 304 and revision:
+        raise NotModified(name)
     if response.status != 200:
         raise ContentError(f"HTTP {response.status}")
     if len(body) > MAX_BYTES:
@@ -504,8 +520,14 @@ class WebsiteContent:
     def refresh(self, names=tuple(PACKAGES), base=None):
         """Download, validate and store each package; keep the last valid copy on any failure."""
         for name in names:
+            with self.lock:
+                kept = self.packages.get(name)
             try:
-                data = VALIDATORS[name](fetch(name, base))
+                data = VALIDATORS[name](fetch(name, base, revision=kept["source"]["revision"] if kept else None))
+            except NotModified:
+                with self.lock:
+                    self.status[name] = ("current", kept["source"]["revision"])
+                continue
             except (OSError, HTTPException, ContentError) as error:
                 with self.lock:
                     kept = self.packages.get(name)

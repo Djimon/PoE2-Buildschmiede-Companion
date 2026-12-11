@@ -62,6 +62,7 @@ CATEGORIES = {
     "ring": ("Ringe", "Rings", ("ring",), "", ""),
     "charms": ("Phiolen", "Charms", ("flask",), "utility_flask", "charms"),
     "jewels": ("Juwelen", "Jewels", ("jewel",), "", "jewels"),
+    "coins": ("Prosperos Münzen", "Prospero's Coins", (), "", "coins"),
     "life-flasks": ("Lebensfläschchen", "Life flasks", ("flask",), "life_flask", "flasks"),
     "mana-flasks": ("Manafläschchen", "Mana flasks", ("flask",), "mana_flask", "flasks"),
     "waystones": ("Wegsteine", "Waystones", (), "", "waystones"),
@@ -104,6 +105,7 @@ POOLS = {
     "essence": ("Essenzen", "Essences"), "unveiling": ("Enthüllte Mods", "Unveiled modifiers"),
     "corruption": ("Verderbnis", "Corruption"), "tablets": ("Tablets", "Tablets"), "waystones": ("Wegsteine", "Waystones"),
     "jewels": ("Juwelen", "Jewels"), "flasks": ("Fläschchen", "Flasks"), "charms": ("Charms", "Charms"), "runes": ("Runen", "Runes"),
+    "coins": ("Prosperos Münzen", "Prospero's Coins"),
 }
 SECTIONS = {
     "Prefix": ("Basispräfixe", "Base prefixes"), "Suffix": ("Basissuffixe", "Base suffixes"),

@@ -1,5 +1,8 @@
 """Project shared website data onto the native catalogues while preserving game mechanics and stable IDs."""
 from copy import deepcopy
+from functools import lru_cache
+import json
+from pathlib import Path
 from poe2_shared_catalogs import CATALOG_FILES, native_icons
 
 LEXICON, CURRENCY, TRANSLATIONS = CATALOG_FILES
@@ -14,14 +17,57 @@ def native_ref(row, previous=None):
         return row.get("imageLocal") or native_icons().get(icon,"")
     return native_icons().get(icon,"") or row.get("imageLocal","")
 
+# Fields the currency catalogue import (tools/import_currency_catalog.py) owns. They always come from the
+# newest import, never from an older currency.v1.json, so new numbers from a game export reach the HUD at once.
+GAME_FIELDS=frozenset(("name","de","description","tags","source","sourceDe","kind","currencyFamily",
+                       "gameId","gameIds","image","type","referenceOnly","aliases"))
+CORRECTIONS=Path(__file__).with_name("poe2_currency_corrections.json")
+
+@lru_cache(maxsize=1)
+def _corrections_file():
+    return json.loads(CORRECTIONS.read_text(encoding="utf-8"))
+
+@lru_cache(maxsize=1)
+def currency_corrections():
+    """Runbook corrections that lie on top of every import, grouped by currency ID."""
+    grouped={}
+    for correction in _corrections_file()["corrections"]:
+        grouped.setdefault(correction["currencyId"],[]).append(correction)
+    return grouped
+
+def currency_typos():
+    """Typos in GGG's game text, fixed in every description that still carries them."""
+    return tuple(_corrections_file().get("typos",()))
+
+def correct_currency(row):
+    """A correction with "from" only applies while the import still carries the old value."""
+    for correction in currency_corrections().get(row["currencyId"],()):
+        if all(row.get(field)==value for field,value in correction.get("from",{}).items()):
+            row.update(deepcopy(correction["set"]))
+    description=row.get("description")
+    if isinstance(description,dict):
+        for typo in currency_typos():
+            for language in typo["languages"]:
+                text=description.get(language)
+                if isinstance(text,str) and typo["from"] in text:
+                    description[language]=text.replace(typo["from"],typo["to"])
+    return row
+
 def currency_rows(offline):
+    """Game fields from the catalogue import, website fields (visibility, icon, texts) and rows the
+    catalogue lacks from currency.v1.json, Runbook corrections on top."""
     from poe2_shared_content import bundled
     defaults={r["currencyId"]:r for r in bundled(CURRENCY)["items"]}
-    old={r["currencyId"]:r for r in offline}
+    catalogue={r["currencyId"]:r for r in offline}
+    shared={r["currencyId"]:r for r in current(CURRENCY)["items"]}
     rows=[]
-    for incoming in current(CURRENCY)["items"]:
-        ident=incoming["currencyId"]
-        row={**old.get(ident,{}),**deepcopy(incoming),"kind":"currency"}
+    for ident in dict.fromkeys((*shared,*catalogue)):
+        row=deepcopy(shared.get(ident,{}))
+        if game:=catalogue.get(ident):
+            row={key:value for key,value in row.items() if key not in GAME_FIELDS}
+            row.update({key:deepcopy(value) for key,value in game.items() if key in GAME_FIELDS or key not in row})
+        row["kind"]="currency"
+        correct_currency(row)
         row["imageLocal"]=native_ref(row,defaults.get(ident))
         rows.append(row)
     return rows

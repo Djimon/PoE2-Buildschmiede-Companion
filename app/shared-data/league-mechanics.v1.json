@@ -1,6 +1,7 @@
 {
   "schema": "buildschmiede.league-mechanics.v1",
   "patch": "0.5.5",
+  "patchStatus": "review",
   "checked_on": "2026-11-26",
   "editorial_scope_de": "Stand der beschriebenen Spielregeln aus 0.5.x einschließlich 0.5.5. Vor Veröffentlichung für 1.0 insbesondere Freischaltungen, Gegenstandsquellen und Atlaspassive erneut prüfen.",
   "source_index": {

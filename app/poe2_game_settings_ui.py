@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import webbrowser
 
 from poe2_hud_icons import hud_icon
-from poe2_overlay_controls import GuideSearchEntry
+from poe2_overlay_controls import GuideSearchEntry, patch_badge
 from poe2_overlay_lookup import FAQ_TOPICS, QUERY_LIMIT, editorial_entries, search_text
 from poe2_overlay_theme_art import mix_color
 from poe2_r18_features import BASE_DIR, read_json
@@ -56,13 +56,16 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
         return control
 
     intro_text = "Recommended PC settings" if english else "Empfohlene PC-Startwerte"
-    if patch := guide.get("patch"):
-        intro_text += f" · PoE 2 {patch}"
     title = label(panel, entry.title if entry else "", color=gold,
                   font=window.title_font(11, "bold") if window else ui_font(11, "bold"), bottom=3)
     if not window:
         title.pack_forget()
-    intro = label(panel, intro_text, color=muted, points=9, bottom=8)
+    intro = label(panel, intro_text, color=muted, points=9, bottom=4 if guide.get("patch") else 8)
+    version = None
+    if patch := guide.get("patch"):
+        version = patch_badge(panel, patch, language, base=theme.control, text=theme.text,
+                              font=ui_font(8, "bold"), px=px, status=guide.get("patchStatus"))
+        version.pack(anchor="w", pady=(0, px(8)))
     if not categories:
         intro.configure(text="The guide is currently unavailable." if english else
                         "Der Guide ist gerade nicht verfügbar.")
@@ -275,8 +278,12 @@ def render_settings_panel(parent, language, theme, px, ui_font, *, window=None, 
             title.pack_forget()
         if in_faq:
             intro.pack_forget()
+            if version:
+                version.pack_forget()
         elif not intro.winfo_manager():
-            intro.pack(before=search_box, fill="x", pady=(0, px(8)))
+            intro.pack(before=search_box, fill="x", pady=(0, px(4 if version else 8)))
+            if version:
+                version.pack(after=intro, anchor="w", pady=(0, px(8)))
         for child in results.winfo_children():
             child.destroy()
 

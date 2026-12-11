@@ -1,14 +1,73 @@
 """Shared controls and the clickable areas of a guide that lets other mouse input through."""
 
 import logging
+import re
 import tkinter as tk
 from tkinter import ttk
 
+from poe2_build_import_interface_controls import photo, surface_grid, switch_grid
 from poe2_hud_icons import hud_icon
 from poe2_overlay_theme_art import mix_color
 
 
 WHEEL_EVENTS = ("<MouseWheel>", "<Button-4>", "<Button-5>")
+PATCH_RELEASE = "1.0"
+PATCH_GOLD = "#e1c887"
+# verified: done for 1.0. announced: follows the official notes, confirmation in the client pending.
+# review: last checked for an older version, the 1.0 review is still open. legacy: retired with 1.0.
+PATCH_STATUS = {
+    "verified": {"de": "✓ GEPRÜFT", "hybrid": "✓ VERIFIED", "en": "✓ VERIFIED"},
+    "announced": {"de": "ANGEKÜNDIGT", "hybrid": "ANNOUNCED", "en": "ANNOUNCED"},
+    "review": {"de": "IN PRÜFUNG", "hybrid": "IN PRÜFUNG", "en": "IN REVIEW"},
+    "legacy": {"de": "LEGACY", "hybrid": "LEGACY", "en": "LEGACY"},
+}
+PATCH_ACCENT = {"verified": PATCH_GOLD, "announced": "#86d4b0", "review": "#efb46c", "legacy": "#aaa49b"}
+
+
+def split_patch(patch):
+    """Separate the game version from a context such as a build or Companion version."""
+    version, _, context = str(patch or "").partition("·")
+    return version.strip(), context.strip()
+
+
+def patch_verified(version, release=PATCH_RELEASE):
+    """Whether content was checked against the full release or a later game version."""
+    def parts(value):
+        return tuple(int(part) for part in re.findall(r"\d+", value)[:3])
+
+    return bool(parts(version)) and parts(version) >= parts(release)
+
+
+def patch_status(patch, status=None):
+    """An authored review status wins; otherwise content from before 1.0 is still in review."""
+    if status in PATCH_STATUS:
+        return status
+    return "verified" if patch_verified(split_patch(patch)[0]) else "review"
+
+
+def patch_badge(parent, patch, language, *, base, text, font, px=lambda value: value, status=None):
+    """Version tag in two borderless segments: game version and its 1.0 review status, gold once verified."""
+    version = split_patch(patch)[0]
+    state = patch_status(patch, status)
+    verified = state == "verified"
+    accent = PATCH_ACCENT[state]
+    if verified:
+        body, ink, rule = mix_color(base, accent, .20), accent, mix_color(base, accent, .38)
+        status_bg, status_fg = accent, mix_color(base, "#000000", .55)
+    else:
+        body, ink = mix_color(base, text, .09), mix_color(text, base, .32)
+        status_bg, status_fg = mix_color(base, accent, .18), accent
+    # No frames: the tinted fills carry the tag, the card shows through the gap between the segments.
+    badge = tk.Frame(parent, bg=parent.cget("bg"), padx=0, pady=0)
+    badge.patch_verified = verified
+    badge.patch_status = state
+    segments = (version, PATCH_STATUS[state].get(language, PATCH_STATUS[state]["en"]))
+    for index, segment in enumerate(segments):
+        last = index == len(segments) - 1
+        label = tk.Label(badge, text=segment, bg=status_bg if last else body, fg=status_fg if last else ink,
+                         font=font, padx=px(6), pady=px(1), bd=0, highlightthickness=0)
+        label.pack(side="left", padx=(0, 0 if last else px(2)))
+    return badge
 
 
 def bind_wheel(widget, scroll):
@@ -89,11 +148,15 @@ class RoundedSurface(tk.Canvas):
             self.body.bind("<Configure>", parent.reflow)
 
     def set_colors(self, *, bg=None, fill=None, border=None):
-        if bg is not None:
+        # Every canvas configure resets the requested size to the minimum until pack passes the
+        # content size up again. Callers that restyle on <Configure> would otherwise resize the
+        # surface's parent back and forth and never settle.
+        if bg is not None and bg != self.cget("bg"):
             self.configure(bg=bg)
         if fill is not None:
             self.fill = fill
-            self.body.configure(bg=fill)
+            if fill != self.body.cget("bg"):
+                self.body.configure(bg=fill)
         if border is not None:
             self.border = border
         self._paint()
@@ -140,6 +203,22 @@ class AutoHideScrollbar(ttk.Scrollbar):
             self.grid_remove()
         else:
             self.grid()
+
+
+def smooth_image(widget, kind, *key):
+    """A small antialiased picture shared by every settings control of one Tk interpreter."""
+    root = widget._root()
+    images = root.__dict__.setdefault("_settings_images", {})
+    name = (kind, *key)
+    if name not in images:
+        if kind == "switch":
+            width, height, track, knob, ground, on = key
+            grid = switch_grid(width, height, track, knob, ground, on)
+        else:
+            diameter, fill, edge, ground = key
+            grid = surface_grid(diameter, diameter, diameter / 2 - .5, fill, edge, ground)
+        images[name] = photo(root, grid)
+    return images[name]
 
 
 class SettingsSwitch(tk.Frame):
@@ -208,22 +287,22 @@ class SettingsSwitch(tk.Frame):
         if theme is None:
             return
         canvas, px = self.indicator, self.px
-        enabled = self.variable.get()
+        enabled = bool(self.variable.get())
         disabled = self.button.instate(("disabled",))
-        knob = theme.accent if enabled else theme.text
-        track = mix_color(theme.control, knob, 0.34 if enabled else 0.16)
-        status_color = knob if enabled else mix_color(theme.text, theme.control, 0.25)
+        ground, field = theme.control, theme.field_color
+        # The switch of the Build Import Interface: a smooth pill with its knob left (off) or right (on).
+        track = mix_color(field, theme.accent, .55) if enabled else mix_color(field, theme.text, .14)
+        knob = theme.accent if enabled else mix_color(theme.text, field, .2)
+        status_color = theme.accent if enabled else mix_color(theme.text, ground, 0.35)
         if disabled:
-            knob, track, status_color = (mix_color(color, theme.control, 0.55)
-                                         for color in (knob, track, status_color))
+            knob, track, status_color = (mix_color(color, ground, 0.55) for color in (knob, track, status_color))
         cursor = "arrow" if disabled else "hand2"
         self.button.configure(cursor=cursor)
         canvas.configure(cursor="arrow")
         canvas.delete("all")
-        canvas.create_line(px(10), px(12), px(26), px(12), width=px(17), capstyle="round", fill=track)
-        x = px(26 if enabled else 10)
-        y, radius = px(12), px(6)
-        canvas.create_oval(x-radius, y-radius, x+radius, y+radius, fill=knob, outline="")
+        y = px(12)
+        image = smooth_image(canvas, "switch", px(34), px(18), track, knob, ground, enabled)
+        canvas.create_image(px(1), y - px(18) // 2, image=image, anchor="nw")
         if self.description is None:
             off, on = ("Off", "On") if self.language.get() == "en" else ("Aus", "Ein")
             canvas.create_text(px(42), y, text=on if enabled else off, anchor="w", fill=status_color,
@@ -316,8 +395,10 @@ class BrassSlider(tk.Canvas):
         self.set(self.low + (event.x - margin) * (self.high - self.low) / width)
 
     def apply_theme(self, theme):
-        self.configure(bg=theme.panel, highlightbackground=theme.panel, highlightcolor=theme.accent)
+        self.configure(bg=theme.panel, highlightbackground=theme.panel,
+                       highlightcolor=mix_color(theme.accent, theme.panel, .35))
         self.colors = (theme.edge, theme.control, theme.accent, theme.active, theme.accent, theme.text)
+        self.ground, self.field = theme.panel, theme.field_color
         self.thumb = theme.treatment.slider_thumb
         self.draw()
 
@@ -328,6 +409,24 @@ class BrassSlider(tk.Canvas):
         y = self.winfo_height() // 2
         x = pad + (right-pad) * (self.value-self.low) / max(1, self.high-self.low)
         edge, track, fill, handle, outline, light = self.colors
+        ground = getattr(self, "ground", None)
+        if ground is not None:
+            # The slider of the Build Import Interface: a smooth rounded track, filled up to a round knob.
+            px = self.px
+            rest = mix_color(self.field, self.colors[5], .14)
+            height = max(5, px(6)) | 1
+            top = y - height // 2
+            for start, end, color in ((pad, right, rest), (pad, x, fill)):
+                if end - start >= 1:
+                    self.create_rectangle(start, top, end, top + height, fill=color, outline="")
+                cap = smooth_image(self, "disc", height, color, color, ground)
+                self.create_image(start, y, image=cap)
+            self.create_image(right, y, image=smooth_image(self, "disc", height, rest, rest, ground))
+            self.create_image(x, y, image=smooth_image(self, "disc", height, fill, fill, ground))
+            size = px(16) | 1
+            ring = mix_color(fill, "#ffffff", .25)
+            self.create_image(x, y, image=smooth_image(self, "disc", size, fill, ring, ground))
+            return
         if self.thumb == "diamond":
             self.create_line(pad, y, right, y, width=self.px(7), fill=edge, capstyle="round")
             self.create_line(pad, y, right, y, width=self.px(5), fill=track, capstyle="round")
@@ -368,6 +467,7 @@ class SettingsSearch(tk.Frame):
         self.px, self.normalize = px, normalize
         self.aliases = {normalize(label): normalize(terms) for labels, terms in aliases for label in labels}
         self.matches = []
+        self.on_ring = None
         self.result_limit = 5
         self.reveal_job = self.highlight_job = None
         self.query = tk.StringVar(self)
@@ -433,7 +533,11 @@ class SettingsSearch(tk.Frame):
         else:
             self.caption.place(in_=self.entry, relwidth=1, relheight=1)
             self.caption.lift()
-        self.search_box.configure(highlightbackground=self.focus_color if focused else self.border_color)
+        color = self.focus_color if focused else self.border_color
+        # The frame counts as focused while its entry is: both ring colours follow the entry's focus.
+        self.search_box.configure(highlightbackground=color, highlightcolor=color)
+        if self.on_ring is not None:
+            self.on_ring(color)
 
     def apply_theme(self, theme, family):
         font = (family, -self.px(40 / 3))
@@ -469,7 +573,7 @@ class SettingsSearch(tk.Frame):
         for widget in widgets:
             if isinstance(widget, SettingsSwitch):
                 yield self._label(widget.button), group, widget, widget, ()
-            elif isinstance(widget, tk.Button):
+            elif isinstance(widget, (tk.Button, ttk.Button)):
                 yield self._label(widget), group, widget, widget, ()
             elif isinstance(widget, tk.LabelFrame):
                 heading = self.nametowidget(str(widget.cget("labelwidget")))
@@ -540,7 +644,7 @@ class SettingsSearch(tk.Frame):
         else:
             self.results.insert("end", "No settings found" if self.english else "Keine passende Option")
         self.results.configure(height=min(self.result_limit, max(1, len(matches))))
-        self.result_panel.pack(fill="x")
+        self.result_panel.pack(fill="x", pady=(self.px(4), 0))
 
     def _move_selection(self, step):
         if self.matches:
@@ -1019,7 +1123,12 @@ class BackgroundMirror:
 
     def schedule(self):
         if self.pending is None and not self.stopped:
-            self.pending = self.window.after(40, self.sync)
+            self.pending = self.window.after(40, self._sync_when_idle)
+
+    def _sync_when_idle(self):
+        # Copy after the redraws Tk has already queued. Flushing them with update_idletasks would
+        # also run layout callbacks, and a layout that does not settle would block the event loop.
+        self.pending = self.window.after_idle(self.sync)
 
     def sync(self):
         self.pending = None

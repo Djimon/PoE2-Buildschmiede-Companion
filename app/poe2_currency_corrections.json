@@ -1,0 +1,52 @@
+{
+  "schema": "buildschmiede.currency-corrections.v1",
+  "about": "Runbook-Korrekturen über dem Währungskatalog. Sie liegen beim Anzeigen über dem neuesten Import und gehen bei keinem Import verloren. Ein Eintrag mit „from“ greift nur, solange der Import noch den alten Wert trägt.",
+  "corrections": [
+    {
+      "currencyId": "currency.omen-of-chaotic-effectiveness",
+      "set": {
+        "patch": "1.0",
+        "patchStatus": "legacy"
+      },
+      "source": "League Mechanics · Ritual"
+    },
+    {
+      "currencyId": "currency.omen-of-chaotic-monsters",
+      "set": {
+        "patch": "1.0",
+        "patchStatus": "legacy"
+      },
+      "source": "League Mechanics · Ritual"
+    },
+    {
+      "currencyId": "currency.omen-of-chaotic-quantity",
+      "set": {
+        "patch": "1.0",
+        "patchStatus": "legacy"
+      },
+      "source": "League Mechanics · Ritual"
+    },
+    {
+      "currencyId": "currency.omen-of-chaotic-rarity",
+      "set": {
+        "patch": "1.0",
+        "patchStatus": "legacy"
+      },
+      "source": "League Mechanics · Ritual"
+    }
+  ],
+  "typos": [
+    {
+      "from": "zuälligen",
+      "to": "zufälligen",
+      "languages": ["de", "hybrid"],
+      "source": "Tippfehler im deutschen Spieltext von GGG (Fabi, 09.12.2026)"
+    },
+    {
+      "from": "Modifiziert einen Seelenkernen",
+      "to": "Modifiziert einen Seelenkern",
+      "languages": ["de", "hybrid"],
+      "source": "Tippfehler im deutschen Spieltext von GGG (Fabi, 09.12.2026)"
+    }
+  ]
+}

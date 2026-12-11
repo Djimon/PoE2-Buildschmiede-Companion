@@ -97,8 +97,8 @@ SPEAR_TURN_IN = step(
 )
 HAMMER_TURN_IN = step(
     "Gib den Hammer von Kamasa bei Oswald ab, um die Umschmiedewerkbank freizuschalten.",
-    "Gib den Hammer of Kamasa bei Oswald ab, um die Reforging Bench freizuschalten.",
-    "Give the Hammer of Kamasa to Oswald to unlock the Reforging Bench.", check=VAULT_REWARD,
+    "Gib den Hammer of Kamasa bei Oswald ab, um die Forgemaster's Bench freizuschalten.",
+    "Give the Hammer of Kamasa to Oswald to unlock the Forgemaster's Bench.", check=VAULT_REWARD,
 )
 TOWN_FINALE = step(
     "Folge den Gesprächsmarkern bei Doryani, Alva und dem Verhüllten, bis Alva die Weiterreise anbietet.",
@@ -463,8 +463,8 @@ def _drowned_steps(checked, recent):
         if vault_done:
             return (RESUME_WAYPOINT,)
         return (step("Optional · Such den Abzweig zum Geschmolzenen Gewölbe für die Umschmiedewerkbank oder setze die Kampagne über den Wegpunkt fort.",
-                     "Optional · Such den Abzweig zum Molten Vault für die Reforging Bench oder setze die Kampagne über den Waypoint fort.",
-                     "Optional · Find the Molten Vault branch to unlock the Reforging Bench, or resume the campaign via the Waypoint.",
+                     "Optional · Such den Abzweig zum Molten Vault für die Forgemaster's Bench oder setze die Kampagne über den Waypoint fort.",
+                     "Optional · Find the Molten Vault branch to unlock the Forgemaster's Bench, or resume the campaign via the Waypoint.",
                      leaves_area=True),)
     if not vault_done:
         if recent and recent[-1] == "molten vault":
@@ -473,8 +473,8 @@ def _drowned_steps(checked, recent):
                          "Continue along the main road to Apex of Filth. You can return to the Molten Vault if you still want to fight Mektul.",
                          leaves_area=True),)
         return (step("Folge der Hauptstraße und such nach dem Gipfel des Unflats für den Tempeltür-Götzen. Für die Umschmiedewerkbank kannst du ins Geschmolzene Gewölbe abbiegen.",
-                     "Folge der Hauptstraße und such nach Apex of Filth für das Temple Door Idol. Für die Reforging Bench kannst du ins Molten Vault abbiegen.",
-                     "Follow the main road to look for Apex of Filth and the Temple Door Idol. You can detour into the Molten Vault for the Reforging Bench.",
+                     "Folge der Hauptstraße und such nach Apex of Filth für das Temple Door Idol. Für die Forgemaster's Bench kannst du ins Molten Vault abbiegen.",
+                     "Follow the main road to look for Apex of Filth and the Temple Door Idol. You can detour into the Molten Vault for the Forgemaster's Bench.",
                      leaves_area=True),)
     return (step("Folge der gepflasterten Straße über die Brücke. Such am Engpass in den Seitenstraßen nach dem Gipfel des Unflats.",
                  "Folge der gepflasterten Straße über die Brücke. Such am Engpass in den Seitenstraßen nach Apex of Filth.",

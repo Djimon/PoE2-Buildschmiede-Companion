@@ -1427,7 +1427,7 @@
     "en": {
       "quick": "Watch the eruptions and protect your Honour. Strike from clear ground.",
       "window": "",
-      "reward": "On your first quest run, use the altar after the fight to choose your Ascendancy.",
+      "reward": "On your first quest run, use the altar after the fight to choose your Ascendancy. Your first victory also drops an Uncut Spirit Gem.",
       "prep": "",
       "plan": "The volcanoes keep erupting after his attack. Draw him away from them before committing to another hit.",
       "build_tips": {
@@ -1467,7 +1467,7 @@
         "whirling-assault": "Frostwelle aus Distanz, falls der Weg zur Glocke zu viel Ehre kostet."
       },
       "name": "Klapperkäfig, der Erdreißer",
-      "reward": "Im ersten Questlauf kannst du danach am Altar deine Aszendenz wählen."
+      "reward": "Im ersten Questlauf kannst du danach am Altar deine Aszendenz wählen. Beim ersten Sieg lässt er außerdem eine ungeschnittene Wille-Gemme fallen."
     },
     "de_review": "client_pending"
   },
@@ -1836,7 +1836,7 @@
     "en": {
       "quick": "Lava advancing → fight on dry ground.",
       "window": "",
-      "reward": "Take the Hammer of Kamasa to Oswald to unlock the Reforging Bench.",
+      "reward": "Take the Hammer of Kamasa to Oswald to unlock the Forgemaster's Bench.",
       "prep": "If you barely hurt him on dry ground on your first attempt, come back with a weapon or skill upgrade. The lava wall keeps advancing while you fight.",
       "plan": "Draw Mektul out of the lava and use your strongest skills on dry ground. He takes less damage in the lava.",
       "build_tips": {

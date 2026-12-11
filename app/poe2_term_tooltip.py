@@ -9,6 +9,7 @@ The passive map and its allocation list supply the selected node's own effects a
 from __future__ import annotations
 
 import logging
+import re
 import tkinter as tk
 
 from poe2_build_editorial import reference_parts
@@ -35,12 +36,13 @@ AMBIGUOUS_NAMES = {
     # Sekhemas or Chaos, the Vaal people, world or desert map, speedrun splits
     "*": {"trial", "vaal", "map", "split"},
     # German sentences (also in hybrid mode): wall, curve, a boss's staff, Asala's shield,
-    # mirrored floors, a boss's attack chain
-    "de": {"wand", "bogen", "stab", "schild", "gespiegelt", "kombo",
+    # mirrored floors, a boss's attack chain, shooting a crossbow (not the Fire element)
+    "de": {"wand", "bogen", "stab", "schild", "gespiegelt", "kombo", "feuern",
            "selten", "seltene", "seltenem", "seltenen", "seltener", "seltenes"},
 }
-# English names that are common verbs or phrases in lower case ("block your path", "as well").
-CAPITALISED_ONLY = {"block", "hit", "fire", "focus", "rare", "well"}
+# Names that are common verbs or phrases in lower case ("block your path", "as well"). German "fallen"
+# (an item drops) is the verb; only "Fallen" is the trap alias of the trap tool entry.
+CAPITALISED_ONLY = {"block", "hit", "fire", "focus", "rare", "well", "fallen"}
 # Proper names and phrases that contain a term but mean something else. Area names are added
 # from the campaign catalogue; a longer match wins, so "Temple of Chaos" hides the Chaos tooltip.
 BLOCKED_PHRASES = (
@@ -49,11 +51,143 @@ BLOCKED_PHRASES = (
     "Dryadischen Ritual", "das Muster", "flügelähnliches Muster",
     # quest items, not the Poison ailment
     "Molten One's Gift", "Orok-Gift", "das Gift hast", "das Gift nach dem Fund",
+    # Act 5 and 6 names, not a Charm, the Knight ascendancy or a Divine Orb
+    "Mysteriöse Phiole", "Mysteriösen Phiole", "Blighted Knight", "befallener Ritter", "Divine Sekhema",
+    # Varric's battles in Acts 1-4: commander names, an area and a key, not Corrupted, a Claw, a Spear,
+    # the Trap tool or a Ritual
+    "Verderbten Weiler", "Gefrorene Klaue", "Launische Speer", "Launischen Speer", "Wayward Spear",
+    "Fallen Chieftain", "Ritual Key",
+    # the piece of armour at the Verisium Anvil, not the Armour defence
+    "auf einer Rüstung", "Rüstung bearbeiten", "Anvil auf Armour", "piece of armour", "Anvil on armour",
     # Matiki's well and the short form of the Well of Souls are quest objects, not flask wells
     "Matiki am Brunnen", "Interagiere mit dem Brunnen", "Matiki by the well", "Interact with the well",
     "bis zum Brunnen", "Brunnen für entweihte", "am Brunnen enthüllen",
+    # the charges list, "Widerstands-" stands for Endurance Charges
+    "Widerstands-, Raserei-",
 )
 ARTICLES = ("the ", "der ", "die ", "das ")
+# Lexicon names are base forms, but sentences inflect them: "die regulären Affixe", "einen entweihten
+# Modifikator", "two Desecrated Modifiers". The index adds the regular endings, so a new article needs no
+# hand-kept list. German nouns stay capitalised-only, which keeps verbs such as "fallen" plain.
+# Umlaut plurals ("Flüche") and irregular forms stay with the aliases in the lexicon and terms.json.
+ADJECTIVE_ENDINGS = ("er", "en", "em", "es", "e")
+DETERMINERS = {"der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "eines"}
+# Plural titles ("Widerstands-Ladungen") whose singular is regular.
+PLURAL_SUFFIXES = ("ungen", "heiten", "keiten", "ionen", "täten", "schaften")
+# English words that are nouns only. Other single words are often verbs too ("Supports", "Fires an arrow",
+# "Ignites enemies"), so English sentences get only these plurals and those of multi-word names.
+ENGLISH_NOUN_SUFFIXES = ("ion", "ity", "ance", "ence", "ness", "ism", "ist", "ix", "ex")
+
+
+def catalog_term(ident):
+    """terms.json entry of a lexicon id; the catalogue writes "desecrated_modifier" where the website has "-"."""
+    return TERM_CATALOG.get(ident) or TERM_CATALOG.get(str(ident).replace("-", "_"))
+
+
+def _noun_endings(word):
+    lower = word.lower()
+    if lower.endswith("e"):
+        return ("n",)
+    if lower.endswith(("el", "er")):
+        return ("n", "s")
+    if lower.endswith("en"):
+        return ("s",)
+    if lower.endswith(("ung", "heit", "keit", "schaft", "ion", "tät", "ik")):
+        return ("en",)
+    if lower.endswith("or"):
+        return ("en", "s")
+    if lower.endswith(("um", "us")):
+        return ()
+    if lower.endswith(("s", "x", "z", "ß")):
+        return ("e", "en", "es")
+    if lower.endswith(("a", "i", "o", "u", "y")):
+        return ("s",)
+    return ("e", "en", "es", "s")
+
+
+def _is_noun(word):
+    last = word.rsplit("-", 1)[-1]
+    return len(last) >= 4 and last.isalpha() and last[:1].isupper() and not last.isupper()
+
+
+def _adjective_stem(word):
+    lower = word.lower()
+    if lower in DETERMINERS:
+        return None
+    for ending in ADJECTIVE_ENDINGS:
+        stem = word[:-len(ending)]
+        if lower.endswith(ending) and len(stem) >= 4 and stem.isalpha():
+            return stem
+    return None
+
+
+def german_forms(name, *, genitive=True):
+    """Inflected spellings of a German name as (spelling, capitalised_only).
+    genitive=False leaves out a bare "-s": for aliases that are proper names ("Kulemaks Einladung")."""
+    words = name.split()
+    if len(words) == 1:
+        if _is_noun(name):
+            yield from ((name + ending, True) for ending in _noun_endings(name) if genitive or ending != "s")
+            if name.lower().endswith(PLURAL_SUFFIXES):
+                yield name[:-2], True
+        return
+    stem = _adjective_stem(words[0]) if len(words) == 2 else None
+    if stem:
+        noun = words[1]
+        nouns = (noun, *(noun + ending for ending in _noun_endings(noun))) if _is_noun(noun) else (noun,)
+        yield from ((f"{stem}{ending} {form}", False) for ending in ADJECTIVE_ENDINGS for form in nouns)
+
+
+def property_forms(phrases, names):
+    """The bare adjective ("ein entweihter Wert") when the entry is also named after the property
+    ("Entweihung" beside "Entweihter Modifikator"). Other adjectives ("große", "seltene") stay plain."""
+    stems = {stem.lower() for phrase in phrases if len(words := phrase.split()) == 2
+             and (stem := _adjective_stem(words[0]))}
+    for name in names:
+        participle = name[:-3].lower() + "t"
+        if " " not in name and name.lower().endswith("ung") and participle in stems:
+            yield from ((participle + ending, False) for ending in ("", *ADJECTIVE_ENDINGS))
+
+
+def english_plural(name, *, nouns_only=True):
+    """'Orb of Annulment' -> 'Orbs of Annulment', 'Desecrated Modifier' -> 'Desecrated Modifiers'.
+    nouns_only keeps single words that are also verbs plain ("Supports", "Fires")."""
+    words = name.split()
+    at = words.index("of", 1) - 1 if "of" in words[1:] else len(words) - 1
+    word, lower = words[at], words[at].lower()
+    if len(word) < 3 or not word.isalpha() or word.isupper():
+        return None
+    if nouns_only and len(words) == 1 and not lower.endswith(ENGLISH_NOUN_SUFFIXES)             and not (lower.endswith("y") and lower[-2:-1] not in "aeiou"):
+        return None
+    if lower.endswith(("ss", "us", "x", "z", "ch", "sh")):
+        words[at] = word + "es"
+    elif lower.endswith("s"):
+        return None
+    elif lower.endswith("y") and lower[-2:-1] not in "aeiou":
+        words[at] = word[:-1] + "ies"
+    else:
+        words[at] = word + "s"
+    return " ".join(words)
+
+
+def _inflections(entry, term, language, ident):
+    """(name, spelling, capitalised_only) for one entry: German forms for German sentences, English plurals
+    for English names."""
+    titles = entry["title"]
+    german = {titles.get("de"), *(term_labels(term, "de") if term else ())} - {None, ""}
+    english = {titles.get("en"), *(term_labels(term, "en") if term else ())} - {None, ""}
+    aliases = {name for name in (*entry.get("aliases", ()), *((term or {}).get("aliases", ())),
+                                 *((term or {}).get("routeAliases", ()))) if public_name(name, ident)}
+    if language != "en":
+        nouns = german | (aliases - (english - german))
+        for name in (*(name for name in nouns if " " not in name), *(name for name in german if " " in name)):
+            yield from ((name, *form) for form in german_forms(name, genitive=name in german))
+        yield from (("", *form) for form in property_forms(german, nouns))
+    if language != "de":
+        # Hybrid sentences are German, so an English name there is a noun.
+        for name in english | {name for name in aliases - (german - english) if name.isascii()}:
+            if term_key(name) not in CAPITALISED_ONLY and (plural := english_plural(name, nouns_only=language == "en")):
+                yield name, plural, False
 
 
 def _area_names():
@@ -68,6 +202,29 @@ def _bare(name):
     for article in ARTICLES:
         key = key.removeprefix(article)
     return key
+
+
+TIER = re.compile(r" (?:I{1,3}|IV|V)$")
+
+
+ENGLISH_WORDS = frozenset("to of the and or with increased reduced more less damage adds added per your all maximum "
+                          "chance gain grants while when on from for at by is are".split())
+SEGMENT = re.compile(r"[^·→\n();|]+")
+
+
+def part_of_name(value, start, end):
+    """Mechanic words inside English names or mod lines keep their spelling.
+
+    "Living Lightning", "Wooden Buckler", "Stun Threshold" and "Adds 4 to 7 Cold damage" stay English;
+    only a word that stands on its own in German prose becomes the German term.
+    """
+    before = re.search(r"(\S+) $", value[:start])
+    if before and re.fullmatch(r"[A-Z][A-Za-z']+", before[1]):
+        return True
+    if re.match(r" [A-Z][A-Za-z']+\b", value[end:]):
+        return True
+    segment = next((m[0] for m in SEGMENT.finditer(value) if m.start() <= start and end <= m.end()), "")
+    return bool(ENGLISH_WORDS.intersection(re.findall(r"[a-z]+", segment)))
 
 
 def _article(entry, language):
@@ -87,7 +244,7 @@ def tooltip_terms(lexicon, language, *, include_ids=False):
     exact: {term_key(name): {spelling, ...}} for abbreviations (ES, AS) and capitalised-only names.
     """
     index = {}
-    titles, catalogue_aliases, published_aliases = [], [], []
+    titles, catalogue_aliases, published_aliases, forms = [], [], [], []
     exact = {}
     ignored = AMBIGUOUS_NAMES["*"] | (set() if language == "en" else AMBIGUOUS_NAMES["de"])
     for ident, entry in (lexicon or {}).items():
@@ -102,12 +259,13 @@ def tooltip_terms(lexicon, language, *, include_ids=False):
             article = (*article, ident)
         titles.extend((name, article) for name in shown.values())
         published_aliases.extend((name, article) for name in entry.get("aliases", ()) if public_name(name, ident))
-        term = TERM_CATALOG.get(ident)
+        term = catalog_term(ident)
         if term:
             languages = ("en",) if language == "en" else LANGUAGES
             names = [label for lang in languages for label in term_labels(term, lang)]
             names += [*term.get("aliases", ()), *term.get("routeAliases", ())]
             catalogue_aliases.extend((name, article) for name in names if public_name(name, ident))
+        forms.extend((*form, article) for form in _inflections(entry, term, language, ident))
     for name, article in (*titles, *catalogue_aliases, *published_aliases):
         key = term_key(name)
         if key in ignored:
@@ -115,6 +273,14 @@ def tooltip_terms(lexicon, language, *, include_ids=False):
         index.setdefault(key, article)
         if (len(name) > 1 and name.isupper()) or key in CAPITALISED_ONLY:
             exact.setdefault(key, set()).add(name if name.isupper() else name[:1].upper() + name[1:])
+    # Written names win; a generated form only fills a gap and never inflects an ignored word.
+    for name, spelling, capitalised, article in forms:
+        key, source = term_key(spelling), term_key(name)
+        if key in index or key in ignored or source in ignored:
+            continue
+        index[key] = article
+        if capitalised or source in CAPITALISED_ONLY:
+            exact[key] = {spelling[:1].upper() + spelling[1:]}
     terms = dict(index)
     phrases = (*map(term_key, BLOCKED_PHRASES), *map(_bare, _area_names())) if terms else ()
     for key in phrases:
@@ -130,7 +296,10 @@ def tooltip_index(lexicon, language):
 def tooltip_art_ref(record, *, node_id=None):
     """Resolve exact local art for a catalogue record or editorial title."""
     if node_id:
-        node = catalogue()["plannerTree"]["nodes"].get(node_id, {})
+        node = catalogue()["plannerTree"]["nodes"].get(node_id)
+        if node is None:
+            # Anointment-only entries stand in no tree position; their record names the picture.
+            return record.get("icon") or ""
         icon = node.get("icon", -1)
         if icon < 0 and node.get("frames"):
             icon = node["frames"][0]
@@ -267,7 +436,46 @@ class TermTooltips:
             start, end = candidate[:2]
             if all(end <= left or start >= right for left, right, *_ in spans):
                 spans.append(candidate)
-        return value, sorted(spans)
+        spans = sorted(spans)
+        return self.german_names(value, spans) if language == "de" else (value, spans)
+
+    def german_name(self, phrase, target):
+        """German game name for an English one the author wrote, or None."""
+        kind, ident = target
+        if kind in ("gem", "node"):
+            row = gem_record(ident) if kind == "gem" else catalogue()["nodes"].get(ident)
+            english = (row["name"], *row.get("aliases", ())) if row else ()
+            german = row.get("de") if row else None
+        elif kind == "term":
+            entry = (self.lexicon or {}).get(ident) or {}
+            titles = entry.get("title", {})
+            english = (titles.get("en"), titles.get("hybrid"), *term_labels(TERM_CATALOG.get(ident, {}), "en"))
+            german = titles.get("de")
+        else:
+            return None
+        key = term_key(phrase)
+        if not german or term_key(german) == key:
+            return None
+        if any(name and term_key(name) == key for name in english):
+            return german
+        # "Living Lightning" for the tier the phase equips ("Living Lightning II" -> "Lebendiger Blitz")
+        if any(name and term_key(TIER.sub("", name)) == key for name in english):
+            return TIER.sub("", german)
+        return None
+
+    def german_names(self, value, spans):
+        """Show German names in German mode, even where an imported guide wrote the English one."""
+        text, moved, shift, cursor = [], [], 0, 0
+        for start, end, target, color in spans:
+            german = None if target[0] == "term" and part_of_name(value, start, end) else \
+                self.german_name(value[start:end], target)
+            shown = german or value[start:end]
+            text.append(value[cursor:start] + shown)
+            moved.append((start + shift, start + shift + len(shown), target, color))
+            shift += len(shown) - (end - start)
+            cursor = end
+        text.append(value[cursor:])
+        return "".join(text), moved
 
     def build_lexicon_entry(self, target):
         kind, ident = target

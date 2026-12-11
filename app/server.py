@@ -767,9 +767,15 @@ def _watch_client_log(stop):
                 complete, _, pending_line = (pending_line + appended).rpartition(b"\n")
                 lines = complete.decode("utf-8", errors="replace").splitlines()
                 area_events = None if is_new_log else []
-                latest, pending_area, endgame_entered, client_pid, character_level, level_updated, session_changed = (
-                    _read_client_events(lines, pending_area, previous, client_pid, character_level, area_events=area_events)
-                )
+                try:
+                    latest, pending_area, endgame_entered, client_pid, character_level, level_updated, \
+                        session_changed = _read_client_events(lines, pending_area, previous, client_pid,
+                                                              character_level, area_events=area_events)
+                except Exception:
+                    # A log line the parser does not know (a new game version) costs only these lines.
+                    logging.exception("Gebietserkennung: %d Zeilen aus Client.txt übersprungen.", len(lines))
+                    stop.wait(.7)
+                    continue
                 level_values = {"character_level": character_level}
                 if not is_new_log and (level_updated or session_changed):
                     level_values["manual_level"] = None
@@ -788,6 +794,18 @@ def _watch_client_log(stop):
                                   atlasLocation={"kind": "", "entry": ""},
                                   area_level=None, character_level=None)
         stop.wait(.7)
+
+
+def _watch_client_log_safely(stop):
+    """The zone detection, started again after an unexpected error instead of ending for the session."""
+    pause = 2
+    while not stop.is_set():
+        try:
+            _watch_client_log(stop)
+        except Exception:
+            logging.exception("Gebietserkennung unterbrochen, startet in %d s neu.", pause)
+            stop.wait(pause)
+            pause = min(60, pause * 2)
 
 
 def get_location_status():
@@ -1046,7 +1064,7 @@ class GuideServer(ThreadingHTTPServer):
 
     def start(self):
         self.stop_watch = threading.Event()
-        self.watcher = threading.Thread(target=_watch_client_log, args=(self.stop_watch,), daemon=True)
+        self.watcher = threading.Thread(target=_watch_client_log_safely, args=(self.stop_watch,), daemon=True)
         self.worker = threading.Thread(target=self.serve_forever, daemon=True)
         self.watcher.start()
         self.worker.start()

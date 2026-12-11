@@ -5,6 +5,7 @@
   "game": "Path of Exile 2",
   "game_version": "0.5.x",
   "last_patch_considered": "0.5.5h",
+  "patchStatus": "review",
   "checked_on": "2026-11-26",
   "one_point_zero_status": "Vor Übernahme anhand der Veröffentlichungsversion prüfen.",
   "integration": {

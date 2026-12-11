@@ -3,18 +3,24 @@
 from copy import deepcopy
 import re
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, ttk
 import webbrowser
 
-from poe2_build_editorial import WEBSITE_TOPICS, phase_label
-from poe2_build_import_interface import CLASS_DE, blank_setup, export_plan, import_plans, new_plan
+from poe2_build_editorial import WEBSITE_TOPICS
+from poe2_blueprint import blueprint_document, encode as blueprint_code, is_code, short_link_key
+from poe2_build_import_interface import CLASS_DE, blank_setup, export_plan, import_code, import_plans, new_plan
+from poe2_build_import_interface_controls import Notice, PlanLooks, PlanMenu, PlanPrompt, SteadyLayout, ground_of
 from poe2_build_import_interface_tree import BuildImportTree
 from poe2_lexicon import catalogue
 from poe2_build_import_interface_inventory import BuildImportInventoryMixin
 from poe2_build_import_interface_gems import BuildImportGemsMixin
 from poe2_build_import_interface_guide import BuildImportGuideMixin
+from poe2_build_import_interface_rail import BuildImportPhaseRailMixin, tree_nodes
+from poe2_build_import_interface_workspace import (OVERVIEW, PAGE_ROW, BuildImportWorkspaceMixin, chrome_family,
+                                                   fitted_width, plan_palette, schmiedeplan_theme)
 from poe2_hud_icons import hud_icon
 from poe2_overlay_version import APP_NAME
+from poe2_tree_versions import planner_tree
 from poe2_website_content import BUILD_PLANNER_URL
 
 
@@ -32,123 +38,135 @@ def _import_interface_bounds(work_area):
     return client_width, client_height, left + (width - client_width) // 2, top + (height - client_height - 34) // 2
 
 
-class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin, BuildImportGuideMixin):
+TABS = (("Inventar", "Inventory", "inventory", "#e8c68f"),
+        ("Fertigkeiten & Supports", "Skills & Supports", "gem", "#86d6ca"),
+        ("Passivbaum", "Passive Tree", "build", "#c3ace5"),
+        ("Hinweise", "Guide notes", "quest", "#99bedc"))
+class BuildImportInterfaceWindow(BuildImportWorkspaceMixin, BuildImportPhaseRailMixin, BuildImportInventoryMixin,
+                                 BuildImportGemsMixin, BuildImportGuideMixin):
     def __init__(self, app):
         self.app = app
         self.language = app.language
-        self.theme = app.theme
+        # The Runbook theme on the window ground of the second-monitor mode; the chrome follows the options window.
+        self.theme = schmiedeplan_theme(app.theme)
+        self.palette = plan_palette(app.theme)
+        self.style_key = self.app_style(app)
         self.store = app.build_import_store
         self.data = catalogue()
-        self.classes = self.data["plannerTree"]["classes"]
         self.key, self.phase = None, -1
         self.hud_source_key = None
         self.build = new_plan()
         self.checkpoint = deepcopy(self.build)
         self.window = tk.Toplevel(app.root)
-        self.window.title(f"Build Import Interface · {APP_NAME}")
+        self.window.title(f"{self.text('Blueprint-Planer', 'Blueprint planner')} · {APP_NAME}")
         work = None
         if getattr(app, "native", None):
             layout = app.current.layout
             work = app.native.work_area(rect=(layout.x, layout.y, layout.x + layout.width, layout.y + layout.height))
         bounds = work or (0, 0, self.window.winfo_screenwidth(), self.window.winfo_screenheight())
         w, h, x, y = _import_interface_bounds(bounds)
-        self.window.minsize(min(675, w), min(500, h))
+        # Fonts follow the monitor's DPI through Tk; fixed pixel widths follow with this factor.
+        self.ui_scale = max(1.0, self.window.winfo_fpixels("1i") / 96)
+        # Rounded buttons, fields, menus and prompts in the theme's colours.
+        self.looks = PlanLooks.of(self.window, self.palette, chrome_family(app), self.ui_scale,
+                                  heading_family=chrome_family(app, heading=True), native=getattr(app, "native", None))
+        # Values sidebar and passive details need room beside the tree.
+        self.window.minsize(min(round(860 * self.ui_scale), w), min(500, h))
         self.window.geometry(f"{w}x{h}+{x}+{y}")
         self.window.protocol("WM_DELETE_WINDOW", self.close)
-        self.window.configure(bg=self.theme.panel)
+        theme = self.theme
+        self.window.configure(bg=theme.panel)
         self.styles()
         self.images = []
-        content = ttk.Frame(self.window, padding=(12, 10), style="BuildImport.TFrame")
-        content.pack(fill="both", expand=True)
-        header = ttk.Frame(content, style="BuildImport.TFrame")
-        header.pack(fill="x", pady=(0, 10))
-        tk.Label(header, image=app.brand_mark(34), bg=self.theme.panel).pack(side="left", padx=(0, 7))
-        tk.Label(header, text=self.text("Build Import Interface", "Build Import Interface"), bg=self.theme.panel,
-                 fg=self.theme.accent, font=(app.brand_family, 17, "bold")).pack(side="left")
-        self.saved = ttk.Combobox(header, state="readonly", width=18)
-        self.saved.pack(side="left", padx=(8, 4))
-        self.saved.bind("<<ComboboxSelected>>", self.open_saved)
-        self.saved_label = self.text("Plan öffnen …", "Open plan …")
-        self.delete_button = ttk.Button(header, text=self.text("Löschen", "Delete"), command=self.delete_saved)
-        self.delete_button.pack(side="left", padx=(0, 8))
-        ttk.Button(header, text=self.text("Speichern", "Save"), style="Primary.BuildImport.TButton",
-                   image=self.icon("save", self.theme.selection_text), compound="left", command=self.save).pack(side="right")
-        exchange = ttk.Menubutton(header, text="Import / Export", style="BuildImport.TMenubutton")
-        exchange.pack(side="right", padx=6)
-        menu = tk.Menu(exchange, tearoff=False, bg=self.theme.control, fg=self.theme.text,
-                       activebackground=self.theme.active, activeforeground=self.theme.text)
-        menu.add_command(label=self.text("Build-Datei importieren …", "Import build file …"), command=self.import_build)
-        menu.add_command(label=self.text("PoB2-Code einfügen …", "Paste PoB2 code …"), command=self.import_pob_code)
-        menu.add_separator()
-        menu.add_command(label=self.text("Plan als JSON exportieren …", "Export plan as JSON …"), command=self.export_build)
-        exchange.configure(menu=menu)
-        ttk.Button(header, text=self.text("+ Neu", "+ New"), command=self.new).pack(side="right")
-
-        website = ttk.Frame(content, style="BuildImport.TFrame")
-        website.pack(fill="x", pady=(0, 10))
-        ttk.Button(website, text=self.text("Web-Planer öffnen ↗", "Open web planner ↗"),
-                   style="Primary.BuildImport.TButton", command=self.open_website).pack(side="left", padx=(0, 10))
-        note = ttk.Label(website, style="Muted.BuildImport.TLabel", justify="left", text=self.text(
-            "Experimentelle Schnittstelle zum Importieren von Builddaten. Dieses Tool darf nicht als Buildplaner verwendet werden.",
-            "Experimental interface for importing build data. Do not use this tool as a build planner."))
-        note.pack(side="left", fill="x", expand=True)
-        note.bind("<Configure>", lambda event: note.configure(wraplength=max(1, event.width)))
-
-        bar = ttk.Frame(content)
-        bar.pack(fill="x", pady=(0, 10))
-        self.name = tk.StringVar(self.window)
-        self.name_entry = ttk.Entry(bar, textvariable=self.name, width=12)
-        self.phase_picker = ttk.Combobox(bar, state="readonly", width=14)
-        self.phase_picker.bind("<<ComboboxSelected>>", self.pick_phase)
-        self.class_labels = {key: CLASS_DE.get(key, key) if self.language == "de" else key for key in self.classes}
+        self.dirty, self.dirty_job = False, None
         self.asc_labels = self.data.get("ascendancyLabelsDe", {}) if self.language == "de" else {}
-        self.class_picker = ttk.Combobox(bar, state="readonly", width=9)
-        self.class_picker.bind("<<ComboboxSelected>>", self.pick_class)
-        self.asc_picker = ttk.Combobox(bar, state="readonly", width=13)
-        self.asc_picker.bind("<<ComboboxSelected>>", self.pick_asc)
-        fields = ((self.text("Build-Name", "Build name"), self.name_entry, 4),
-                  (self.text("Guide-Phase", "Guide phase"), self.phase_picker, 4),
-                  (self.text("Klasse", "Class"), self.class_picker, 1),
-                  (self.text("Aszendenz", "Ascendancy"), self.asc_picker, 2))
-        for col, (label, field, weight) in enumerate(fields):
-            bar.columnconfigure(col, weight=weight)
-            pad = (0, 6 if col < 3 else 0)
-            ttk.Label(bar, text=label, style="Muted.BuildImport.TLabel").grid(row=0, column=col, sticky="w", padx=pad)
-            field.grid(row=1, column=col, sticky="ew", padx=pad)
+        content = ttk.Frame(self.window, style="BuildImport.TFrame")
+        # Dragging or resizing with the mouse lays the content out once on release, not on every step.
+        self.steady = SteadyLayout(self.window, content, getattr(app, "native", None))
+        # Messages rise briefly at the bottom of the window instead of sitting in a footer line.
+        self.notice = Notice(content, self.looks)
+        self.status = self.notice.label
+        self.make_toolbar(content)
+        self.make_page_row(content)
 
-        footer = ttk.Frame(content)
-        footer.pack(side="bottom", fill="x", pady=(6, 0))
-        self.status = ttk.Label(footer, style="Muted.BuildImport.TLabel", anchor="w", wraplength=400)
-        self.status.pack(side="left", fill="x", expand=True)
-        self.use_button = ttk.Button(footer, text=self.text("Im Runbook verwenden →", "Use in Runbook →"), command=self.use_in_hud)
-        self.use_button.pack(side="right", padx=(8, 0))
-        self.guide_link = tk.Button(content, anchor="w", justify="left", cursor="hand2", relief="flat", bd=0,
-                                    padx=7, pady=3, bg=self.theme.control, fg=self.theme.accent,
-                                    activebackground=self.theme.active, activeforeground=self.theme.text,
+        body = tk.Frame(content, bg=self.palette.shell)
+        body.pack(fill="both", expand=True)
+        self.make_sidebar(body).pack(side="left", fill="y")
+        tk.Frame(body, bg=theme.edge, width=1).pack(side="left", fill="y")
+        main = ttk.Frame(body, padding=(12, 10, 12, 4), style="BuildImport.TFrame")
+        main.pack(side="left", fill="both", expand=True)
+        self.guide_link = tk.Button(main, anchor="w", justify="left", cursor="hand2", relief="flat", bd=0,
+                                    padx=7, pady=3, bg=theme.control, fg=theme.accent,
+                                    activebackground=theme.active, activeforeground=theme.text,
                                     command=lambda: self.show_guide_topic(self.tabs.index("current")))
-
-        self.tabs = ttk.Notebook(content, style="BuildImport.TNotebook")
+        # The page row above picks the page; the notebook only holds the pages.
+        self.tabs = ttk.Notebook(main, style="Pages.BuildImport.TNotebook")
         self.tabs.pack(fill="both", expand=True)
-        pages = [ttk.Frame(self.tabs, padding=12) for _ in range(4)]
-        nav = (("Inventar", "Inventory", "inventory", "#e8c68f"),
-               ("Fertigkeiten & Supports", "Skills & Supports", "gem", "#86d6ca"),
-               ("Passivbaum", "Passive Tree", "build", "#c3ace5"),
-               ("Guide-Phasen", "Guide Phases", "quest", "#99bedc"))
-        for page, (de, en, glyph, color) in zip(pages, nav):
+        pages = [ttk.Frame(self.tabs, padding=12) for _ in TABS]
+        for page, (de, en, glyph, color) in zip(pages, TABS):
             self.tabs.add(page, text=self.text(de, en), compound="left", image=self.icon(glyph, color, 18))
+        pages[2].configure(padding=(0, 4, 0, 0))
+        overview = ttk.Frame(self.tabs, padding=(18, 12))
+        self.tabs.add(overview, text=self.text("Übersicht", "Overview"))
         self.make_items(pages[0])
         self.make_gems(pages[1])
         self.tree = BuildImportTree(self, pages[2])
         self.make_phases(pages[3])
+        self.make_overview(overview)
         self.apply_palette(content)
         self.show_saved()
         self.refresh()
-        self.tabs.select(pages[2])
         self.tabs.bind("<<NotebookTabChanged>>", self.tab_changed)
+        self.tabs.select(OVERVIEW)
+        self.mark_page()
         self.window.bind("<Control-s>", self.save_shortcut)
+        self.window.bind("<Escape>", lambda _event: self.toggle_full_screen(leave=True))
+        self.window.bind("<Destroy>", self.window_destroyed, add="+")
+        self.watch_changes()
         self.window.lift()
-        if getattr(app, "native", None):
-            app.native.style_dialog(self.window, palette=(self.theme.edge, self.theme.panel, self.theme.text))
+        # Every window of the interface wears the theme up to its title bar, here in the toolbar's colour.
+        self.looks.dress(self.window, caption=self.palette.bar)
+
+    def menu(self, owner):
+        return PlanMenu(owner, self.looks)
+
+    def ask(self, title, message, accept, *, danger=False):
+        """A yes-or-cancel question in the interface's look."""
+        return PlanPrompt(self.window, self.looks, title, message, accept=accept,
+                          cancel=self.text("Abbrechen", "Cancel"), tone="danger" if danger else "primary").result is True
+
+    def ask_text(self, title, message, initial=""):
+        """One line of text, such as a build code; None after cancelling."""
+        result = PlanPrompt(self.window, self.looks, title, "", fields=((message, initial),), width=520,
+                            accept=self.text("Importieren", "Import"), cancel=self.text("Abbrechen", "Cancel")).result
+        return result[0] if result else None
+
+    def unsaved(self):
+        """Whether the plan differs from its last saved or loaded state. The open phase is navigation."""
+        current = {**self.build, "name": self.name.get().strip()}
+        saved = dict(self.checkpoint)
+        current.pop("phaseId", None)
+        saved.pop("phaseId", None)
+        return current != saved
+
+    def watch_changes(self):
+        """Mark the save button while the plan has unsaved changes."""
+        self.dirty_job = None
+        dirty = self.unsaved()
+        if dirty != self.dirty:
+            self.dirty = dirty
+            self.save_button.configure(text=("● " if dirty else "") + self.save_label)
+            self.show_saved_state()
+        self.values_changed()
+        self.dirty_job = self.window.after(700, self.watch_changes)
+
+    def window_destroyed(self, event):
+        if event.widget is not self.window:
+            return
+        for job in ("dirty_job", "values_job"):
+            if getattr(self, job, None) is not None:
+                self.window.after_cancel(getattr(self, job))
+                setattr(self, job, None)
 
     def save_shortcut(self, _event):
         self.save()
@@ -171,7 +189,25 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         tab = self.tabs.index("current")
         if tab == 3:
             self.refresh_phases()
+        self.mark_page()
         self.refresh_guide_link()
+        self.update_counts()
+
+    def tree_changed(self):
+        """A passive edit changes the tab count and what this phase adds to the one before."""
+        self.update_counts()
+        self.refresh_phase_picker()
+
+    def update_counts(self):
+        """Show in each tab how much of the current phase it holds."""
+        counts = (sum(bool(item) for item in self.setup.get("gear", {}).values()),
+                  len(self.setup.get("gems", [])), len(tree_nodes(self.setup)), 0)
+        for page, (de, en, _, _), count in zip(self.tabs.tabs(), TABS, counts):
+            self.tabs.tab(page, text=self.text(de, en) + (f"  {count}" if count else ""))
+        for index, de, en in PAGE_ROW:
+            count = counts[index] if index < len(counts) else 0
+            self.page_pills[index].button.configure(text=self.text(de, en) + (f"  {count}" if count else ""))
+        self.schedule_values()
 
     def refresh_guide_link(self):
         tab = self.tabs.index("current")
@@ -211,9 +247,7 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
                 self.give_status("Diese Runbook-Phase ist in deinem Entwurf nicht mehr vorhanden.",
                                  "This Runbook phase is no longer present in your draft.")
                 return
-            if index != self.phase:
-                self.phase = index
-                self.refresh()
+            self.select_phase(index)
         if section is None:
             return
         choices = {"craft": 0, "skills": 1, "passives": 2}
@@ -234,30 +268,45 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         style.configure("BuildImport.TLabel", background=theme.panel, foreground=theme.text)
         edges = dict(bordercolor=theme.edge, lightcolor=theme.edge, darkcolor=theme.edge)
         style.configure("BuildImport.TNotebook", background=theme.panel, **edges)
-        style.configure("Heading.BuildImport.TLabel", foreground=theme.text, font=(self.app.ui_family, 12, "bold"))
-        style.configure("Muted.BuildImport.TLabel", foreground="#b9b7b2")
-        style.configure("BuildImport.TNotebook.Tab", background=theme.control, foreground=theme.text,
-                        padding=(9, 6), **edges)
-        style.map("BuildImport.TNotebook.Tab", background=[("selected", theme.active), ("active", theme.field_color)],
-                  foreground=[("selected", theme.text)], padding=[("selected", (9, 6))],
+        flat = dict(bordercolor=theme.panel, lightcolor=theme.panel, darkcolor=theme.panel)
+        style.configure("Pages.BuildImport.TNotebook", background=theme.panel, borderwidth=0, tabmargins=0,
+                        padding=0, **flat)
+        style.layout("Pages.BuildImport.TNotebook.Tab", [])
+        colors = self.palette
+        style.configure("Heading.BuildImport.TLabel", foreground=theme.accent,
+                        font=(chrome_family(self.app, heading=True), 12, "bold"))
+        style.configure("Muted.BuildImport.TLabel", foreground=colors.muted)
+        style.configure("Footer.BuildImport.TFrame", background=colors.bar)
+        style.configure("Footer.BuildImport.TLabel", background=colors.bar, foreground=colors.muted,
+                        font=(chrome_family(self.app), 9))
+        style.configure("BuildImport.TNotebook.Tab", background=theme.panel, foreground=colors.muted,
+                        padding=(10, 6), **edges)
+        style.map("BuildImport.TNotebook.Tab", background=[("selected", theme.active), ("active", theme.control)],
+                  foreground=[("selected", theme.accent), ("active", theme.text)], padding=[("selected", (10, 6))],
                   expand=[("selected", (0, 0, 0, 0))])
         style.configure("BuildImport.TButton", background=theme.control, foreground=theme.text,
                         anchor="center", padding=(8, 4), **edges)
         style.map("BuildImport.TButton", background=[("active", theme.active)],
                   bordercolor=[("active", theme.accent)], foreground=[("disabled", theme.edge), ("active", theme.text)])
         style.configure("Primary.BuildImport.TButton", background=theme.selection_color, foreground=theme.selection_text,
-                        bordercolor=theme.accent, font=(self.app.ui_family, 10, "bold"))
+                        bordercolor=theme.accent, font=(chrome_family(self.app), 10, "bold"))
         style.map("Primary.BuildImport.TButton", background=[("active", theme.accent), ("!disabled", theme.selection_color)],
                   foreground=[("disabled", theme.edge), ("!disabled", theme.selection_text)])
         style.configure("Gems.BuildImport.Treeview", background=theme.control, fieldbackground=theme.control,
                         foreground=theme.text, rowheight=36, indent=3, relief="flat", **edges)
         style.map("Gems.BuildImport.Treeview", background=[("selected", theme.active)],
                   foreground=[("selected", theme.selection_color)])
+        # Slim scrollbars as in the options window.
+        thin = round(11 * getattr(self, "ui_scale", 1.0))
         for orient in ("Vertical", "Horizontal"):
             style.configure(f"BuildImport.{orient}.TScrollbar", troughcolor=theme.panel, background=theme.field_color,
-                            arrowcolor=theme.text, gripcount=0, **edges)
+                            arrowcolor=theme.accent, gripcount=0, arrowsize=thin, width=thin, **edges)
         style.configure("BuildImport.TMenubutton", background=theme.control, foreground=theme.text,
                         arrowcolor=theme.accent, padding=(6, 4), **edges)
+        # Without a map clam paints an open menu button light grey under the light label.
+        style.map("BuildImport.TMenubutton", background=[("pressed", theme.active), ("active", theme.active)],
+                  foreground=[("disabled", theme.edge), ("!disabled", theme.text)],
+                  bordercolor=[("pressed", theme.accent), ("active", theme.accent)])
         for widget in ("TEntry", "TCombobox", "TSpinbox"):
             name = f"BuildImport.{widget}"
             style.configure(name, fieldbackground=theme.field_color, background=theme.control,
@@ -266,16 +315,46 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
                             selectforeground=theme.selection_text)
             style.map(name, fieldbackground=[("readonly", theme.field_color)],
                       foreground=[("disabled", theme.edge), ("readonly", theme.text)])
+        style.configure("Name.BuildImport.TEntry", fieldbackground=colors.rail, foreground=theme.text,
+                        bordercolor=colors.rail, lightcolor=colors.rail, darkcolor=colors.rail, padding=(2, 1),
+                        insertcolor=theme.text, selectbackground=theme.selection_color,
+                        selectforeground=theme.selection_text)
+        style.map("Name.BuildImport.TEntry", bordercolor=[("focus", theme.accent), ("hover", theme.edge)],
+                  lightcolor=[("focus", theme.accent)])
 
     def apply_palette(self, widget):
-        if isinstance(widget, ttk.Scrollbar) and not widget.cget("style"):
-            widget.configure(style=f"BuildImport.{str(widget.cget('orient')).title()}.TScrollbar")
-        elif isinstance(widget, (ttk.Frame, ttk.Label, ttk.Button, ttk.Menubutton, ttk.Entry, ttk.Combobox, ttk.Spinbox)):
-            if not widget.cget("style"):
+        """Give every plain widget of a page or dialog the interface's look; styled widgets keep theirs."""
+        looks = self.looks
+        style = str(widget.cget("style")) if isinstance(widget, ttk.Widget) else ""
+        own = style.startswith(looks.prefix)
+        if isinstance(widget, ttk.Scrollbar):
+            if not own and not style.startswith("Plan"):
+                widget.configure(style=looks.scrollbar(ground_of(widget.master), str(widget.cget("orient"))))
+        elif isinstance(widget, ttk.Button):
+            if style in ("", "TButton", "BuildImport.TButton", "Primary.BuildImport.TButton"):
+                tone = "primary" if style.startswith("Primary") else "plain"
+                widget.configure(style=looks.button(tone, ground_of(widget.master), size=9), cursor="hand2")
+        elif isinstance(widget, (ttk.Entry, ttk.Combobox, ttk.Spinbox)):
+            if not style.startswith("Plan"):
+                ground = ground_of(widget.master)
+                if isinstance(widget, ttk.Combobox):
+                    widget.configure(style=looks.combobox(ground))
+                    looks.dropdown(widget)
+                elif isinstance(widget, ttk.Spinbox):
+                    widget.configure(style=looks.spinbox(ground))
+                else:
+                    widget.configure(style=looks.entry(ground))
+            # Input fields speak the theme's font too, unless they were given their own.
+            if str(widget.cget("font")) in ("", "TkTextFont"):
+                widget.configure(font=(chrome_family(self.app), 10))
+        elif isinstance(widget, (ttk.Frame, ttk.Label, ttk.Menubutton)):
+            if not style:
                 widget.configure(style=f"BuildImport.{widget.winfo_class()}")
         elif isinstance(widget, (tk.Listbox, tk.Text)) and not getattr(widget, "build_import_colors", False):
-            widget.configure(background=self.theme.field_color, foreground=self.theme.text,
-                             selectbackground=self.theme.selection_color, selectforeground=self.theme.selection_text)
+            colors = self.palette
+            widget.configure(background=self.theme.field_color, foreground=self.theme.text, relief="flat",
+                             selectbackground=colors.tones["selected"][0], selectforeground=colors.accent,
+                             highlightbackground=looks.edge_soft(self.theme.field_color), highlightcolor=colors.accent)
             if isinstance(widget, tk.Text):
                 widget.configure(insertbackground=self.theme.text)
         for child in widget.winfo_children():
@@ -288,24 +367,44 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
     def setup(self):
         return self.build["phases"][self.phase]["setup"] if self.phase >= 0 else self.build
 
-    def give_status(self, german, english):
-        self.status.configure(text=self.text(german, english))
+    @property
+    def classes(self):
+        return planner_tree()["classes"]
 
-    def error(self, error):
-        messagebox.showerror(self.text("Build Import Interface", "Build Import Interface"), str(error), parent=self.window)
+    @property
+    def class_labels(self):
+        return {key: CLASS_DE.get(key, key) if self.language == "de" else key for key in self.classes}
+
+    def give_status(self, german, english):
+        self.notice.show(self.text(german, english))
+
+    def error(self, error, parent=None):
+        PlanPrompt(parent or self.window, self.looks, self.text("Das hat nicht geklappt", "That did not work"),
+                   str(error))
 
     def show_saved(self):
         bundled = getattr(self.app, "bundled_plans", {})
         self.saved_ids = [*self.store.plans, *bundled]
         local = self.text("Lokal", "Local")
-        self.saved.configure(values=[self.saved_label, *(f'{local} · {row["name"]}' for row in self.store.plans.values()),
-                                     *("Guide · " + row["name"] for row in bundled.values())])
+        values = [self.saved_label, *(f'{local} · {row["name"]}' for row in self.store.plans.values()),
+                  *("Guide · " + row["name"] for row in bundled.values())]
+        self.saved.configure(values=values, width=fitted_width(values, 16, 20))
         key = self.key or self.hud_source_key
         self.saved.current(1 + self.saved_ids.index(key) if key in self.saved_ids else 0)
-        self.delete_button.state(["!disabled"] if self.key in self.store.plans else ["disabled"])
+        self.plan_menu.entryconfigure(self.delete_entry, state="normal" if self.key in self.store.plans else "disabled")
+        self.show_saved_state()
 
     def delete_saved(self):
-        self.app.confirm_delete_imported_build(self.key, self.window)
+        plan = self.store.plans.get(self.key)
+        if not plan or self.key in getattr(self.app, "bundled_plans", {}):
+            return
+        if self.ask(self.text("Lokalen Build löschen", "Delete local build"),
+                    self.text(f"„{plan['name']}“ von diesem Gerät löschen?", f"Delete “{plan['name']}” from this device?"),
+                    self.text("Löschen", "Delete"), danger=True):
+            try:
+                self.app.delete_imported_build(self.key)
+            except OSError as error:
+                self.error(error)
 
     def build_deleted(self, key):
         if self.key == key:
@@ -315,17 +414,30 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
             self.show_saved()
 
     def discard(self):
+        unsaved = self.unsaved()
         self.build["name"] = self.name.get().strip()
-        return self.build == self.checkpoint or messagebox.askyesno(
-            self.text("Ungespeicherter Plan", "Unsaved plan"),
-            self.text("Ungespeicherte Änderungen verwerfen?", "Discard unsaved changes?"), parent=self.window)
+        return not unsaved or self.ask(
+            self.text("Ungespeicherte Änderungen", "Unsaved changes"),
+            self.text("Dein Plan hat Änderungen, die noch nicht gespeichert sind. Verwerfen?",
+                      "Your plan has changes that are not saved yet. Discard them?"),
+            self.text("Verwerfen", "Discard"), danger=True)
 
     def close(self):
         if self.discard():
             self.window.destroy()
 
+    @staticmethod
+    def app_style(app):
+        return app.theme, getattr(app, "font_style", None), app.language
+
+    def restyle(self):
+        """Follow a new theme, font or language of the Runbook. Returns the window that is open afterwards."""
+        if not self.window.winfo_exists() or self.style_key == self.app_style(self.app):
+            return self
+        return self.relocalize()
+
     def relocalize(self):
-        """Rebuild translated widgets, keeping the unsaved document and its navigation."""
+        """Rebuild translated and themed widgets, keeping the unsaved document and its navigation."""
         other = type(self)(self.app)
         other.key, other.hud_source_key = self.key, self.hud_source_key
         other.build, other.checkpoint, other.phase = self.build, self.checkpoint, self.phase
@@ -346,8 +458,17 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         other.tree.show_details()
         other.tabs.select(self.tabs.index("current"))
         other.window.geometry(self.window.geometry())
-        if self.window.state() == "zoomed":
+        state = self.window.state()
+        if state == "zoomed":
             other.window.state("zoomed")
+        elif state == "withdrawn":
+            other.window.withdraw()
+        elif state == "iconic":
+            other.window.iconify()
+        if int(self.window.attributes("-fullscreen")):
+            other.toggle_full_screen()
+        # Keep the place in the window stack: a theme picked in the options stays in front.
+        other.window.lower(self.window)
         self.window.destroy()
         return other
 
@@ -355,6 +476,10 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         self.key, self.build = key, deepcopy(build)
         self.hud_source_key = hud_source_key
         self.build.setdefault("phases", [])
+        # Every setup gets its empty fields now, so switching phases never counts as an edit.
+        for setup in (self.build, *(row["setup"] for row in self.build["phases"] if isinstance(row.get("setup"), dict))):
+            for field, value in blank_setup().items():
+                setup.setdefault(field, value)
         self.phase = next((i for i, phase in enumerate(self.build["phases"]) if phase["id"] == build.get("phaseId")),
                           0 if self.build["phases"] else -1)
         self.guide_topic = ("overview" if self.build.get("editorial") or any(self.build.get(field)
@@ -395,10 +520,43 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
     def import_pob_code(self):
         from poe2_build_interchange import pob_code, pob_plan
 
-        code = simpledialog.askstring("Path of Building 2", self.text(
-            "Exportcode des aktiven Setups einfügen", "Paste the export code for the active setup"), parent=self.window)
+        code = self.ask_text("Path of Building 2", self.text(
+            "Exportcode des aktiven Setups einfügen", "Paste the export code for the active setup"))
         if code:
             self.accept_import(lambda: [pob_plan(pob_code(code))])
+
+    def import_blueprint_code(self):
+        """A code from the website's Schmiedeplan; one already on the clipboard is filled in."""
+        try:
+            clipboard = self.window.clipboard_get()
+        except tk.TclError:
+            clipboard = ""
+        pasted = clipboard.strip() if is_code(clipboard) or short_link_key(clipboard) else ""
+        code = self.ask_text("Blueprint", self.text(
+            "Blueprint-Code (BSBP2. …) oder Kurzlink (buildschmiede.de/b/…) aus dem Schmiedeplan einfügen",
+            "Paste a Blueprint code (BSBP2. …) or short link (buildschmiede.de/b/…) from the Schmiedeplan"), pasted)
+        if code:
+            self.accept_import(lambda: import_code(code))
+
+    def show_values(self):
+        """Life, mana, Spirit and defences of the open phase from the website's Rechenkern."""
+        from poe2_build_values_ui import BuildValues
+
+        BuildValues(self)
+
+    def copy_code(self):
+        """The plan as a Blueprint code on the clipboard, for the website's import field."""
+        if not self.prepare_save():
+            return
+        try:
+            code = blueprint_code(blueprint_document(self.build))
+        except ValueError as error:
+            self.error(error)
+            return
+        self.window.clipboard_clear()
+        self.window.clipboard_append(code)
+        self.give_status(f"Blueprint-Code kopiert ({len(code)} Zeichen). Auf der Website beim Build-Import einfügen.",
+                         f"Blueprint code copied ({len(code)} characters). Paste it into the website's build import.")
 
     def accept_import(self, reader):
         written = []
@@ -446,8 +604,8 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
     def prepare_save(self):
         self.build["name"] = self.name.get().strip()
         if not self.build["name"]:
-            self.give_status("Gib deinem Plan oben einen Namen, um ihn zu speichern.",
-                             "Give your plan a name above to save it.")
+            self.give_status("Gib deinem Plan links in der Charakterkarte einen Namen, um ihn zu speichern.",
+                             "Give your plan a name in the character card on the left to save it.")
             self.name_entry.focus_set()
             return False
         tab = self.tabs.index("current")
@@ -482,10 +640,6 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
     def refresh(self):
         for key, value in blank_setup().items():
             self.setup.setdefault(key, value)
-        phases = self.build["phases"]
-        self.phase_picker.configure(values=[self.text("Aktuelles Setup", "Current setup"),
-                                            *(phase_label(row, self.language) for row in phases)])
-        self.phase_picker.current(self.phase + 1)
         class_name = self.setup.get("className", "")
         self.class_picker.configure(values=[self.text("Klasse wählen", "Choose class"), *self.class_labels.values()])
         self.class_picker.set(self.class_labels.get(class_name, class_name) or self.class_picker["values"][0])
@@ -494,11 +648,14 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
         self.asc_picker.configure(values=[self.text("Aszendenz wählen", "Choose ascendancy"),
                                           *(self.asc_labels.get(key, key) for key in self.asc_ids)])
         self.asc_picker.set(self.asc_labels.get(asc, asc) or self.asc_picker["values"][0])
+        self.refresh_phase_picker()
+        self.phase_heading.configure(text=self.phase_caption())
         self.refresh_gear()
         self.refresh_gems()
         self.tree.refresh()
         self.refresh_phases()
         self.refresh_guide_link()
+        self.update_counts()
 
     def pick_class(self, _event=None):
         index = self.class_picker.current()
@@ -509,15 +666,9 @@ class BuildImportInterfaceWindow(BuildImportInventoryMixin, BuildImportGemsMixin
     def pick_asc(self, _event=None):
         index = self.asc_picker.current()
         self.setup["ascendancy"] = self.asc_ids[index - 1] if index > 0 else ""
+        self.show_portrait()
         self.tree.refresh()
-
-    def pick_phase(self, _event=None):
-        self.phase = self.phase_picker.current() - 1
-        self.remember_phase()
-        self.refresh()
-
-    def remember_phase(self):
-        self.build["phaseId"] = self.build["phases"][self.phase]["id"] if self.phase >= 0 else ""
+        self.schedule_values()
 
     @staticmethod
     def listbox(parent, height=12):

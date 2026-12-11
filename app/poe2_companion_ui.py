@@ -6,6 +6,7 @@ from functools import partial
 import json
 import logging
 from pathlib import Path
+import re
 from shutil import which
 import tkinter as tk
 from tkinter import ttk
@@ -14,13 +15,14 @@ import webbrowser
 from poe2_boss_clips import clip_id
 from poe2_build_art import build_icon
 from poe2_build_editorial import (
-    BUILD_TOPICS, LANG_ORDER, PHASE_TOPICS, editorial_lines, guide_facts, phase_label, plain_guide_text, stage_view,
+    BUILD_TOPICS, LANG_ORDER, PHASE_TOPICS, editorial_lines, guide_facts, localized_text, phase_label, plain_guide_text,
+    stage_view,
 )
 from poe2_build_import_interface import CLASS_DE
-from poe2_build_loadout import resolve_asset, slot_label, stage_loadout
-from poe2_build_loadout_ui import render_gem_references, render_gems, render_items, render_tree_link
+from poe2_build_loadout import SLOTS, resolve_asset, slot_label, stage_loadout
+from poe2_build_loadout_ui import render_gem_references, render_gems, render_items, render_tree_link, section_tile
 from poe2_build_terms import phase_gem_ids
-from poe2_build_tree_ui import render_passive_list, render_passive_tree
+from poe2_build_tree_ui import _disclosure as disclosure, render_passive_list, render_passive_tree
 from poe2_clip_player import ClipPreview
 from poe2_gif import AnimatedGif
 from poe2_language import BOSS_LANGUAGES, area_label, boss_text, display_label, guide_edit, ui_text
@@ -44,10 +46,12 @@ BUILD_TILE_ART = {
     "quests": "topics/area-jungle-ruins.webp",
     "why": "topics/book-of-specialisation.webp",
     "glossary": "topics/book-of-specialisation.webp",
+    "rotation": "game/skill-ancestralcryplayer.webp",
     "web": "topics/planner-passive.webp",
 }
 BUILD_TILE_SHORT_LABELS = {
     "skills": ("Fertigkeiten", "Skills", "Skills"),
+    "rotation": ("Rotation", "Rotation", "Rotation"),
     "craft": ("Ausrüstung", "Gear", "Gear"),
     "passives": ("Passivbaum", "Passives", "Passives"),
     "quests": ("Questwahl", "Questwahl", "Quests"),
@@ -56,6 +60,8 @@ BUILD_TILE_SHORT_LABELS = {
     "phase-profile": ("Phasengraph", "Phasengraph", "Phase ratings"),
     "web": ("Build-Planer", "Build-Planer", "Web planner"),
 }
+ROTATION_TITLES = {"clear": ("Gebiete", "Clear", "Clear"), "boss": ("Boss", "Boss", "Boss")}
+GUIDE_FOLD_LINES = 6  # longer guide lists (target bases, reference items) start folded
 PHASE_RATINGS = (
     ("tempo", "Tempo", "Pace"), ("clear", "Gebietskampf", "Area clear"),
     ("boss", "Bosskampf", "Bossing"), ("defense", "Defensive", "Defence"),
@@ -67,6 +73,10 @@ PHASE_TAGS = {
     "minion": ("Kreatur", "Minion"), "spell": ("Zauber", "Spell"), "mapper": ("Kartenspezialist", "Mapper"),
     "bosser": ("Bossspezialist", "Bosser"),
 }
+
+
+def _first_sentence(text):
+    return re.split(r"(?<=[.!?])\s", text.strip(), maxsplit=1)[0]
 
 
 def _profile_strings(values):
@@ -114,6 +124,7 @@ class CompanionPanel:
         self.build_topic = None
         self.build_phases_expanded = False
         self.build_close_button = None
+        self.build_blueprint_button = None
         self.boss_detail_overrides = {}
         self.boss_focus_context = None
         self.boss_focus_selection = {}
@@ -136,7 +147,8 @@ class CompanionPanel:
                                              manual_colors=manual_colors, lead=lead, lead_tone=tone)
 
     def _card(self, parent, context, key, title, *, tone="gold", closed=False, pinned=False, neutral=False,
-              header_action=None):
+              header_action=None, icon=None, see_through=False):
+        """Fold a guide card; with an icon it uses the section cards of the campaign view."""
         title = ui_text(title, self.overlay.app.language)
         identity = (*context, key)
 
@@ -148,28 +160,46 @@ class CompanionPanel:
             self.overlay._schedule_targets()
 
         header, body = self.overlay.guide_card(parent, tone, neutral=neutral,
-                                               header_action=header_action, prominent_action=bool(header_action))
+                                               header_action=header_action, prominent_action=bool(header_action),
+                                               section_icon=icon, collapsible=bool(icon) and not pinned,
+                                               see_through=see_through)
         if pinned:
             header.configure(text=title, cursor="", state="disabled", disabledforeground=header.cget("fg"))
             return body
+        caret = getattr(header, "section_caret", None)
+        placement = {option: value for option, value in body.pack_info().items() if option != "in"}
 
         def set_fold(folded):
-            header.configure(text=("▸ " if folded else "▾ ") + title, command=toggle)
+            if caret is None:
+                header.configure(text=("▸ " if folded else "▾ ") + title, command=toggle)
+            else:
+                header.configure(text=title, command=toggle)
+                caret.configure(text="▸" if folded else "▾")
             if folded:
                 body.pack_forget()
             else:
-                body.pack(fill="x")
+                body.pack(**placement)
 
         set_fold(self.card_folds.get(identity, closed))
         return body
 
+    def _tile(self, body):
+        """The next section's own tile on a see-through build page; elsewhere the sections share their card."""
+        if not getattr(body, "see_through", False):
+            return body
+        tile = section_tile(self.overlay, body, padx=7, pady=4)
+        tile.pack(fill="x", pady=(0, self.overlay.layout.px(6)))
+        return tile
+
     def _source_card(self, parent, context, sources):
         available = [code for code in sources if code in self.data.get("sources", {})]
         if available:
-            body = self._card(parent, context, "sources", "Quellen", tone="gameplay_title", closed=True)
+            body = self._card(parent, context, "sources", "Quellen", tone="gameplay_title", closed=True,
+                              icon="external")
             self._render_source_links(body, available)
 
     def _render_source_links(self, body, sources):
+        body = self._tile(body)
         footer = FlowRow(body, bg=body.guide_card_color)
         footer.pack(fill="x")
         self._sources(footer, sources)
@@ -527,39 +557,38 @@ class CompanionPanel:
             compact_text, detailed_text, default_compact=mode != "basis",
             overrides=self.boss_detail_overrides, key=boss_id,
         )
-        intro = parent
+        action = None
         if switchable:
             def toggle_detail():
                 self.boss_detail_overrides[boss_id] = not compact
                 self.overlay.refresh_guide()
 
-            header, intro = self.overlay.guide_card(parent, "danger", prominent_action=True,
-                                                    header_action=detail_action(compact, language, toggle_detail))
-            header.configure(text=title, state="disabled", takefocus=False,
-                             cursor="arrow", disabledforeground=header.cget("fg"))
-        else:
-            boss_tone = "danger" if self.overlay.app.card_accents in {"headings", "both"} else "text"
-            self._row(parent, title, tone=boss_tone, points=15)
+            action = detail_action(compact, language, toggle_detail)
+        # The main tile uses the same solid section card as the campaign view, with or without the detail switch.
+        header, intro = self.overlay.guide_card(parent, "danger", section_icon="boss", header_action=action,
+                                                prominent_action=bool(action))
+        header.configure(text="BOSS · " + boss["name"], state="disabled", takefocus=False,
+                         cursor="arrow", disabledforeground=header.cget("fg"))
         self._row(intro, kind, tone="muted", points=10)
         if show_translation:
             self._row(intro, tr("Hybridtext · Übersetzung ausstehend"), tone="muted", points=9)
 
         if not compact:
             if value(("prep",), boss.get("prep")):
-                body = self._card(parent, context, "prep", "Vor dem Kampf", tone="gameplay_title")
+                body = self._card(parent, context, "prep", "Vor dem Kampf", tone="gameplay_title", icon="inventory")
                 line(body, ("prep",), boss.get("prep"))
             if value(("plan",), boss.get("plan")) or value(("window",), boss.get("window")):
-                body = self._card(parent, context, "plan", "Kampftaktik", tone="info")
+                body = self._card(parent, context, "plan", "Kampftaktik", tone="info", icon="detailed")
                 line(body, ("plan",), boss.get("plan"))
                 line(body, ("window",), boss.get("window"), label="Konter", role="success")
             if boss.get("attacks"):
-                body = self._card(parent, context, "attacks", "Angriffe & Phasen", tone="danger")
+                body = self._card(parent, context, "attacks", "Angriffe & Phasen", tone="danger", icon="boss")
                 self._render_boss_attacks(body, boss, line)
         elif compact_text:
-            body = self._card(parent, context, "quick", "Kampf auf einen Blick", tone="info")
+            body = self._card(parent, context, "quick", "Kampf auf einen Blick", tone="info", icon="compact")
             for path, text in self._boss_quick_lines(boss):
                 line(body, path, text, marker=True)
-        body = self._card(parent, context, "reward", self._boss_reward_title(boss), tone="quest")
+        body = self._card(parent, context, "reward", self._boss_reward_title(boss), tone="quest", icon="quest")
         self._render_boss_reward(body, boss, line)
         if not compact:
             self._source_card(parent, context, boss.get("sources") or ())
@@ -603,34 +632,53 @@ class CompanionPanel:
         switch = window.build_guide_button(body, "Switch build" if english else "Build wechseln",
                                            self._choose_another_build)
         switch.pack(anchor="w", padx=window.layout.px(4), pady=(0, window.layout.px(4)))
+        if getattr(body, "see_through", False):
+            switch.card_backdrop_color = window.theme.control
         parts = {key: editorial_lines(build, key, language) for key in BUILD_TOPICS}
         facts = guide_facts(build, language)
         author = build.get("author")
         recommendations = build.get("toolRecommendations")
         recommendations = ([tip for tip in recommendations if isinstance(tip, dict)]
                            if isinstance(recommendations, list) else [])
-        if author:
-            self._row(body, author, points=10, lead="Author" if english else "Autor")
-        if not (author or facts or any(parts.values()) or recommendations):
-            self._row(body, "No build description saved." if english else "Keine Build-Beschreibung hinterlegt.",
-                      tone="muted")
-        for line in parts["overview"]:
-            self._row(body, line)
+        title = build.get("guideTitle", "")
+        tags = _profile_strings(build.get("buildTags"))
+        class_notes = build.get("classNotes", "")
         fact_labels = {"playstyle": ("Spielstil", "Playstyle"), "budget": ("Budget", "Budget"),
                        "difficulty": ("Schwierigkeit", "Difficulty")}
-        for key, value in facts.items():
-            self._row(body, value, points=10, lead=fact_labels[key][english])
+        intro = []
+        if title and title != build.get("name"):
+            intro.append((title, {"tone": "gold", "points": 12}))
+        if author:
+            intro.append((author, {"points": 10, "lead": "Author" if english else "Autor"}))
+        if tags:
+            intro.append((" · ".join(tags), {"points": 10, "tone": "muted"}))
+        if not (author or facts or any(parts.values()) or recommendations or class_notes):
+            intro.append(("No build description saved." if english else "Keine Build-Beschreibung hinterlegt.",
+                          {"tone": "muted"}))
+        intro.extend((line, {}) for line in parts["overview"])
+        intro.extend((value, {"points": 10, "lead": fact_labels[key][english]}) for key, value in facts.items())
+        if intro:
+            tile = self._tile(body)
+            for text, options in intro:
+                self._row(tile, text, **options)
+        if class_notes:
+            tile = self._tile(body)
+            self._row(tile, display_label(("Klassen-Notizen", "Klassen-Notizen", "Class notes"), language), tone="gold")
+            for line in class_notes.splitlines():
+                self._row(tile, line)
         for key, glyph in (("strengths", "+"), ("weaknesses", "−")):
             if not parts[key]:
                 continue
-            group = tk.Frame(body, bg=body.guide_card_color)
-            group.pack(fill="x", padx=self.overlay.layout.px(4), pady=(self.overlay.layout.px(5), 0))
+            tile = self._tile(body)
+            group = tk.Frame(tile, bg=tile.guide_card_color)
+            group.pack(fill="x", padx=self.overlay.layout.px(4),
+                       pady=(0 if tile is not body else self.overlay.layout.px(5), 0))
             tk.Frame(group, bg=self.overlay.divider_color, width=self.overlay.layout.px(2)).pack(side="left", fill="y")
-            content = tk.Frame(group, bg=body.guide_card_color)
-            content.guide_card_color = body.guide_card_color
+            content = tk.Frame(group, bg=tile.guide_card_color)
+            content.guide_card_color = tile.guide_card_color
             content.pack(side="left", fill="x", expand=True, padx=self.overlay.layout.px(3))
             tk.Label(content, text=f"{glyph}  {BUILD_TOPICS[key][english]}", anchor="w",
-                     bg=body.guide_card_color, fg=self.overlay.theme.text,
+                     bg=tile.guide_card_color, fg=self.overlay.theme.text,
                      font=self.overlay.ui_font(11, "bold"), padx=0).pack(fill="x")
             for line in parts[key]:
                 self._row(content, line)
@@ -755,11 +803,20 @@ class CompanionPanel:
         if photo:
             heading.configure(image=photo)
             heading.hud_icon = photo
+        # Close and, for planner players, "open in Blueprint" share one group beside the heading.
+        actions = tk.Frame(title_row, bg=title_row.cget("bg")) if window.desktop_mode else title_row
         label = "Close build" if en else "Build schließen"
-        close = self.build_close_button = window.build_guide_button(title_row, label, app.close_build_guide)
+        close = self.build_close_button = window.build_guide_button(actions, label, app.close_build_guide)
         size = window._icon_pixels(18)
         window._set_hud_icon(close, "close", size, window.theme.text)
         close.configure(compound="none", width=size + 2 * px(6), padx=0, pady=0)
+        blueprint = None
+        if window.allows("experimental"):
+            label = "Open in Blueprint planner" if en else "Im Blueprint-Planer öffnen"
+            blueprint = self.build_blueprint_button = window.build_guide_button(
+                actions, label, lambda: app.open_build_in_blueprint(*window.build_reference_context))
+            window._set_hud_icon(blueprint, "blueprint", size, window.theme.text)
+            blueprint.configure(compound="none", width=size + 2 * px(6), padx=0, pady=0)
         if window.desktop_mode:
             title_row.configure(bg=heading.cget("bg"))
             for favorite in title_row.pack_slaves():
@@ -769,9 +826,12 @@ class CompanionPanel:
             title_row.columnconfigure((1, 3), uniform="build_close")
             title_row.columnconfigure(2, weight=1)
             heading.grid(row=0, column=2, sticky="ew")
-            close.grid(row=0, column=3, sticky="nsew", padx=(px(2), 0))
-        else:
-            close.pack(side="right", fill="y", padx=(px(2), 0))
+            actions.configure(bg=heading.cget("bg"))
+            actions.grid(row=0, column=3, sticky="nsew")
+        close.pack(side="right", fill="y", padx=(px(2), 0))
+        if blueprint is not None:
+            blueprint.pack(side="right", fill="y", padx=(px(2), 0))
+        if not window.desktop_mode:
             heading.pack(side="left", fill="x", expand=True)
         self._wrap_build_button(heading, window.layout.px(18) + (icon_size if photo else 0))
         rule = tk.Frame(parent, bg=window.divider_color, height=px(1))
@@ -819,7 +879,7 @@ class CompanionPanel:
         window = self.overlay
         language = window.app.language
         english = language == "en"
-        self.build_close_button = None
+        self.build_close_button = self.build_blueprint_button = None
         build = self.current_build()
         if not build:
             self.build_id = self.stage_id = ""
@@ -829,8 +889,17 @@ class CompanionPanel:
             window.build_gem_ids = ()
             window._favorite_heading(parent, ("menu", "build"), "Build guide" if english else "Build-Guide")
             choose = "Choose build" if english else "Build auswählen"
-            window._lookup_tiles(parent, ((choose, "build", "#8eb6ff",
-                                          lambda: window.app.open_lookup("builds", subcategory="all")),))
+            # The same ways in as the Builds menu, so nobody has to switch menus to start a build.
+            tiles = [(choose, "build", None, lambda: window.app.open_lookup("builds", subcategory="all"))]
+            if window.experience_level != "first_steps":
+                tiles.append(("Web planner" if english else "Web-Planer", "external", None,
+                              self.open_planner_website))
+            if window.allows("experimental"):
+                tiles.append(("Blueprint planner" if english else "Blueprint-Planer", "blueprint", None,
+                              lambda: window.app.open_build_import_interface()))
+            tiles.append(("Import build" if english else "Build importieren", "import", None,
+                          lambda: window.app.import_build()))
+            window._lookup_tiles(parent, tuple(tiles))
             return
         if self.build_id != build["id"]:
             self.build_id = build["id"]
@@ -866,22 +935,29 @@ class CompanionPanel:
             if self.build_topic != "overview" and getattr(window, "build_from_lookup", False):
                 action = partial(window.select_guide_section, "lookup")
             back = ("← Back" if english else "← Zurück", action)
+            # The page itself has no surface: every section below the header is a tile of its own.
             render(self._card(parent, context, self.build_topic, title, tone="build", pinned=True,
-                              header_action=back))
+                              header_action=back, see_through=True))
             return
         self._build_now(parent, tasks, english, note=stage.get("nowNote", ""))
         self._render_build_tiles(parent, tiles, build_planner_url(build, language))
+
+    def _phase_caption(self, stage, language):
+        """Phase names come from imported guides; German mode shows the German game names there too."""
+        label = phase_label(stage, language)
+        tips = getattr(self.overlay.app, "term_tips", None)
+        return tips.build_markup(label, phase_gem_ids(stage))[0] if tips and language == "de" else label
 
     def _build_phase_picker(self, parent, stages, selected, automatic, selection_mode, language):
         window = self.overlay
         px = window.layout.px
         modes = {"auto": ("Auto", "Auto"), "preview": ("Vorschau", "Preview"), "manual": ("Phase wählen", "Select phase")}
-        auto_caption = f"{modes[selection_mode][language == 'en']} · {phase_label(automatic, language)}"
+        auto_caption = f"{modes[selection_mode][language == 'en']} · {self._phase_caption(automatic, language)}"
         active = stages.index(selected)
         row = tk.Frame(parent, name="build_phase_picker", bg=window.hud_bg, width=1)
         row.pack(fill="x", pady=(0, px(9)))
         row.columnconfigure(1, weight=1)
-        caption = phase_label(selected, language) if self.stage_id else auto_caption
+        caption = self._phase_caption(selected, language) if self.stage_id else auto_caption
         selector = window.build_guide_button(row, f"{caption}  {'▴' if self.build_phases_expanded else '▾'}",
                                              self._toggle_build_phases, selected=True, outlined=True)
         fonts = tuple(window.build_guide_font(points, "bold") for points in (11, 10, 9))
@@ -917,7 +993,7 @@ class CompanionPanel:
         if self.build_phases_expanded:
             choices = tk.Frame(parent, name="build_phase_choices", bg=window.hud_bg, width=1)
             choices.pack(fill="x")
-            entries = [("", auto_caption), *((stage["id"], phase_label(stage, language)) for stage in stages)]
+            entries = [("", auto_caption), *((stage["id"], self._phase_caption(stage, language)) for stage in stages)]
             for index, (stage_id, label) in enumerate(entries):
                 current = stage_id == self.stage_id
                 button = window.build_guide_button(choices, f"✓  {label}" if current else label,
@@ -1019,6 +1095,8 @@ class CompanionPanel:
             self._phase_graph_focus.focus_set()
             return "break"
 
+        page = body
+        body = self._tile(page)
         self._row(body, "Strength across phases" if english else "Stärke im Phasenverlauf", tone="gold")
         chart = FlowRow(body, bg=body.guide_card_color, gap=px(3), distribute=True)
         chart.pack(fill="x", pady=(px(3), px(6)))
@@ -1048,7 +1126,7 @@ class CompanionPanel:
             button.bind("<Return>", select_with_keyboard)
             button.bind("<KP_Enter>", select_with_keyboard)
             button.bind("<space>", select_with_keyboard)
-            label = phase_label(phase, language)
+            label = self._phase_caption(phase, language)
             if tips := getattr(window.app, "term_tips", None):
                 button.detail_at_point = lambda _x, _y, key=phase["id"], label=label, rating=rating: (
                     key, (label, rating))
@@ -1058,6 +1136,7 @@ class CompanionPanel:
                 active = assessment, scores, rating, f"{index} / {len(phases)} · {label}"
 
         assessment, scores, rating, caption = active
+        body = self._tile(page)
         self._row(body, caption, lead="Phase", points=10)
         self._row(body, rating, lead="Overall" if english else "Gesamt", points=11)
         meters = tk.Frame(body, bg=body.guide_card_color)
@@ -1086,9 +1165,10 @@ class CompanionPanel:
             options = (_profile_strings(notes.get(lang)) for lang in LANG_ORDER[language])
             lines = next(filter(None, options), ())
             if lines:
-                self._row(body, labels[english], tone="gold", points=10)
+                tile = self._tile(page)
+                self._row(tile, labels[english], tone="gold", points=10)
                 for line in lines:
-                    self._row(body, line)
+                    self._row(tile, line)
 
     def searchable_build_sections(self, language):
         builds = tuple(self.available_builds())
@@ -1105,7 +1185,7 @@ class CompanionPanel:
                 tasks = self._build_tasks(context, stage, upgrades, language)
                 tiles = self._build_tiles_for_stage(build, context, stage, upgrades, tasks, language, search_terms=True)
                 for topic, (title, _, _, terms, _) in tiles.items():
-                    phase = phase_label(raw_stage, language)
+                    phase = self._phase_caption(raw_stage, language)
                     subtitle = " · ".join(filter(None, (build["name"], phase)))
                     entries.append(make("build-section", title, (build["id"], stage["id"], topic),
                                         details=(subtitle,), aliases=(plain_guide_text(term) for term in terms)))
@@ -1139,13 +1219,24 @@ class CompanionPanel:
             if gem.note or key not in equipped:
                 references.setdefault((*key, gem.note), gem)
         references = tuple(references.values())
+        blocks = [block for block in stage.get("guideBlocks", ()) if isinstance(block, dict) and block.get("text")]
+        block_texts = {block["text"] for block in blocks}
+
+        def topic_blocks(topic):
+            return [block for block in blocks if block.get("topic") == topic]
+
+        def block_terms(topic):
+            return [text for block in topic_blocks(topic) for text in (block.get("title", ""), block["text"]) if text]
+
         playstyle = [line for line in stage["playstyle"] if line != stage["next"]]
         if note := stage.get("reference_next"):
             playstyle.append(note)
-        if playstyle:
+        playstyle = [line for line in playstyle if plain_guide_text(line) not in block_texts]
+        if playstyle or topic_blocks("playstyle"):
             title = "How to play" if english else "Spielweise"
             skill_icon = next((group.skill.icon for group in loadout.gems if group.skill.icon), "")
-            add("playstyle", title, "build", partial(self._build_rows, playstyle), playstyle, artwork=skill_icon)
+            add("playstyle", title, "build", partial(self._build_topic, topic_blocks("playstyle"), playstyle),
+                [*playstyle, *block_terms("playstyle")], artwork=skill_icon)
 
         def asset_names(asset):
             record = asset.record or {}
@@ -1165,24 +1256,34 @@ class CompanionPanel:
              loadout.passives),
         )
         for key, labels, icon, structured in sections:
-            lines = list(dict.fromkeys(stage.get(key, [])))
+            lines = [line for line in dict.fromkeys(stage.get(key, [])) if plain_guide_text(line) not in block_texts]
             tree_url = loadout.tree_url if key == "passives" else ""
             if key == "craft":
                 lines = [line for line in lines if line != stage["next"]]
             gem_references = references if key == "skills" else ()
-            if lines or structured or tree_url or gem_references or (key == "craft" and upgrades):
+            if lines or structured or tree_url or gem_references or topic_blocks(key) or (key == "craft" and upgrades):
                 render = partial(self._build_loadout_body, context, key, structured, tree_url, stage.get("passiveSetup"),
-                                 lines, upgrades, tasks["craft"], language, gem_references=gem_references)
-                terms = [*labels, *lines, *loadout_terms.get(key, ())]
+                                 lines, upgrades, tasks["craft"], language, gem_references=gem_references,
+                                 blocks=topic_blocks(key), stage=stage)
+                terms = [*labels, *lines, *loadout_terms.get(key, ()), *block_terms(key)]
                 if key == "craft":
                     terms.extend(line for line, _ in tasks["craft"])
                 add(key, display_label(labels, language), icon, render, terms)
+            if key == "skills" and (rotation := self._rotation_rows(stage, block_texts, language)):
+                title = display_label(("Fertigkeitsrotation", "Skillrotation", "Skill rotation"), language)
+                first = next((ident for steps in stage.get("rotations", {}).values() for step in steps
+                              for ident in step.get("skills", ())), "")
+                art = resolve_asset("skill", {"id": first}, language) if first else None
+                add("rotation", title, "gem", partial(self._build_rotation, rotation),
+                    [title, *(text for heading, rows in rotation
+                              for text in (heading, *(" ".join(row) for row in rows)))],
+                    artwork=art.icon if art and art.icon else "")
 
         if tasks["quests"]:
             add("quests", PHASE_TOPICS["quests"][english], "quest",
                 partial(self._build_task_rows, tasks["quests"]), [line for line, _ in tasks["quests"]])
         if stage["why"]:
-            add("why", PHASE_TOPICS["why"][english], "detailed", partial(self._build_rows, stage["why"]), stage["why"])
+            add("why", PHASE_TOPICS["why"][english], "detailed", partial(self._build_lines, stage["why"]), stage["why"])
         if _profile_strings(build.get("buildTags")) or any(
                 isinstance(assessment := phase.get("assessment"), dict) and assessment for phase in build["stages"]):
             title = "Build strength by phase" if english else "Build-Stärke je Phase"
@@ -1222,37 +1323,184 @@ class CompanionPanel:
         for line in lines:
             self._row(body, line)
 
+    def _build_lines(self, lines, body):
+        """Guide lines without a section title: together in one tile."""
+        if lines:
+            self._build_rows(lines, self._tile(body))
+
+    def _build_topic(self, blocks, lines, body):
+        self._build_blocks(body, blocks)
+        self._build_lines(lines, body)
+
+    def _build_blocks(self, body, blocks):
+        """The guide's titled sections; prioritised lists first, long lists folded."""
+        for block in sorted(blocks, key=lambda block: not block.get("ordered")):
+            rows = [line.strip() for line in block["text"].splitlines() if line.strip()]
+            if block.get("ordered") and len(rows) > 1:
+                rows = [f"{number}. {row}" for number, row in enumerate(rows, 1)]
+            title = block.get("title", "")
+            tile = self._tile(body)
+            if title and len(rows) > GUIDE_FOLD_LINES:
+                self._fold(tile, f"{title} · {len(rows)}", partial(self._build_rows, rows))
+                continue
+            if title:
+                self._row(tile, title, tone="gold")
+            self._build_rows(rows, tile)
+
+    def _fold(self, body, label, populate):
+        card = getattr(body, "guide_card_color", body.cget("bg"))
+
+        def fill(parent):
+            parent.guide_card_color = card
+            populate(parent)
+
+        disclosure(self.overlay, body, ui_text(label, self.overlay.app.language), fill)
+
+    @staticmethod
+    def _gem_name(ident, language):
+        for kind in ("skill", "support"):
+            asset = resolve_asset(kind, {"id": ident}, language)
+            if asset and asset.record:
+                return asset.name
+        return ident
+
+    def _rotation_rows(self, stage, block_texts, language):
+        """(heading, [(lead, text), ...]) for clear and boss steps and weapon-set roles the guide text lacks."""
+        sections = []
+        for situation, steps in stage.get("rotations", {}).items():
+            rows = []
+            for number, step in enumerate(steps, 1):
+                skills = " + ".join(self._gem_name(ident, language) for ident in step.get("skills", ()))
+                note = localized_text(step, "note", language)
+                rows.append((f"{number}. {skills}" if note and skills else f"{number}.", note or skills))
+            if rows:
+                sections.append((display_label(ROTATION_TITLES.get(situation, (situation,) * 3), language), rows))
+        covered = {_first_sentence(text) for text in block_texts}
+        advice = stage.get("setAdvice", {})
+        sets = [(f"Set {weapon_set}", text) for weapon_set in ("I", "II")
+                if (text := localized_text(advice, weapon_set, language)) and _first_sentence(text) not in covered]
+        if sets:
+            sections.append((display_label(("Waffensets", "Weapon Sets", "Weapon sets"), language), sets))
+        return sections
+
+    def _build_rotation(self, sections, body):
+        for heading, rows in sections:
+            tile = self._tile(body)
+            self._row(tile, heading, tone="gold")
+            for lead, text in rows:
+                self._row(tile, text, lead=lead)
+
+    def _build_key_gems(self, body, stage, language):
+        if names := [self._gem_name(ident, language) for ident in stage.get("keyGems", ())]:
+            self._row(self._tile(body), " · ".join(names), points=10,
+                      lead=display_label(("Schlüssel-Gems", "Key Gems", "Key gems"), language))
+
+    def _build_stat_priorities(self, body, stage, language):
+        priorities = stage.get("statPriorities", {})
+        if not priorities:
+            return
+        purposes = stage.get("gearPriority", {})
+        order = (*SLOTS, "lifeFlask", "manaFlask")
+        rows = []
+        for slot in sorted(priorities, key=lambda slot: order.index(slot) if slot in order else len(order)):
+            texts = [text for row in priorities[slot] if (text := localized_text(row, "text", language))]
+            label = slot_label(slot, language)
+            if purposes.get(slot) == "upgrade":
+                label += " · " + display_label(("Aufwertung", "Upgrade", "Upgrade"), language)
+            if texts:
+                rows.append((label, " · ".join(f"{number}. {text}" for number, text in enumerate(texts, 1))))
+        title = display_label(("Stat-Prioritäten je Platz", "Stat-Prioritäten je Slot", "Stat priorities per slot"),
+                              language)
+
+        def populate(parent):
+            for label, text in rows:
+                self._row(parent, text, points=10, lead=label)
+
+        if rows:
+            self._fold(self._tile(body), f"{title} · {len(rows)}", populate)
+
+    def _build_setup_notes(self, body, stage, prefix, block_texts, language):
+        notes = [(key.removeprefix(prefix), text) for key, text in stage.get("setupNotes", {}).items()
+                 if key.startswith(prefix) and text not in block_texts]
+        if not notes:
+            return
+        tile = self._tile(body)
+        self._row(tile, display_label(("Hinweise zum Setup", "Hinweise zum Setup", "Setup notes"), language),
+                  tone="gold")
+        for ident, text in notes:
+            lead = self._gem_name(ident, language) if prefix == "gem:" else slot_label(ident, language)
+            self._row(tile, text, lead=lead)
+
     def _build_task_rows(self, rows, body):
+        tile = self._tile(body) if rows else body
         for line, task in rows:
-            self._row(body, line, marker=True, task=task)
+            self._row(tile, line, marker=True, task=task)
 
     def _build_glossary(self, glossary, body):
         for term, meaning in glossary.items():
-            self._row(body, term, tone="gold")
-            self._row(body, meaning)
+            tile = self._tile(body)
+            self._row(tile, term, tone="gold")
+            self._row(tile, meaning)
+
+    def _build_passive_body(self, structured, tree_url, passive_setup, body, context=None):
+        """The passive tree with its version switch: 0.5, or the 1.0 preview where app/preview holds it."""
+        window = self.overlay
+        language = window.app.language
+        px = window.layout.px
+        body = self._tile(body)
+        bg = body.cget("bg")
+        holder = tk.Frame(body, bg=bg)
+        holder.guide_card_color = getattr(body, "guide_card_color", bg)
+        holder.pack(fill="x")
+
+        def render():
+            for child in holder.winfo_children():
+                child.destroy()
+            blueprint = None
+            if context and window.allows("experimental"):
+                _, build_id, stage_id = context
+
+                def blueprint(scope, node):
+                    window.app.open_build_in_blueprint(build_id, stage_id, "passives", target=node, tree_scope=scope)
+            view = (render_passive_tree(window, holder, structured, passive_setup, blueprint=blueprint)
+                    if structured else None)
+            render_passive_list(window, holder, structured, view, passive_setup)
+            if tree_url and not view:
+                render_tree_link(window, holder, tree_url)
+
+        render()
 
     def _build_loadout_body(self, context, key, structured, tree_url, passive_setup, lines, upgrades, upgrade_tasks,
-                            language, body, *, gem_references=()):
+                            language, body, *, gem_references=(), blocks=(), stage=None):
         window = self.overlay
+        stage = stage or {}
         if key == "skills":
+            self._build_key_gems(body, stage, language)
             render_gems(window, body, structured)
             render_gem_references(window, body, gem_references)
         elif key == "craft":
             def select(slot):
                 self.gear_selection[context] = slot
 
-            render_items(window, body, structured, self.gear_selection.get(context, ""), select)
+            tile = self._tile(body)
+            if render_items(window, tile, structured, self.gear_selection.get(context, ""), select) is None \
+                    and tile is not body:
+                tile.destroy()
         else:
-            view = render_passive_tree(window, body, structured, passive_setup) if structured else None
-            render_passive_list(window, body, structured, view, passive_setup)
-            if tree_url and not view:
-                render_tree_link(window, body, tree_url)
-        self._build_rows(lines, body)
+            self._build_passive_body(structured, tree_url, passive_setup, body, context)
+        self._build_blocks(body, blocks)
+        if key == "craft":
+            self._build_stat_priorities(body, stage, language)
+        if prefix := {"skills": "gem:", "craft": "item:"}.get(key):
+            self._build_setup_notes(body, stage, prefix, {block["text"] for block in stage.get("guideBlocks", ())
+                                                          if isinstance(block, dict) and block.get("text")}, language)
+        self._build_lines(lines, body)
         if key == "craft":
             for upgrade, (line, task) in zip(upgrades, upgrade_tasks):
                 title = upgrade["title"].get(language, upgrade["title"]["de"])
-                self._row(body, title, tone="gold", points=10)
-                self._row(body, line, task=task)
+                tile = self._tile(body)
+                self._row(tile, title, tone="gold", points=10)
+                self._row(tile, line, task=task)
 
     def _pick_stage(self, stage_id):
         self.stage_id = stage_id

@@ -57,8 +57,10 @@ class NativeOverlay(Protocol):
     # Optional (Linux): transparent_background, mirror_update(window, alpha), mirror_hide(window)
     # and mirror_close(window, alpha) show the HUD see-through via an ARGB mirror window;
     # see poe2_overlay_controls.BackgroundMirror.
-    # Optional (Linux): show_tray_icon(root, image, activate, menu) docks a tray icon with show and quit,
-    # since the guide has no taskbar entry there.
+    # Optional: show_tray_icon(root, image, activate, menu, *, icon=None) docks a tray icon with show and quit:
+    # on Linux from image, since the guide has no taskbar entry there, on Windows from the .ico file icon.
+    def requested_commands(self) -> tuple[str, ...]: ...  # "settings", "quit" from a second start (Windows)
+    def set_jump_list(self, tasks, *, icon=None) -> None: ...  # taskbar button tasks: (title, program, args)
     def set_opacity(self, window, alpha) -> None: ...
     def clipboard_images(self, window) -> tuple[bytes, ...]: ...  # PNG payloads, () for ordinary text
     def stack_below(self, window, target, rect) -> None: ...
@@ -69,6 +71,8 @@ class NativeOverlay(Protocol):
     def allow_item_copy(self) -> None: ...  # the guide noted the clipboard: send the game's Ctrl+C now
     def clipboard_sequence(self) -> int | None: ...  # changes with every copy, None: compare the text
     def style_dialog(self, window, *, palette=None) -> None: ...
+    def style_popup(self, window, *, border=None) -> None: ...  # rounded corners of a borderless popup menu
+    def repaint_changed_only(self, window) -> None: ...  # no full repaint of a window on each size change
     def display_bounds(self, window) -> tuple[int, int, int, int]: ...
     def work_area(self, *, rect=None, point=None, full_monitor=False): ...
     def positioned_at(self, hwnd): ...
@@ -197,8 +201,20 @@ def data_dir(base_dir: Path, installed: bool) -> Path:
     if installed:
         # Packaged Linux builds follow the XDG base directory convention.
         root = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
-        return Path(root) / "Bildschmiede" / "PoE2-Companion"
+        return Path(root) / "Buildschmiede" / "PoE2-Companion"
     return base_dir / "userdata"
+
+
+def send_command(name: str) -> bool:
+    """Hand "settings" or "quit" to the running Runbook (Windows jump list). False: none runs that listens."""
+    if IS_WINDOWS:
+        from plattform.windows_shell import send_command as send
+
+        try:
+            return send(name)
+        except OSError:
+            return False
+    return False
 
 
 def set_app_id() -> None:

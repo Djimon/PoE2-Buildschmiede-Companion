@@ -2,13 +2,16 @@
 
 from collections import defaultdict
 from functools import lru_cache
+import math
 import tkinter as tk
 
-from poe2_build_art import build_icon
+from poe2_build_art import backdrop_icon, build_icon, disc_icon
 from poe2_build_tree_routes import node_effective_record
 from poe2_language import display_label
-from poe2_lexicon import NODE_KINDS, catalogue, display_stats
+from poe2_lexicon import NODE_KINDS, display_stats
 from poe2_overlay_controls import FlowRow
+from poe2_overlay_theme_art import mix_color
+from poe2_tree_versions import planner_tree, tree_catalogue
 
 
 PATH_LABELS = {
@@ -17,72 +20,195 @@ PATH_LABELS = {
     "weaponSet2": ("Waffenset II", "Weapon Set II", "Weapon Set II"),
     "ascendancy": ("Aszendenz", "Ascendancy", "Ascendancy"),
 }
-TREE_SURFACE = "#1c211e"
-COMPACT_TREE_HEIGHT = 184
+TREE_SURFACE = "#15191b"
+COMPACT_TREE_HEIGHT = 280
 DESKTOP_TREE_MAX_HEIGHT = 520
+# One wheel notch (120) zooms by this factor around the pointer; the buttons take 1.5.
+WHEEL_ZOOM = 1.25
+MIN_ZOOM, MAX_ZOOM = .5, 32
 EXTRA_KINDS = {
     "attribute": ("Attribute", "Attribute", "Attributes"),
     "root": ("Startpunkte", "Startpunkte", "Starting points"),
     "other": ("Weitere", "Weitere", "Other"),
 }
 KINDS = ("keystone", "notable", "socket", "attribute", "small", "root", "other")
-# Tk redraws every canvas item on each pan step. Far out, unallocated nodes would be a dense
-# speckle of several thousand items, so only the connecting lines remain.
-BACKGROUND_NODE_LIMIT = 700
-EDGE_STYLES = (("#414840", 1), ("#8b774c", 1), ("#dbbd7e", 2))
+# Tk repaints every canvas item on each pan step, about 80 dots per millisecond. The limits count the
+# dots expected on screen at the current zoom. Far out, only the connecting lines remain. Between
+# overview and close-up, notables, keystones and sockets keep their dot; small passives still show
+# where the lines meet.
+BACKGROUND_NODE_LIMIT = 150
+SMALL_NODE_LIMIT = 220
+LANDMARK_KINDS = frozenset(("notable", "keystone", "jewel"))
+# Up to this many view widths and heights, the whole tree is drawn at once and a pan never reloads.
+WHOLE_TREE_SPAN = 2.5
+# Colours and sizes follow the website planner. The route runs in gold over a dark underlay.
+EDGE_STYLES = (("#4e4a42", 1), ("#8b774c", 1), ("#ffd270", 3))
+ROUTE_UNDERLAY = "#472b0c"
 # Without the node dots the plain lines carry the tree's outline.
-OUTLINE_EDGE = "#59645c"
+OUTLINE_EDGE = "#5d574c"
+NODE_FILL = "#14171a"
+# Unallocated, next to the route, allocated: the order of the frame states in the tree atlas.
+NODE_OUTLINES = ("#655b4b", "#a39775", "#f3ca7f")
+ICON_SHADES = (.52, .72, 1.0)
+WORLD_RADIUS = {"small": 31, "attribute": 31, "jewel": 45, "notable": 56, "keystone": 81, "root": 85}
+FRAME_KINDS = {"jewel": "Socket", "notable": "Notable", "keystone": "Keystone"}
+# Few artwork sizes keep the icon cache warm across zoom steps.
+ICON_SIZES = (8, 10, 12, 14, 16, 19, 22, 26, 30, 35, 41, 48, 56, 66, 78, 92, 108)
+# Screen pixels per straight piece of an orbit arc.
+ARC_STEP = 5
+# The ascendancy view: its art covers the view's height a little beyond, as the website's background does, and
+# the tree keeps this margin in tree units around its nodes so the start's portrait fits.
+BACKDROP_COVER = 1.06
+ASCENDANCY_MARGIN = 220
+ASCENDANCY_POINTS = ("Aszendenzpunkte", "Ascendancy-Punkte", "Ascendancy points")
 
 
-def _edge_chains(edges, allowed, style):
-    """Join edges of one style into polylines: one canvas item per chain instead of per edge."""
+def ascendancy_points(idents, nodes):
+    """Points an ascendancy allocation costs, as on the website: its start and free nodes cost none."""
+    return sum(1 for ident in idents if (node := nodes.get(str(ident)))
+               and node.get("kind") != "root" and not node.get("isFreeAllocate"))
+
+
+def ascendancy_shown(nodes, allocation, setup):
+    """The ascendancy a view shows: the one its allocated nodes belong to, else the setup's choice."""
+    chosen = {nodes.get(str(ident), {}).get("asc") for ident in allocation} - {None}
+    if len(chosen) == 1:
+        return chosen.pop()
+    name = (setup or {}).get("ascendancy")
+    return name if planner_tree().get("ascRoots", {}).get(name) in nodes else None
+
+
+def _edge_walks(edges, allowed, style):
+    """Join the edges of each style into one polyline per connected part.
+
+    Tk spends about as much on one canvas item as on fifty line points, both when creating and when
+    painting it. A walk therefore runs out and back along dead ends instead of starting a new item:
+    the line back covers the same pixels.
+    """
     adjacency = defaultdict(lambda: defaultdict(list))
-    for index, (first, second) in enumerate(edges):
+    for first, second in edges:
         if first in allowed and second in allowed:
             links = adjacency[style(first, second)]
-            links[first].append((second, index))
-            links[second].append((first, index))
-    chains = []
+            links[first].append(second)
+            links[second].append(first)
+    walks = []
     for kind, links in sorted(adjacency.items()):
         used = set()
-        # Starting at odd-degree nodes leaves fewer, longer chains.
-        for start in sorted(links, key=lambda node: len(links[node]) % 2 == 0):
-            while True:
-                step = next(((other, index) for other, index in links[start] if index not in used), None)
-                if step is None:
-                    break
-                chain = [start]
-                while step is not None:
-                    other, index = step
-                    used.add(index)
-                    chain.append(other)
-                    step = next(((node, edge) for node, edge in links[other] if edge not in used), None)
-                chains.append((kind, tuple(chain)))
-    return chains
+        for start in links:
+            if all(_edge_key(start, other) in used for other in links[start]):
+                continue
+            walk, stack, forward = [start], [(start, iter(links[start]))], 1
+            while stack:
+                node, neighbours = stack[-1]
+                for other in neighbours:
+                    key = _edge_key(node, other)
+                    if key not in used:
+                        used.add(key)
+                        walk.append(other)
+                        forward = len(walk)
+                        stack.append((other, iter(links[other])))
+                        break
+                else:
+                    stack.pop()
+                    if stack:
+                        walk.append(stack[-1][0])
+            # The way back after the last new edge draws nothing new.
+            walks.append((kind, tuple(walk[:forward])))
+    return walks
 
 
 @lru_cache(maxsize=1)
 def _geometry():
-    nodes = catalogue().get("plannerTree", {}).get("nodes", {})
+    nodes = planner_tree().get("nodes", {})
     # The archive records reciprocal links. Normalize once, including one-way input.
     endpoints = {tuple(sorted((ident, other))) for ident, point in nodes.items()
                  for other in point.get("links", ()) if other in nodes and other != ident}
     return nodes, tuple(sorted(endpoints))
 
 
-def render_passive_tree(window, parent, paths, setup=None):
-    """Return the interactive map when the published references have coordinates."""
+def _edge_key(first, second):
+    return (first, second) if first < second else (second, first)
+
+
+@lru_cache(maxsize=1)
+def _orbits():
+    """Circle of every curved link, as on the website: the sign picks the side of the centre."""
+    tree = planner_tree()
+    nodes, radii = tree.get("nodes", {}), tree.get("orbitRadii", ())
+    orbits = {}
+    for first, second, signed in tree.get("curves", ()):
+        start, end = nodes.get(first), nodes.get(second)
+        radius = radii[abs(signed)] if signed and abs(signed) < len(radii) else 0
+        if not start or not end or not radius:
+            continue
+        dx, dy = end["x"] - start["x"], end["y"] - start["y"]
+        distance = math.hypot(dx, dy)
+        if not distance or distance > 2 * radius:
+            continue
+        height = math.sqrt(radius * radius - distance * distance / 4) * (1 if signed > 0 else -1)
+        orbits[_edge_key(first, second)] = ((start["x"] + end["x"]) / 2 + height * dy / distance,
+                                            (start["y"] + end["y"]) / 2 - height * dx / distance, radius)
+    return orbits
+
+
+def _arc(orbit, start, end, step):
+    """Tree points strictly between two linked nodes on their orbit, about `step` tree units apart."""
+    centre_x, centre_y, radius = orbit
+    first = math.atan2(start["y"] - centre_y, start["x"] - centre_x)
+    last = math.atan2(end["y"] - centre_y, end["x"] - centre_x)
+    sweep = math.atan2(math.sin(last - first), math.cos(last - first))
+    count = min(24, int(abs(sweep) * radius / step))
+    return [(centre_x + radius * math.cos(first + sweep * k / count), centre_y + radius * math.sin(first + sweep * k / count))
+            for k in range(1, count)]
+
+
+def _start_node(nodes, route):
+    """The class or ascendancy start a route grows from. Its first allocated nodes link to it."""
+    ascendancy_roots = planner_tree().get("ascRoots", {})
+    if route and (root := ascendancy_roots.get(nodes.get(route[0].id, {}).get("asc"))) in nodes:
+        return root
+    for node in route:
+        point = nodes.get(node.id, {})
+        for other in point.get("links", ()):
+            if nodes.get(other, {}).get("kind") == "root" and nodes[other].get("asc") == point.get("asc"):
+                return other
+    return None
+
+
+def _start_art(planner, nodes, start, paths):
+    """Portrait for a start, as on the website: the ascendancy, or the class its ascendancy belongs to."""
+    if start not in nodes:
+        return ""
+    if ascendancy := nodes[start].get("asc"):
+        return planner.get("ascArt", {}).get(ascendancy, "")
+    chosen = {nodes.get(node.id, {}).get("asc") for node in paths.get("ascendancy", ())} - {None}
+    classes = [info for info in planner.get("classes", {}).values() if info.get("root") == start]
+    matches = [info for info in classes if chosen & set(info.get("ascendancies", ()))]
+    # Two classes share each start; without a chosen ascendancy the portrait would be a guess.
+    if len(matches) == 1 or (not chosen and len(classes) == 1):
+        return (matches or classes)[0].get("image", "")
+    return ""
+
+
+def render_passive_tree(window, parent, paths, setup=None, *, blueprint=None):
+    """Return the interactive map when the published references have coordinates.
+
+    blueprint(scope, node) opens the build's passive tree in the Blueprint planner; without it there is no button.
+    """
     nodes, edges = _geometry()
     available = {path.key: tuple(node for node in path.nodes if node.id in nodes)
                  for path in paths if path.key in PATH_LABELS}
     available = {key: allocation for key, allocation in available.items() if allocation}
+    # The ascendancy view opens before its first point too: the setup names the ascendancy.
+    if available and "ascendancy" not in available and ascendancy_shown(nodes, (), setup):
+        available["ascendancy"] = ()
     if not available:
         return None
-    return _PassiveTree(window, parent, nodes, edges, available, setup or {})
+    return _PassiveTree(window, parent, nodes, edges, available, setup or {}, blueprint)
 
 
 def _node_detail(ident, asset, language, setup):
-    record = node_effective_record(ident, setup)
+    record = node_effective_record(ident, setup, tree_catalogue())
     if not record.get("name") and asset:
         record = asset.record or {}
     name = ((record.get("de") if language == "de" else None) or record.get("name")
@@ -98,9 +224,17 @@ def _node_detail(ident, asset, language, setup):
     return name, "\n".join(lines), None, f"tree/{icon}" if icon >= 0 else ""
 
 
+def _muted(text, background):
+    """Text colour pulled towards its background, for secondary lines."""
+    try:
+        return mix_color(text, background, .42)
+    except (TypeError, ValueError, IndexError):
+        return text
+
+
 def _groups(nodes):
     groups = defaultdict(list)
-    geometry = catalogue()["plannerTree"]["nodes"]
+    geometry = planner_tree()["nodes"]
     for number, node in enumerate(nodes, 1):
         kind = (node.record or {}).get("type")
         tree_kind = geometry.get(node.id, {}).get("kind")
@@ -195,8 +329,9 @@ def render_passive_list(window, parent, paths, view=None, setup=None):
 
 
 class _PassiveTree:
-    def __init__(self, window, parent, nodes, edges, paths, setup):
+    def __init__(self, window, parent, nodes, edges, paths, setup, blueprint=None):
         self.window = window
+        self.blueprint = blueprint
         self.language = window.app.language
         self.px = window.layout.px
         self.nodes = nodes
@@ -218,6 +353,24 @@ class _PassiveTree:
         self.shift = (0, 0)
         self.culled = True
         self.chains = {}
+        self.candidates = {}
+        # Per path: the tree's bounding box and its mean density of all nodes and of landmarks.
+        self.spread = {}
+        self.steps = {}
+        # Orbit arcs in tree units for the current arc step; pans at one zoom reuse them.
+        self.arcs = {}
+        self.arc_step = None
+        planner = planner_tree()
+        main_start = _start_node(nodes, paths.get("main", ()))
+        self.ascendancy = ascendancy_shown(nodes, (node.id for node in paths.get("ascendancy", ())), setup)
+        asc_start = planner.get("ascRoots", {}).get(self.ascendancy)
+        # Weapon sets branch off the shared route, so they share its start.
+        self.starts = {key: main_start if key.startswith("weaponSet") and main_start
+                       else asc_start if key == "ascendancy" and asc_start in nodes else _start_node(nodes, route)
+                       for key, route in paths.items()}
+        self.frames = planner.get("frames", {})
+        self.start_art = {key: _start_art(planner, nodes, start, paths) for key, start in self.starts.items()}
+        self.icon_cache = {}
         self.path_buttons = {}
         self.viewport = window.body if window.desktop_mode else None
         bg = parent.guide_card_color
@@ -242,6 +395,11 @@ class _PassiveTree:
             self.viewport.bindtags((*self.viewport.bindtags(), self.resize_tag))
             self.canvas.bind("<Map>", self._fit_height)
         self.canvas.overlay_pointer = self._pointer
+        # The guide hands wheel turns over the tree to it; the native click-through hook has no Tk event.
+        self.canvas.overlay_wheel = self.wheel
+        views = getattr(window, "wheel_zoom_views", None)
+        if views is not None:
+            views.add(self.canvas)
         for event, phase in (("<ButtonPress-1>", "press"), ("<B1-Motion>", "motion"), ("<ButtonRelease-1>", "release")):
             self.canvas.bind(event, lambda e, phase=phase: self._pointer(phase, e))
         for key, dx, dy in (("Left", -1, 0), ("Right", 1, 0), ("Up", 0, -1), ("Down", 0, 1)):
@@ -249,15 +407,15 @@ class _PassiveTree:
         self.canvas.detail_at_point = self._hover
         self.window.app.term_tips.register(self.canvas)
         english = self.language == "en"
-        hint = "Drag to pan · Hover over nodes for stats" if english else "Zum Verschieben ziehen · Maus über Knoten für Werte"
+        hint = ("Drag to pan · Wheel to zoom · Hover over nodes for stats" if english
+                else "Ziehen zum Verschieben · Mausrad zum Zoomen · Maus über Knoten für Werte")
+        theme = window.theme
+        # A quiet line: the controls explain themselves after the first look.
         gesture_hint = tk.Label(parent, text=hint, anchor="w", justify="left", bg=bg,
-                                fg=window.theme.text, font=window.ui_font(9))
-        gesture_hint.pack(fill="x", padx=self.px(4))
+                                fg=_muted(theme.text, bg), font=window.ui_font(8))
+        gesture_hint.pack(fill="x", padx=self.px(4), pady=(self.px(1), 0))
         gesture_hint.bind("<Configure>", lambda e: gesture_hint.configure(wraplength=max(1, e.width - self.px(6))))
-        self.caption = tk.Label(parent, bg=bg, fg=window.theme.text, font=window.ui_font(10),
-                                anchor="w", justify="left", padx=self.px(3))
-        self.caption.pack(fill="x", padx=self.px(3), pady=(self.px(4), 0))
-        self.caption.bind("<Configure>", lambda event: self.caption.configure(wraplength=max(1, event.width - self.px(6))))
+        self._build_card(parent, theme)
 
         controls = FlowRow(parent, bg=bg, gap=self.px(4))
         controls.pack(fill="x", padx=self.px(3), pady=(self.px(3), self.px(4)))
@@ -266,7 +424,46 @@ class _PassiveTree:
         window.small_button(controls, "−", lambda: self._scale(1 / 1.5))
         window.small_button(controls, "+", lambda: self._scale(1.5))
         window.small_button(controls, "Overview" if english else "Übersicht", self._overview)
+        if self.blueprint is not None:
+            # The large tree is one click away: the Blueprint planner opens on this phase, path and node.
+            button = window.small_button(controls, "Blueprint", self._open_blueprint)
+            window._set_hud_icon(button, "blueprint", window._icon_pixels(16), theme.text)
+            button.configure(compound="left", padx=self.px(5))
         self._update_selection()
+
+    def _open_blueprint(self):
+        path = self.paths[self.path_key]
+        self.blueprint(self.path_key, self.inspected or (path[self.selected].id if path else None))
+
+    def _build_card(self, parent, theme):
+        """The focused node as in its tooltip: icon and name in gold, the values below."""
+        px, fill = self.px, theme.control
+        card = self.card = tk.Frame(parent, bg=fill, highlightthickness=1, highlightbackground=theme.edge,
+                                    highlightcolor=theme.edge)
+        card.pack(fill="x", padx=px(3), pady=(px(5), 0))
+        card.columnconfigure(1, weight=1)
+        heading = getattr(self.window, "title_font", self.window.ui_font)
+        self.card_icon = tk.Label(card, bg=fill, bd=0)
+        self.card_icon.grid(row=0, column=0, sticky="w", padx=(px(9), 0), pady=(px(7), 0))
+        self.card_title = tk.Label(card, bg=fill, fg=theme.accent, anchor="w", justify="left",
+                                   font=heading(10, "bold"))
+        self.card_title.grid(row=0, column=1, sticky="w", padx=(px(6), px(4)), pady=(px(7), 0))
+        self.card_status = tk.Label(card, bg=fill, fg=_muted(theme.text, fill), font=self.window.ui_font(9))
+        self.card_status.grid(row=0, column=2, sticky="ne", padx=(0, px(9)), pady=(px(8), 0))
+        self.card_body = tk.Label(card, bg=fill, fg=theme.text, anchor="w", justify="left",
+                                  font=self.window.ui_font(10))
+        self.card_body.grid(row=1, column=0, columnspan=3, sticky="we", padx=px(9), pady=(px(4), px(8)))
+        card.bind("<Configure>", self._wrap_card)
+
+    def _wrap_card(self, _event=None):
+        width = self.card.winfo_width()
+        if width <= 1:
+            return
+        used = self.card_status.winfo_reqwidth() + self.px(32)
+        if self.card_icon.winfo_manager():
+            used += self.card_icon.winfo_reqwidth()
+        self.card_title.configure(wraplength=max(1, width - used))
+        self.card_body.configure(wraplength=max(1, width - self.px(20)))
 
     def _fit_height(self, _event=None):
         # Leave space for the heading, selected node, and controls below the tree.
@@ -277,6 +474,9 @@ class _PassiveTree:
 
     def _destroy(self, _event):
         self._cancel_redraw()
+        views = getattr(self.window, "wheel_zoom_views", None)
+        if views is not None:
+            views.discard(self.canvas)
         if self.viewport is not None:
             if self.viewport.winfo_exists():
                 self.viewport.bindtags(tuple(tag for tag in self.viewport.bindtags() if tag != self.resize_tag))
@@ -296,6 +496,8 @@ class _PassiveTree:
 
     def _move(self, offset):
         path = self.paths[self.path_key]
+        if not path:
+            return
         self.selected = min(len(path) - 1, max(0, self.selected + offset))
         self.inspected = None
         point = self.nodes[path[self.selected].id]
@@ -304,12 +506,39 @@ class _PassiveTree:
         self.draw()
 
     def _scale(self, factor):
-        self.zoom = min(32, max(.5, self.zoom * factor))
+        self.zoom = min(MAX_ZOOM, max(MIN_ZOOM, self.zoom * factor))
         self.draw()
+
+    def wheel(self, delta, x_root, y_root):
+        """Zoom by the wheel so that the point under the pointer stays in place."""
+        canvas = self.canvas
+        zoom = min(MAX_ZOOM, max(MIN_ZOOM, self.zoom * WHEEL_ZOOM ** (delta / 120)))
+        if zoom == self.zoom or not canvas.winfo_ismapped():
+            return
+        if self.center is not None:
+            x = x_root - canvas.winfo_rootx() - canvas.winfo_width() / 2
+            y = y_root - canvas.winfo_rooty() - canvas.winfo_height() / 2
+            keep = 1 - self.zoom / zoom
+            cx, cy = self.center
+            self.center = cx + x / self.scale * keep, cy + y / self.scale * keep
+            # Further notches before the redraw build on the new scale.
+            self.scale *= zoom / self.zoom
+        self.zoom = zoom
+        self.window.app.term_tips.hide()
+        # A fast turn or a touchpad sends many small steps; they share one redraw.
+        if self.redraw_job is None:
+            self.redraw_job = canvas.after_idle(self.draw)
 
     @property
     def focused_id(self):
-        return self.inspected or self.paths[self.path_key][self.selected].id
+        path = self.paths[self.path_key]
+        # An ascendancy without points yet shows its start.
+        return self.inspected or (path[self.selected].id if path else self.starts.get(self.path_key))
+
+    @property
+    def ascendancy_view(self):
+        """The ascendancy alone, centred over its art, instead of its place in the ring around the tree."""
+        return self.path_key == "ascendancy" and self.starts.get("ascendancy") in self.nodes
 
     def locate(self, key, ident):
         if ident not in self.nodes or key not in self.paths:
@@ -369,6 +598,8 @@ class _PassiveTree:
             cx, cy = self.center
             self.center = cx - dx / self.scale, cy - dy / self.scale
             canvas.move("all", dx, dy)
+            # The ascendancy's art and its point count stay in place, as on the website.
+            canvas.move("fixed", -dx, -dy)
             self.shift = self.shift[0] + dx, self.shift[1] + dy
             self.drag_delta = self.drag_delta[0] + dx, self.drag_delta[1] + dy
             self.gesture = (x0, y0, x, y, True)
@@ -399,13 +630,25 @@ class _PassiveTree:
         self.previous.configure(state="normal" if self.selected else "disabled")
         self.following.configure(state="normal" if self.selected + 1 < len(path) else "disabled")
         ident = self.focused_id
-        name, summary = _node_detail(ident, self._asset(ident), self.language, self.setup)[:2]
+        name, summary, _, icon_ref = _node_detail(ident, self._asset(ident), self.language, self.setup)
         status = f"{self.selected + 1}/{len(path)}"
+        if not path:
+            status = "Start" if self.language == "en" else "Startpunkt"
         if self.inspected:
             status = "Not allocated" if self.language == "en" else "Nicht zugewiesen"
             if self._asset(ident):
                 status = display_label(PATH_LABELS["main"], self.language)
-        self.caption.configure(text=f"{status} · {name}\n{summary}")
+        icon = build_icon(self.card, icon_ref, self.px(26)) if icon_ref else None
+        self.card_icon.image = icon
+        if icon:
+            self.card_icon.configure(image=icon)
+            self.card_icon.grid()
+        else:
+            self.card_icon.grid_remove()
+        self.card_title.configure(text=name)
+        self.card_status.configure(text=status)
+        self.card_body.configure(text=summary)
+        self._wrap_card()
         self.window._schedule_targets()
 
     def _overscan(self):
@@ -421,8 +664,76 @@ class _PassiveTree:
                 if (first in shared or first in picked) and (second in shared or second in picked):
                     return 1
                 return 0
-            self.chains[key] = _edge_chains(self.edges, allowed, style)
+            self.chains[key] = _edge_walks(self.edges, allowed, style)
         return self.chains[key]
+
+    def _walk_steps(self, picked, shared, allowed):
+        """Each walk as (node, curved link or None, backwards) steps, prepared once per path."""
+        key = self.path_key
+        if key not in self.steps:
+            orbits = _orbits()
+            prepared = []
+            for kind, walk in self._path_chains(picked, shared, allowed):
+                steps, previous = [], None
+                for ident in walk:
+                    edge = _edge_key(previous, ident) if previous is not None else None
+                    curved = edge if edge in orbits else None
+                    steps.append((ident, curved, curved is not None and previous != curved[0]))
+                    previous = ident
+                prepared.append((kind, steps))
+            self.steps[key] = prepared
+        return self.steps[key]
+
+    def _image(self, ref, size, shade=1.0, circle=False):
+        size = next((step for step in ICON_SIZES if step >= size * .94), ICON_SIZES[-1])
+        key = ref, size, shade, circle
+        if key not in self.icon_cache:
+            self.icon_cache[key] = build_icon(self.canvas, ref, size, shade=shade, circle=circle)
+        image = self.icon_cache[key]
+        if image:
+            self.images.append(image)
+        return image
+
+    def _node_image(self, radius, icon_ref, shade, frame_ref):
+        """Disc, round icon and frame in one picture. Tk pays per image item on every pan step,
+        so one item instead of three halves the close-up's paint time. Tk blends the layers itself."""
+        diameter = next((step for step in ICON_SIZES if step >= 2 * radius * .94), ICON_SIZES[-1])
+        key = "node", diameter, icon_ref, shade, frame_ref
+        if key not in self.icon_cache:
+            outer = round(diameter * 1.27)
+            if ("disc", diameter) not in self.icon_cache:
+                self.icon_cache["disc", diameter] = disc_icon(self.canvas, diameter, NODE_FILL)
+            layers = (self.icon_cache["disc", diameter],
+                      build_icon(self.canvas, icon_ref, round(diameter * .96), shade=shade, circle=True)
+                      if icon_ref else None,
+                      build_icon(self.canvas, frame_ref, outer))
+            image = tk.PhotoImage(master=self.canvas, width=outer, height=outer)
+            for layer in layers:
+                if layer is not None:
+                    offset = (outer - layer.width()) // 2
+                    image.tk.call(image, "copy", layer, "-to", offset, offset, "-compositingrule", "overlay")
+            self.icon_cache[key] = image
+        image = self.icon_cache[key]
+        self.images.append(image)
+        return image
+
+    def _draw_backdrop(self, width, height):
+        """The ascendancy's dimmed art behind its tree, fixed to the view as on the website."""
+        art = self.start_art.get(self.path_key)
+        image = backdrop_icon(self.canvas, art, height * BACKDROP_COVER, TREE_SURFACE) if art else None
+        if image is not None:
+            self.images.append(image)
+            self.canvas.create_image(width / 2, height / 2, image=image, tags=("fixed", "backdrop"))
+
+    def _draw_points(self, picked):
+        """Name and spent points of the ascendancy over the top left corner of the view."""
+        canvas, px = self.canvas, self.px
+        start = self.starts[self.path_key]
+        name = _node_detail(start, None, self.language, self.setup)[0]
+        points = ascendancy_points(picked, self.nodes)
+        label = f"{name} · {points} {display_label(ASCENDANCY_POINTS, self.language)}"
+        canvas.create_text(px(8), px(7), text=label, anchor="nw", fill="#e8cc8b", font=self.window.ui_font(9, "bold"),
+                           tags=("fixed", "points"))
 
     def draw(self, event=None):
         self._cancel_redraw()
@@ -435,72 +746,182 @@ class _PassiveTree:
         path = self.paths[self.path_key]
         picked = {node.id for node in path}
         shared = {node.id for node in self.paths.get("main", ())} if self.path_key.startswith("weaponSet") else set()
+        start = self.starts.get(self.path_key)
+        if start:
+            # The route grows from its start, so its first links light up as well.
+            (shared if shared else picked).add(start)
         focused = self.focused_id
-        x_coords = [self.nodes[ident]["x"] for ident in picked]
-        y_coords = [self.nodes[ident]["y"] for ident in picked]
-        if self.center is None:
-            self.center = (min(x_coords) + max(x_coords)) / 2, (min(y_coords) + max(y_coords)) / 2
-        center_x, center_y = self.center
+        if self.path_key not in self.candidates:
+            branches = {self.nodes[ident].get("asc") for ident in picked}
+            # As on the website, other class and ascendancy starts stay out of the picture.
+            candidates = [(ident, point["x"], point["y"]) for ident, point in self.nodes.items()
+                          if point.get("asc") in branches and (point.get("kind") != "root" or ident == start)]
+            xs, ys = [x for _, x, _ in candidates], [y for _, _, y in candidates]
+            box = min(xs), min(ys), max(xs), max(ys)
+            area = max(1, (box[2] - box[0]) * (box[3] - box[1]))
+            landmarks = sum(1 for ident, _, _ in candidates if self.nodes[ident].get("kind") in LANDMARK_KINDS)
+            self.candidates[self.path_key] = candidates
+            self.spread[self.path_key] = box, len(candidates) / area, landmarks / area
+        box, density, landmark_density = self.spread[self.path_key]
+        ascendancy_view = self.ascendancy_view
         margin = self.px(26)
-        scale = max(.01, min((width - margin) / max(700, max(x_coords) - min(x_coords)),
-                             (height - margin) / max(700, max(y_coords) - min(y_coords)))) * self.zoom
+        if ascendancy_view:
+            # The whole ascendancy, centred and as large as the view allows; its few nodes keep their pictures.
+            extra = ASCENDANCY_MARGIN
+            bounds = box[0] - extra, box[1] - extra, box[2] + extra, box[3] + extra
+            least = 1
+        else:
+            x_coords = [self.nodes[ident]["x"] for ident in picked]
+            y_coords = [self.nodes[ident]["y"] for ident in picked]
+            bounds = min(x_coords), min(y_coords), max(x_coords), max(y_coords)
+            least = 700
+        if self.center is None:
+            self.center = (bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2
+        center_x, center_y = self.center
+        scale = max(.01, min((width - margin) / max(least, bounds[2] - bounds[0]),
+                             (height - margin) / max(least, bounds[3] - bounds[1]))) * self.zoom
         self.scale = scale
-        branches = {self.nodes[ident].get("asc") for ident in picked}
-        positions = {ident: ((point["x"] - center_x) * scale + width / 2,
-                             (point["y"] - center_y) * scale + height / 2)
-                     for ident, point in self.nodes.items() if point.get("asc") in branches}
+        offset_x, offset_y = width / 2 - center_x * scale, height / 2 - center_y * scale
+        positions = {ident: (x * scale + offset_x, y * scale + offset_y)
+                     for ident, x, y in self.candidates[self.path_key]}
 
         canvas.delete("all")
         self.hits.clear()
         self.images.clear()
+        if ascendancy_view:
+            self._draw_backdrop(width, height)
         pad = self._overscan()
         left, top, right, bottom = -pad, -pad, width + pad, height + pad
-        detailed = self.zoom >= 2 and scale * 120 >= self.px(14)
-        inside = [(ident, x, y) for ident, (x, y) in positions.items() if left <= x <= right and top <= y <= bottom]
-        culled = len(inside) < len(positions)
-        visible_background = sum(1 for ident, x, y in inside if ident not in picked and ident not in shared
-                                 and 0 <= x <= width and 0 <= y <= height)
-        show_background = detailed or visible_background <= BACKGROUND_NODE_LIMIT
         # Node dots need less margin than lines; a pan redraws before reaching their edge.
         dot_pad = pad // 2 + self.px(20)
-        for kind, chain in self._path_chains(picked, shared, positions):
-            coords = []
-            visible = False
-            for ident in chain:
-                x, y = positions[ident]
-                coords += (x, y)
-                visible = visible or (left <= x <= right and top <= y <= bottom)
-            if not visible:
-                culled = True
+        dot_area = -dot_pad, -dot_pad, width + dot_pad, height + dot_pad
+        tree = box[0] * scale + offset_x, box[1] * scale + offset_y, box[2] * scale + offset_x, box[3] * scale + offset_y
+        if tree[2] - tree[0] <= WHOLE_TREE_SPAN * width and tree[3] - tree[1] <= WHOLE_TREE_SPAN * height:
+            # Far out the whole tree is drawn once. A pan then only moves it, however fast the mouse is.
+            margin = self.px(20)
+            left, top = min(left, tree[0] - margin), min(top, tree[1] - margin)
+            right, bottom = max(right, tree[2] + margin), max(bottom, tree[3] + margin)
+            dot_area = left, top, right, bottom
+        detailed = ascendancy_view or (self.zoom >= 2 and scale * 120 >= self.px(14))
+        inside = [(ident, x, y) for ident, (x, y) in positions.items() if left <= x <= right and top <= y <= bottom]
+        culled = len(inside) < len(positions)
+        # The level of detail follows the zoom, not the position: the expected dots on screen come from
+        # the tree's mean density. Counting the visible ones let a pan toward the tree's edge switch
+        # hundreds of dots on in a single frame.
+        on_screen = width * height / (scale * scale)
+        show_background = detailed or landmark_density * on_screen <= BACKGROUND_NODE_LIMIT
+        show_small = detailed or density * on_screen <= SMALL_NODE_LIMIT
+        orbits = _orbits()
+        step = self.px(ARC_STEP) / scale
+        if step != self.arc_step:
+            self.arcs, self.arc_step = {}, step
+        arcs = self.arcs
+        route = []
+        # Which side of the drawn area each node lies beyond: 0 inside, one bit per edge.
+        sides = {ident: (x < left) | (x > right) << 1 | (y < top) << 2 | (y > bottom) << 3
+                 for ident, (x, y) in positions.items()}
+
+        for kind, steps in self._walk_steps(picked, shared, positions):
+            runs, coords, previous, previous_side = [], [], None, 0
+            for ident, curved, backwards in steps:
+                where = sides[ident]
+                if previous is not None:
+                    if where & previous_side:
+                        # Both ends lie beyond the same edge, so the piece cannot show. Leave it out.
+                        culled = True
+                        if len(coords) > 2:
+                            runs.append(coords)
+                        coords = []
+                    else:
+                        if not coords:
+                            coords = [*positions[previous]]
+                        # Links on a common orbit bend along their circle instead of cutting across it.
+                        if curved:
+                            if (points := arcs.get(curved)) is None:
+                                points = arcs[curved] = _arc(orbits[curved], self.nodes[curved[0]],
+                                                             self.nodes[curved[1]], step)
+                            for arc_x, arc_y in (reversed(points) if backwards else points):
+                                coords += (arc_x * scale + offset_x, arc_y * scale + offset_y)
+                        coords += positions[ident]
+                previous, previous_side = ident, where
+            if len(coords) > 2:
+                runs.append(coords)
+            if kind == 2:
+                route += runs
                 continue
             colour, line_width = EDGE_STYLES[kind]
             if kind == 0 and not show_background:
                 colour = OUTLINE_EDGE
-            canvas.create_line(*coords, fill=colour, width=line_width, joinstyle="round")
+            for coords in runs:
+                canvas.create_line(*coords, fill=colour, width=line_width, joinstyle="round")
+        colour, line_width = EDGE_STYLES[2]
+        # All underlays first, so no dark edge crosses the gold where two route chains meet.
+        for fill, line in ((ROUTE_UNDERLAY, line_width + 2), (colour, line_width)):
+            for coords in route:
+                canvas.create_line(*coords, fill=fill, width=self.px(line), joinstyle="round", capstyle="round")
         self.culled = culled
+        near = set()
+        if detailed:
+            allocated = picked | shared
+            near = {other for ident in allocated for other in self.nodes[ident].get("links", ())} - allocated
+        radii = {}
         for ident, x, y in inside:
+            point = self.nodes[ident]
+            nearby = dot_area[0] <= x <= dot_area[2] and dot_area[1] <= y <= dot_area[3]
+            if ident == start:
+                radius = max(self.px(6), min(WORLD_RADIUS["root"] * scale, self.px(30))) if detailed else self.px(6)
+                canvas.create_oval(x - radius, y - radius, x + radius, y + radius, fill=NODE_FILL, outline="")
+                art = self.start_art.get(self.path_key)
+                if detailed and art and (image := self._image(art, 2 * radius * .92, circle=True)):
+                    canvas.create_image(x, y, image=image)
+                else:
+                    inner = radius * .62
+                    canvas.create_oval(x - inner, y - inner, x + inner, y + inner, outline="#8b6d3c")
+                canvas.create_oval(x - radius, y - radius, x + radius, y + radius,
+                                   outline=NODE_OUTLINES[2], width=self.px(2))
+                radii[ident] = radius
+                continue
+            allocated = ident in picked or ident in shared
+            if detailed:
+                if not allocated and not nearby:
+                    self.culled = True
+                    continue
+                kind = point.get("kind", "small")
+                world = WORLD_RADIUS.get(kind, WORLD_RADIUS["small"])
+                radius = max(self.px(4), min(world * scale, self.px(world * .45)))
+                state = 2 if allocated else 1 if ident in near else 0
+                icon = node_effective_record(ident, self.setup).get("atlasIcon", -1)
+                icon_ref = f"tree/{icon}" if icon >= 0 else ""
+                frame = self.frames.get(FRAME_KINDS.get(kind, "Normal"), ())
+                if len(frame) > state:
+                    image = self._node_image(radius, icon_ref, ICON_SHADES[state], f"tree/{frame[state]}")
+                    self.hits[canvas.create_image(x, y, image=image)] = (ident, x, y)
+                else:
+                    item = canvas.create_oval(x - radius, y - radius, x + radius, y + radius,
+                                              fill=NODE_FILL, outline=NODE_OUTLINES[state])
+                    self.hits[item] = (ident, x, y)
+                    if icon_ref and (image := self._image(icon_ref, 2 * radius * .96, ICON_SHADES[state], True)):
+                        self.hits[canvas.create_image(x, y, image=image)] = (ident, x, y)
+                radii[ident] = radius
+                continue
+            # Without icons, a slightly larger dot still tells notables and keystones apart.
+            larger = {"notable": 1, "jewel": 1, "keystone": 2}.get(point.get("kind"), 0)
             if ident in picked:
-                radius, fill, outline = self.px(4), "#e8cc8b", "#9b7943"
+                radius, fill, outline = self.px(4 + larger), "#e8cc8b", "#9b7943"
             elif ident in shared:
-                radius, fill, outline = self.px(3), "#a18151", "#615036"
-            elif not show_background or not (-dot_pad <= x <= width + dot_pad and -dot_pad <= y <= height + dot_pad):
+                radius, fill, outline = self.px(3 + larger), "#a18151", "#615036"
+            elif not show_background or not nearby:
                 self.culled = self.culled or show_background
                 continue
+            elif not show_small and point.get("kind") not in LANDMARK_KINDS:
+                continue
             else:
-                radius, fill, outline = self.px(2), "#627269", TREE_SURFACE
-            image = None
-            if detailed:
-                icon = node_effective_record(ident, self.setup).get("atlasIcon", -1)
-                if icon >= 0:
-                    important = self.nodes[ident].get("kind") in {"notable", "jewel", "keystone"}
-                    image = build_icon(canvas, f"tree/{icon}", self.px(20 if important else 14))
-                if image:
-                    radius = image.width() // 2 + self.px(1)
+                radius, fill, outline = self.px(2 + larger), NODE_OUTLINES[0], TREE_SURFACE
             item = canvas.create_oval(x - radius, y - radius, x + radius, y + radius, fill=fill, outline=outline)
             self.hits[item] = (ident, x, y)
-            if image:
-                self.images.append(image)
-                self.hits[canvas.create_image(x, y, image=image)] = (ident, x, y)
+            radii[ident] = radius
         x, y = positions[focused]
-        radius = self.px(13 if detailed else 7)
+        radius = radii.get(focused, self.px(9 if detailed else 3)) + self.px(4)
         canvas.create_oval(x - radius, y - radius, x + radius, y + radius, outline="#fff2c6", width=2)
+        if ascendancy_view:
+            self._draw_points(picked)

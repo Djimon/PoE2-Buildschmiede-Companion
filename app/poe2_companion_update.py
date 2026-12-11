@@ -16,7 +16,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 SCHEMA = "buildschmiede.companion-update.v1"
 FEED_URL = "https://buildschmiede.de/wp-json/buildschmiede/v1/companion/update"
 DOWNLOAD_ROOT = "https://buildschmiede.de/wp-content/uploads/buildschmiede-downloads/"
-PACKAGE_SUFFIX = {"windows-setup": ".exe", "windows-portable": ".zip", "linux": ".tar.gz"}
+PACKAGE_SUFFIX = {"windows-setup": ".exe", "windows-portable": ".zip", "linux": ".tar.gz",
+                  "linux-appimage": ".AppImage"}
 MAX_FEED_BYTES = 128 * 1024
 MAX_PACKAGE_BYTES = 512 * 1024 * 1024
 MAX_DOWNLOAD_SECONDS = 600
@@ -145,27 +146,32 @@ def verified_setup(release: UpdateRelease, pin: str, installed_build: int) -> Up
     return signed_release.packages.get("windows-setup")
 
 
-def stage_setup(package: UpdatePackage, directory: Path) -> Path:
+def stage_download(package: UpdatePackage, directory: Path, *, prefix: str, suffix: str) -> Path:
+    """Download into directory and keep the file only with the exact size and SHA-256 of the release."""
     directory.mkdir(parents=True, exist_ok=True)
     digest = sha256()
     received = 0
     deadline = monotonic() + MAX_DOWNLOAD_SECONDS
-    with NamedTemporaryFile(dir=directory, prefix="setup-", suffix=".part", delete=False) as handle:
+    with NamedTemporaryFile(dir=directory, prefix=prefix, suffix=".part", delete=False) as handle:
         partial = Path(handle.name)
     try:
         with partial.open("wb") as handle:
             with _download(package.url, timeout=15, media_type="application/octet-stream") as response:
                 length = response.headers.get("Content-Length")
                 if length is not None and length != str(package.size):
-                    raise UpdateError("The setup download has an unexpected size")
+                    raise UpdateError("The update download has an unexpected size")
                 while chunk := response.read(BLOCK_BYTES):
                     received += len(chunk)
                     if received > package.size or monotonic() > deadline:
-                        raise UpdateError("The setup download exceeded its limits")
+                        raise UpdateError("The update download exceeded its limits")
                     digest.update(chunk)
                     handle.write(chunk)
             if received != package.size or digest.hexdigest() != package.sha256:
-                raise UpdateError("The setup download does not match the release")
-        return partial.rename(partial.with_suffix(".exe"))
+                raise UpdateError("The update download does not match the release")
+        return partial.rename(partial.with_suffix(suffix))
     finally:
         partial.unlink(missing_ok=True)
+
+
+def stage_setup(package: UpdatePackage, directory: Path) -> Path:
+    return stage_download(package, directory, prefix="setup-", suffix=".exe")
