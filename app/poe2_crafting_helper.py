@@ -208,7 +208,7 @@ class _CraftingView:
         wrap = self.px(250)
         button = self.window._lookup_tile(
             self.parent, (label, icon, tone, action), padding=padding, wrap=wrap,
-            icon_size=19 if prominent else 15, points=10 if prominent else 9,
+            icon_size=19 if prominent else 15, points=10 if prominent else 9, new_tab=False,
         )
         if selected:
             theme = self.window.theme

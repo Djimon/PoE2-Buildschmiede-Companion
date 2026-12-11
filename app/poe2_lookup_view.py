@@ -1270,6 +1270,8 @@ class LookupViewMixin:
                               bd=0, padx=0, pady=px(2), highlightbackground=self.hud_bg,
                               font=self.title_font(12, "bold"))
             heading.pack(side="left")
+            if self.desktop_mode:
+                self._bind_new_page_tab(heading, lambda category=category: self._set_lookup(category))
             tk.Frame(header, bg=self.theme.edge, height=px(1)).pack(side="left", fill="x", expand=True,
                                                                   padx=(px(7), 0))
             if category == "builds" and self.experience_level == "first_steps":
@@ -1532,7 +1534,7 @@ class LookupViewMixin:
         button.bind("<Map>", fit, add="+")
 
     def _lookup_tile(self, parent, tile, *, padding, wrap, icon_size, portrait_size=22, points=9, stacked=False,
-                     grouped=False, icon_tone=None):
+                     grouped=False, icon_tone=None, new_tab=True):
         label, icon, tone, action, *art = tile
         key = art[0] if art else None
         artwork = art[1] if len(art) > 1 else ""
@@ -1583,6 +1585,13 @@ class LookupViewMixin:
             self._set_hud_icon(button, icon, icon_pixels, self.theme.text if key else icon_tone or tone, artwork=artwork)
         if grouped and key in BUILD_CLASS_ATTRIBUTES:
             self._lookup_class_badges(button, BUILD_CLASS_ATTRIBUTES[key])
+        if new_tab and self.desktop_mode and callable(action):
+            # Tiles lead to pages like result rows do, so a middle click opens them in a new tab too.
+            self._bind_new_page_tab(button, action)
+            for badge in button.winfo_children():
+                self._bind_new_page_tab(badge, action)
+                for part in badge.winfo_children():
+                    self._bind_new_page_tab(part, action)
         return button
 
     def _lookup_class_badges(self, button, attributes):

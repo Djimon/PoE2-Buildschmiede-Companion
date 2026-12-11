@@ -881,8 +881,13 @@ class PlanPrompt(tk.Toplevel):
         self.update_idletasks()
         w = max(px(width), self.winfo_reqwidth())
         h = self.winfo_reqheight()
-        x = parent.winfo_rootx() + max(0, (parent.winfo_width() - w) // 2)
-        y = parent.winfo_rooty() + max(0, (parent.winfo_height() - h) // 3)
+        if parent.winfo_viewable():
+            x = parent.winfo_rootx() + max(0, (parent.winfo_width() - w) // 2)
+            y = parent.winfo_rooty() + max(0, (parent.winfo_height() - h) // 3)
+        else:
+            # A hidden window has no place to show over: the middle of the screen.
+            x = max(0, (self.winfo_screenwidth() - w) // 2)
+            y = max(0, (self.winfo_screenheight() - h) // 2)
         self.geometry(f"{w}x{h}+{x}+{y}")
         # In front of the HUD and the game, however its window lies.
         self.attributes("-topmost", True)

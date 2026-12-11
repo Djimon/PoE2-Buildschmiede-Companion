@@ -58,9 +58,8 @@ from poe2_r18_features import PALETTE, hud_check_id, hub_kind
 from poe2_r18_features import ITEM_COLORS, TERM_CATALOG, term_aliases, term_key, term_matches
 from poe2_language import LANGUAGES, CATALOG, ui_text, boss_text, display_label, guide_edit, guide_edit_roles
 from poe2_r18_panel import show_checklist
-from poe2_hotkeys import (ADVANCED_HOTKEY_ACTIONS, HIDEOUT_ACTION, HUD_HOTKEYS, ITEM_CHECK_ACTION,
-                         ITEM_COPY_ACTION, SEARCH_FOCUS_ACTION, TIMER_HOTKEY_ACTIONS, HotkeyRegistrationError,
-                         timer_bindings)
+from poe2_hotkeys import (HIDEOUT_ACTION, HUD_HOTKEYS, ITEM_CHECK_ACTION, ITEM_COPY_ACTION, SEARCH_FOCUS_ACTION,
+                         HotkeyRegistrationError, display_hotkey, timer_bindings)
 from poe2_website_content import WebsiteContent, merge_builds
 from poe2_term_tooltip import TermTooltips
 from poe2_term_links import link_index, link_spans
@@ -4024,11 +4023,25 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         saved_keys = self.prefs.get("hotkeys")
         saved_keys = saved_keys if isinstance(saved_keys, dict) else {}
         self.keys = {action: str(saved_keys.get(str(action), default)) for action, (_, default) in HUD_HOTKEYS.items()}
+        self.hotkey_capture = None
         try:
             bindings = timer_bindings(self.keys)
         except ValueError:
             self.keys = {action: default for action, (_, default) in HUD_HOTKEYS.items()}
             bindings = timer_bindings(self.keys)
+        if saved_keys and self.prefs.get("item_check_key_default") is None:
+            # Ctrl+D opens "Item prüfen" since 1.0.1. Profiles that saved their keys before still hold the old
+            # empty field; they get the key once, unless another action already uses it.
+            if not self.keys[ITEM_CHECK_ACTION]:
+                proposal = self.keys | {ITEM_CHECK_ACTION: HUD_HOTKEYS[ITEM_CHECK_ACTION][1]}
+                try:
+                    bindings = timer_bindings(proposal)
+                except ValueError:
+                    pass
+                else:
+                    self.keys = proposal
+            self.save_preferences(hotkeys={str(action): key for action, key in self.keys.items()},
+                                  item_check_key_default=True)
         self.website = WebsiteContent(directory)
         self.market = MarketStore(directory)
         self.build_import_store = BuildImportStore(directory)
@@ -4187,16 +4200,9 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         return {key: value for key, value in bindings.items() if self._allows_hotkey(key)}
 
     def _allows_hotkey(self, action):
+        """Every hotkey works at every experience level; only /hideout needs a way to type into the game chat."""
         if action == HIDEOUT_ACTION:
             return bool(getattr(self.native, "game_chat_hotkey", False))
-        if action == ITEM_COPY_ACTION:
-            action = ITEM_CHECK_ACTION  # the in-game form of "Item prüfen öffnen"
-        if action in TIMER_HOTKEY_ACTIONS:
-            return self.allows("timers")
-        if action in ADVANCED_HOTKEY_ACTIONS:
-            return self.allows("endgame")
-        if action == 11:
-            return self.allows("campaign_tools")
         return True
 
     def apply_experience(self, level):
@@ -4410,9 +4416,17 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         hud = self.current.window
         if at is None and window is hud and hud.winfo_viewable():
             x, y = dialog_beside(area, rect, outer, (x, y))
+        centred = at is None and not window.winfo_viewable()
+        if centred:
+            # Without a visible window, such as the startup questions before the HUD shows: centred on the screen.
+            x = area[0] + max(0, (area[2] - area[0] - outer[0]) // 2)
+            y = area[1] + max(0, (area[3] - area[1] - outer[1]) // 2)
         x = max(area[0], min(x, area[2] - outer[0]))
         y = max(area[1], min(y, area[3] - outer[1]))
         prompt.geometry(f"{width}x{height}+{x}+{y}")
+        if centred:
+            # KWin places a window it has just mapped itself and drops a move made in the same moment.
+            prompt.after(150, lambda: prompt.winfo_exists() and prompt.geometry(f"+{x}+{y}"))
 
     def ask(self, title, message, *, parent=None, accept=None, cancel=None, danger=False, warning=False,
             safe_default=False):
@@ -5637,6 +5651,10 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
                     continue
                 if not self._allows_hotkey(action):
                     continue
+                if self.hotkey_capture is not None and action in self.keys:
+                    # A hotkey field in the options has focus: the key goes into the field, its action rests.
+                    self.hotkey_capture(self.keys[action])
+                    continue
                 if action == 1:
                     self.toggle_visibility()
                 elif action == 2:
@@ -5723,6 +5741,12 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
 
     def _open_hotkey_tab(self, section):
         if self.welcome is not None:
+            return
+        if not self.current.section_available(section):
+            english = self.language == "en"
+            name = {"endgame": ("Der Atlas", "The Atlas"), "build": ("Der Build-Guide", "The build guide")}[section]
+            self.current.flash(f"{name[english]} is hidden at your experience level." if english else
+                               f"{name[english]} ist in deiner Erfahrungsstufe ausgeblendet.")
             return
         if not self.hud_visible:
             self.toggle_visibility()
@@ -5961,6 +5985,46 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         return lambda: self.ask_late_act_guides(on_done)
 
     @property
+    def item_check_intro_open(self):
+        return self.prefs.get("item_check_intro_seen") is not True and bool(self.keys.get(ITEM_CHECK_ACTION))
+
+    def show_item_check_intro(self, on_done=None):
+        """Once, before the tutorial: the key that checks an item's price, with an example; then on_done."""
+        from poe2_build_import_interface_controls import PlanPrompt
+        from poe2_item_check_intro import build_item_check_example, item_check_texts
+
+        english = self.language == "en"
+        key = display_hotkey(self.keys[ITEM_CHECK_ACTION], english)
+        title, message = item_check_texts(key, self.language)
+        window = self._companion_update_parent().winfo_toplevel()
+        looks = self.prompt_looks(window)
+        prompt = PlanPrompt(window, looks, title, message, accept="Got it" if english else "Alles klar", width=760,
+                            wait=False)
+        build_item_check_example(prompt.body, looks, self.theme, self.language, looks.px, key,
+                                 font=self.current.ui_font).pack(fill="x", pady=(looks.px(16), 0))
+        self.place_prompt(prompt, window)
+
+        def closed(event):
+            if event.widget is not prompt or self.closed:
+                return
+            self.save_preferences(item_check_intro_seen=True)
+            if on_done is not None:
+                self.root.after_idle(on_done)
+
+        prompt.bind("<Destroy>", closed, add="+")
+        return prompt
+
+    def after_item_check_intro(self, on_done):
+        """on_done, preceded by the note on the price check key while the player has not seen it."""
+        if not self.item_check_intro_open:
+            return on_done
+        return lambda: self.show_item_check_intro(on_done)
+
+    def after_startup_questions(self, on_done):
+        """The Acts 5 and 6 question and the price check note, each while still open, then on_done."""
+        return self.after_late_act_choice(self.after_item_check_intro(on_done))
+
+    @property
     def show_tutorial_on_start(self):
         choice = self.prefs.get("show_tutorial_on_start")
         if isinstance(choice, bool):
@@ -6190,7 +6254,8 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
             if self.native:
                 self.native.configure_hotkeys(bindings, strict=True)
             try:
-                self.save_preferences(hotkeys=keys)
+                # Saved keys are the player's choice: the Ctrl+D migration of older profiles never runs again.
+                self.save_preferences(hotkeys=keys, item_check_key_default=True)
             except OSError:
                 if self.native:
                     self.native.configure_hotkeys(self._active_bindings(timer_bindings(self.keys)))
@@ -6296,10 +6361,10 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
     def run(self):
         next_step = self._show_startup_tutorial if self.show_tutorial_on_start else self.finish_startup
         if self.show_welcome_on_start:
-            # The welcome asks the Acts 5 and 6 question itself once it closes.
+            # The welcome asks the Acts 5 and 6 question and shows the price check note once it closes.
             self.root.after_idle(lambda: self.open_welcome(on_done=next_step, startup=True))
         else:
-            self.root.after_idle(self.after_late_act_choice(next_step))
+            self.root.after_idle(self.after_startup_questions(next_step))
         self.root.mainloop()
 
 

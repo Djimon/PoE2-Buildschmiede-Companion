@@ -8,12 +8,12 @@ import webbrowser
 from tkinter import ttk
 
 import server
-from plattform import IS_LINUX
+from plattform import IS_LINUX, IS_WINDOWS
 from poe2_boss_clips import BossClipStore
 from poe2_build_import_interface_controls import PlanLooks, photo, surface_grid
 from poe2_experience import EXPERIENCE_LEVELS
 from poe2_game_panels import BOSS_FIGHT, CONTROLLER_PANEL, CONTROLLER_PANEL_NAME, PANEL_NAMES, PANEL_STATUS
-from poe2_hotkeys import HIDEOUT_ACTION, HUD_HOTKEYS, ITEM_CHECK_ACTION
+from poe2_hotkeys import HIDEOUT_ACTION, HUD_HOTKEYS, ITEM_CHECK_ACTION, MODIFIER_KEYSYMS, display_hotkey, pressed_hotkey
 from poe2_hud_icons import hud_icon
 from poe2_language import LANGUAGES, ui_text
 from poe2_overlay_base import (
@@ -53,6 +53,60 @@ def card_corners(widget, fill, edge, ground, radius, cache):
 
 class SettingsDialogMixin:
     """Methods of StandaloneOverlay, kept apart to keep the HUD module readable."""
+
+    def _capture_hotkey(self, entry):
+        """The field takes the key pressed in it instead of typed text. Backspace or Delete alone empties it, Tab
+        and Escape keep their usual meaning. A key the Runbook already uses globally never reaches the field: while
+        the field has focus, poll_hotkeys hands such a key to it instead of running its action."""
+        held = set()
+
+        def take(text):
+            entry.delete(0, "end")
+            entry.insert(0, display_hotkey(text, self.language == "en"))
+
+        def focus_in(_event=None):
+            held.clear()
+            self.hotkey_capture = take
+
+        def focus_out(_event=None):
+            held.clear()
+            if getattr(self, "hotkey_capture", None) is take:
+                self.hotkey_capture = None
+
+        def press(event):
+            if event.keysym in MODIFIER_KEYSYMS:
+                held.add(MODIFIER_KEYSYMS[event.keysym])
+                return "break"
+            modifiers = set(held)
+            if event.state & 0x1:
+                modifiers.add("shift")
+            if event.state & 0x4:
+                modifiers.add("ctrl")
+            if event.keysym in ("Tab", "ISO_Left_Tab", "Escape") and not modifiers - {"shift"}:
+                return None
+            if event.keysym in ("BackSpace", "Delete") and not modifiers:
+                entry.delete(0, "end")
+                return "break"
+            if event.keysym == "Return" and not modifiers:
+                return None
+            text = pressed_hotkey(event.keysym, event.char, modifiers, self.language == "en",
+                                  virtual_key=event.keycode if IS_WINDOWS else None)
+            if text:
+                entry.delete(0, "end")
+                entry.insert(0, text)
+            return "break"
+
+        def release(event):
+            held.discard(MODIFIER_KEYSYMS.get(event.keysym))
+
+        entry.bind("<KeyPress>", press)
+        entry.bind("<KeyRelease>", release, add="+")
+        entry.bind("<FocusIn>", focus_in, add="+")
+        entry.bind("<FocusOut>", focus_out, add="+")
+        entry.bind("<Destroy>", focus_out, add="+")
+        # Pasting would bypass the key check; the field shows only what was pressed.
+        for sequence in ("<<Paste>>", "<<PasteSelection>>", "<Button-2>"):
+            entry.bind(sequence, lambda _event: "break")
 
     def open_settings(self, *, page=None):
         if self.welcome is not None:
@@ -615,7 +669,11 @@ class SettingsDialogMixin:
             nonlocal column_count
             if width <= 1:
                 return
-            wide = width >= layout.px(670)
+            # Two pairs per row only while every field keeps room for a combination such as Ctrl+Shift+F10.
+            half = (len(hotkey_rows) + 1) // 2
+            needed = sum(max(label.winfo_reqwidth() for label, _ in part) + max(entry.winfo_reqwidth() for _, entry in part)
+                         for part in (hotkey_rows[:half], hotkey_rows[half:]) if part) + layout.px(70)
+            wide = width >= max(layout.px(670), needed)
             columns = 4 if wide else 2
             if columns != column_count:
                 column_count = columns
@@ -1580,15 +1638,17 @@ class SettingsDialogMixin:
         keys = detail_group("Hotkeys")
         fields = {}
         for action, (label, _) in HUD_HOTKEYS.items():
-            entry = ttk.Entry(keys, width=11)
+            entry = ttk.Entry(keys, width=17)
             plan_entries.append(entry)
-            entry.insert(0, self.keys[action])
+            entry.insert(0, display_hotkey(self.keys[action], self.language == "en"))
+            self._capture_hotkey(entry)
             if self._allows_hotkey(action):
                 hotkey_rows.append((tk.Label(keys, textvariable=caption(label)), entry))
             fields[action] = entry
         keys.columnconfigure(1, weight=1)
         def hotkey_help(language):
-            example = ui_text("Beispiele  9 · F6 · Strg+Alt+R · Num9  |  leer = aus", language)
+            example = ("Click a field and press the key or combination  |  Backspace = off" if language == "en"
+                       else "Feld anklicken und Taste oder Kombination drücken  |  Rücktaste = aus")
             if self._allows_hotkey(HIDEOUT_ACTION):
                 advice = ("Use /hideout with the chat closed and Enter assigned to open it." if language == "en"
                           else "/hideout bei geschlossenem Spielchat verwenden. Eingabe öffnet den Chat.")

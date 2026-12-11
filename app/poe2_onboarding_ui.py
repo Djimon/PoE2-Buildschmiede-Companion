@@ -109,7 +109,7 @@ class OnboardingMixin:
                         layout.has_geometry = True
                         layout.save()
                 if not self.closed:
-                    self._resume_after_welcome(self.after_late_act_choice(after_welcome)
+                    self._resume_after_welcome(self.after_startup_questions(after_welcome)
                                                if self.prefs.get("welcome_setup_completed") is True else after_welcome)
 
         dialog.protocol("WM_DELETE_WINDOW", lambda: None)
