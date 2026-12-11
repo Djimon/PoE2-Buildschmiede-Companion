@@ -19,8 +19,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
 
-from poe2_craftcheck_engine import Weights, _pool, check, currency_options  # noqa: E402
-from poe2_crafting_item import ItemTextError, parse_item  # noqa: E402
+from poe2_craftcheck_engine import Weights, _pool, _tier_info, check, currency_options, load_weights  # noqa: E402
+from poe2_crafting_item import ItemTextError, apply_supplement, catalogues, parse_item  # noqa: E402
 from poe2_item_capture import capture_item  # noqa: E402
 from poe2_crafting_view import BuildGoal, goal_from_gear, overview  # noqa: E402
 
@@ -200,6 +200,74 @@ class EngineTests(unittest.TestCase):
         self.assertFalse(magic_options["exalted"])
         regal = check(magic, "regal", weights=flat_weights(magic.profile))
         self.assertAlmostEqual(sum(row.chance for row in regal.outcomes), 1.0)
+
+
+class UnknownWeightTests(unittest.TestCase):
+    """Modifiers nobody has measured yet (new in a patch) never get an invented chance."""
+
+    def setUp(self):
+        self.item = parse_item((FIXTURES / "rare_boots_en.txt").read_text(encoding="utf-8"))
+        self.full = flat_weights(self.item.profile)
+
+    def without(self, *groups):
+        info = _tier_info(self.item.profile)
+        return Weights({tier: row for tier, row in self.full.table.items() if info[tier][1] not in groups}, {})
+
+    def family(self, result, group):
+        return next(row for row in result.outcomes if row.group == group)
+
+    def test_unknown_modifier_is_possible_but_has_no_chance(self):
+        plain = check(self.item, "exalted", targets=["LightningResistance"], weights=self.full)
+        result = check(self.item, "exalted", targets=["LightningResistance"], weights=self.without("FireResistance"))
+        fire = self.family(result, "FireResistance")
+        self.assertEqual((fire.chance, fire.reason), (None, ""))
+        self.assertTrue(all(tier.chance is None for tier in fire.tiers if tier.level <= 64))
+        self.assertEqual(result.weights_status, "partial")
+        self.assertTrue(any(note.startswith("Näherung: 1 mögliche") for note in result.notes))
+        self.assertAlmostEqual(sum(row.chance or 0 for row in result.outcomes), 1.0)
+        self.assertGreater(result.target_chance, plain.target_chance)     # an upper bound
+
+    def test_target_without_weight_has_no_chance_instead_of_zero(self):
+        result = check(self.item, "exalted", targets=["FireResistance"], weights=self.without("FireResistance"))
+        self.assertIsNone(result.target_chance)
+        self.assertIsNone(result.expected_attempts)
+        goal = BuildGoal(["FireResistance"], "Test")
+        self.assertIsNone(overview(self.item, "exalted", [], goal, weights=self.without("FireResistance")).unwanted)
+
+    def test_mostly_unknown_pool_shows_no_percentages(self):
+        for weights in (Weights({}, {}), Weights({tier: row for tier, row in self.full.table.items()
+                                                  if tier.startswith("LightningResist")}, {})):
+            result = check(self.item, "exalted", targets=["LightningResistance"], weights=weights)
+            self.assertEqual(result.weights_status, "missing")
+            self.assertIsNone(result.target_chance)
+            self.assertFalse(any(row.chance for row in result.outcomes))
+            self.assertIsNone(self.family(result, "LightningResistance").chance)
+            self.assertEqual(self.family(result, "IncreasedLife").reason, "Kein Präfix-Platz mehr offen")
+
+
+class SupplementTests(unittest.TestCase):
+    """Our additions to the upstream crafting catalogue (modifiers of game version 1.0)."""
+
+    def test_replaces_adds_and_marks_gone_tiers(self):
+        craft = {"profiles": {"Boots": ["old", "keep"], "Rings": ["old"]}, "families": {"old": {}, "keep": {}}}
+        apply_supplement(craft, {"schema": "poe2.craft-supplement.v1", "families": {"new": {"name": "x"}}, "profiles": {
+            "Boots": {"replace": ["old"], "add": ["new"], "gone": ["T1"]}, "Unbekannt": {"add": ["new"]}}})
+        self.assertEqual(craft["profiles"], {"Boots": ["keep", "new"], "Rings": ["old"]})
+        self.assertEqual(craft["gone"], {"Boots": {"T1"}})
+        self.assertIn("old", craft["families"])          # builds may still name it
+
+    def test_shipped_data_is_consistent(self):
+        mods, craft = catalogues()
+        weights = load_weights()
+        placeholders = [tier for tier, row in weights.table.items() if 1 in row.values()]
+        self.assertEqual(placeholders, [])               # 1 only means "can roll", it is no weight
+        for profile, families in craft["profiles"].items():
+            self.assertEqual(len(families), len(set(families)), profile)
+            self.assertTrue(all(family in craft["families"] for family in families), profile)
+            tiers = [tier[0] for _, _, rows in _pool(profile) for tier in rows]
+            self.assertEqual(len(tiers), len(set(tiers)), profile)
+        self.assertIn("FireResist8", [tier[0] for _, _, rows in _pool("Body_Armours_int") for tier in rows])
+        self.assertIn("MoreSpellDamageOnWeapon1", [tier[0] for _, _, rows in _pool("Wands") for tier in rows])
 
 
 class StageTests(unittest.TestCase):

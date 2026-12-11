@@ -9,6 +9,9 @@ Model, as far as the rules are known (each rule carries its status in the result
 - An added modifier is drawn from the regular pool of the base: its side needs a free slot, its group
   must not be on the item yet, its modifier level must not exceed the item level (and must reach a
   currency's minimum modifier level). Chance = tier weight / sum of all possible tier weights.
+- Nobody publishes weights; the community measures them. A modifier without a measured weight (new in a patch)
+  has no chance of its own and is missing in the sum, so the other chances are upper bounds. They are shown as
+  approximate, and not at all when fewer than half of the possible tiers have a weight.
 - A removal picks uniformly among the removable explicit modifiers (community model, not confirmed).
 - A Divine Orb rerolls every value inside its range; each value of the range is taken as equally likely.
 """
@@ -28,6 +31,7 @@ RULES_FILE = DATA_DIR / "poe2_crafting_rules.json"
 WEIGHT_FILES = ("poe2_affix_weights.json.gz", "poe2_affix_weights.json")
 RARITY_WORDS = {"normal": "normalen", "magic": "magischen", "rare": "seltenen", "unique": "einzigartigen"}
 SIDE_WORDS = {"prefix": "Präfix", "suffix": "Suffix"}
+UNKNOWN_WEIGHT = "Gewicht unbekannt"
 UNIFORM_REMOVAL = "Annahme: Jeder entfernbare Mod wird gleich wahrscheinlich entfernt (Community-Modell)."
 UNIFORM_VALUES = "Annahme: Jeder Wert einer Spanne ist gleich wahrscheinlich; ein höherer Wert gilt als besser."
 UNIFORM_FRACTURE = "Annahme: Jeder Mod wird gleich wahrscheinlich brüchig (zufällig laut Spieltext)."
@@ -145,13 +149,14 @@ def _slots(item):
 def _pool(profile):
     """Regular pool of a profile: [(family_id, family, [(tier_id, rank, level, stats)])]."""
     mods, craft = catalogues()
+    gone = craft.get("gone", {}).get(profile, ())
     pool = []
     for family_id in craft["profiles"].get(profile, ()):
         family = craft["families"][family_id]
         if family.get("source") != "Base":
             continue
         tiers = sorted(((tier_id, rank, level, mods[tier_id].get("stats", []))
-                        for tier_id, (rank, level) in family["tiers"].items() if tier_id in mods),
+                        for tier_id, (rank, level) in family["tiers"].items() if tier_id in mods and tier_id not in gone),
                        key=lambda tier: tier[1])
         if tiers:
             pool.append((family_id, family, tiers))
@@ -211,7 +216,7 @@ def _add_once(item, slots, rarity, constraint, weights):
             weight = weights.get(tier_id, item.profile) if weights else None
             if weight is None:
                 missing.add(tier_id)
-                reasons[tier_id] = "Gewicht unbekannt"
+                reasons[tier_id] = UNKNOWN_WEIGHT
             elif weight == 0:
                 reasons[tier_id] = "Auf dieser Basis nicht möglich (Gewicht 0)"
             else:
@@ -323,7 +328,23 @@ def _removals(item, rule, omen_rules):
 
 
 def _fixed_reason(reason):
-    return reason.startswith(("Erst ab Itemlevel", "Mindest-Modlevel", "Auf dieser Basis", "Gewicht unbekannt"))
+    return reason.startswith(("Erst ab Itemlevel", "Mindest-Modlevel", "Auf dieser Basis", UNKNOWN_WEIGHT))
+
+
+def tiers_chance(tiers):
+    """Summed chance of tier rows; None when none has a chance but one could roll with an unknown weight."""
+    known = sum(tier.chance or 0.0 for tier in tiers)
+    return None if not known and any(tier.reason == UNKNOWN_WEIGHT for tier in tiers) else known
+
+
+def _unknown_note(item, missing, weights, shown):
+    families = sum(1 for _, _, tiers in _pool(item.profile) if any(tier[0] in missing for tier in tiers))
+    version = weights.source.get("poolVersion")
+    if not shown:
+        return "Näherung nicht möglich: Für die meisten Mods dieser Basis hat noch niemand Gewichte ermittelt."
+    return (f"Näherung: {families} mögliche Mods haben noch kein bekanntes Gewicht"
+            + (f" (Stand {version})" if version else "")
+            + ". Die Prozente rechnen ohne sie und sind deshalb eher zu hoch.")
 
 
 def _target_tiers(item, targets):
@@ -547,9 +568,18 @@ def check(item: CraftItem, currency: str, omens=(), targets=(), weights="auto") 
     if rule.get("remove"):
         reasons = {tier: reason.replace("mehr offen", "frei, auch nach dem Entfernen") for tier, reason in reasons.items()}
 
-    result.weights_status = "missing" if weights is None else ("partial" if missing else "ok")
+    known = {tier for tier, chance in appear.items() if chance}
+    blank = weights is not None and len(missing) > len(known)   # too few weights for any honest percentage
+    if weights is not None and missing:
+        result.notes.append(_unknown_note(item, missing, weights, not blank))
+    if blank:
+        appear.update(dict.fromkeys(known, None))
+        hit = None
+    elif not target_tiers & known and target_tiers & missing:
+        hit = None
+    result.weights_status = "missing" if weights is None or blank else ("partial" if missing else "ok")
     borrowed = weights.approximations.get(item.profile) if weights is not None else None
-    if borrowed:
+    if borrowed and not blank:
         result.notes.append(f"Näherung: Für diese Basis gibt es keine eigene Gewichtsseite; die Gewichte stammen "
                             f"von der allgemeinen Seite „{borrowed}“. Die feste Implicit kann den Pool leicht ändern.")
     result.missing_weights = sorted(missing)
@@ -560,15 +590,14 @@ def check(item: CraftItem, currency: str, omens=(), targets=(), weights="auto") 
     for family_id, family, tiers in _pool(item.profile):
         tier_rows = []
         for tier_id, rank, level, stats in tiers:
-            chance = appear.get(tier_id) if tier_id in appear else (None if weights is None else 0.0)
-            reason = "" if chance else reasons.get(tier_id, "")
+            chance = appear.get(tier_id) if tier_id in appear else (None if weights is None or tier_id in missing else 0.0)
+            reason = "" if chance else UNKNOWN_WEIGHT if blank and tier_id in known else reasons.get(tier_id, "")
             note = (f"Unter Mindest-Modlevel {min_level}, bleibt aber als höchstes mögliches Tier der Gruppe"
-                    if level < min_level and (chance or (chance is None and not reason)) else "")
+                    if level < min_level and (chance or (chance is None and reason in ("", UNKNOWN_WEIGHT))) else "")
             tier_rows.append(TierOutcome(tier_id, rank, level, stats,
                                          weights.get(tier_id, item.profile) if weights else None, chance, reason, note))
-        known = [row.chance for row in tier_rows if row.chance is not None]
-        family_chance = sum(known) if weights is not None else None
-        possible = any(row.chance or (row.chance is None and row.reason in ("", "Gewicht unbekannt"))
+        family_chance = tiers_chance(tier_rows) if weights is not None else None
+        possible = any(row.chance or (row.chance is None and row.reason in ("", UNKNOWN_WEIGHT))
                        for row in tier_rows)
         family_reason = "" if possible or family_chance else next((row.reason for row in tier_rows if row.reason), "")
         result.outcomes.append(FamilyOutcome(family_id, family["name"], family["group"], family["side"],

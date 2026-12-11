@@ -323,7 +323,9 @@ def overview(item, currency, omens, goal: BuildGoal, target_group=None, weights=
                 if goal.wants(row.group):
                     best = goal.best(row.group)
                     wanted += sum(t.chance or 0.0 for t in row.tiers if best is None or t.rank <= best)
-            data.unwanted = max(0.0, total - wanted)
+            # A wanted modifier without a known weight makes "anything else" unknown as well.
+            if not any(row.chance is None and goal.wants(row.group) for row in result.outcomes):
+                data.unwanted = max(0.0, total - wanted)
     if target_group:
         data.group_target = check(item, currency, omens, [target_group], weights=weights).target_chance
     return data

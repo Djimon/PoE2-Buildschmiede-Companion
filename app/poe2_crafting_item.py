@@ -25,6 +25,7 @@ LINE_TAG = re.compile(r"\s*\((?P<tag>implicit|enchant|rune|fractured|desecrated|
 INLINE_RANGE = re.compile(r"(?P<value>[+-]?\d+(?:\.\d+)?)\((?P<low>[+-]?\d+(?:\.\d+)?)[-–](?P<high>[+-]?\d+(?:\.\d+)?)\)")
 CATALOG_RANGE = re.compile(r"\((?P<low>[+-]?\d+(?:\.\d+)?)[-–](?P<high>[+-]?\d+(?:\.\d+)?)\)")
 NUMBER = r"([+-]?\d+(?:\.\d+)?)"
+SUPPLEMENT_FILE = DATA_DIR / "poe2_craft_supplement.json.gz"
 GERMAN_MARKERS = ("Gegenstandsklasse:", "Seltenheit:", "Gegenstandsstufe:")
 MAGIC_LIMIT = 1
 
@@ -83,13 +84,34 @@ class CraftItem:
         return 0
 
 
+def apply_supplement(craft, data):
+    """Add modifiers the upstream catalogue does not know yet (tools/import_poe2db_weights.py writes the file).
+
+    Tiers that left the regular pool stay in their family, so older items are still read; ``craft["gone"]``
+    tells the crafting engine to leave them out.
+    """
+    if data.get("schema") != "poe2.craft-supplement.v1":
+        raise ValueError("Ergänzung im Format poe2.craft-supplement.v1 erwartet.")
+    craft["families"].update(data["families"])
+    craft["gone"] = {}
+    for profile, change in data["profiles"].items():
+        if profile in craft["profiles"]:
+            replaced = set(change.get("replace", ()))
+            craft["profiles"][profile] = [family for family in craft["profiles"][profile] if family not in replaced] \
+                + change.get("add", [])
+            craft["gone"][profile] = set(change.get("gone", ()))
+
+
 @lru_cache(maxsize=1)
 def catalogues():
-    """(lexicon mods by id, crafting catalogue)."""
+    """(lexicon mods by id, crafting catalogue with our supplement)."""
     with gzip.open(DATA_DIR / "poe2_lexicon_catalog.json.gz", "rt", encoding="utf-8") as stream:
         mods = {row["id"]: row for row in json.load(stream)["mods"] if row}
     with gzip.open(DATA_DIR / "poe2_craft_catalog.json.gz", "rt", encoding="utf-8") as stream:
         craft = json.load(stream)
+    if SUPPLEMENT_FILE.exists():
+        with gzip.open(SUPPLEMENT_FILE, "rt", encoding="utf-8") as stream:
+            apply_supplement(craft, json.load(stream))
     return mods, craft
 
 

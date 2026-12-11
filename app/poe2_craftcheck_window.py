@@ -12,7 +12,7 @@ import threading
 import tkinter as tk
 
 from poe2_build_art import build_icon
-from poe2_craftcheck_engine import currency_options, load_weights, rules
+from poe2_craftcheck_engine import UNKNOWN_WEIGHT, currency_options, load_weights, rules, tiers_chance
 from poe2_crafting_item import ItemTextError, parse_item
 from poe2_experience import focus_detail_mode
 from poe2_crafting_view import (BuildGoal, LaterGoal, ROMAN, applicable_omens, build_fit, currency_description,
@@ -878,8 +878,8 @@ class CraftingWindow(ToolWindow):
                 continue
             best = int(rank) if rank else None
             wanted = [t for t in family.tiers if best is None or t.rank <= best]
-            chance = sum(t.chance or 0 for t in wanted) if family.chance is not None else None
-            if chance or chance is None and family.chance is None and not family.reason:
+            chance = tiers_chance(wanted) if family.chance is not None else None
+            if chance or chance is None and not family.reason:
                 rows.append((chance or 0, ("family", family, best, chance)))
             else:
                 # The family may roll, but not at the tier the build wants: say why for its best wanted tier.
@@ -930,16 +930,20 @@ class CraftingWindow(ToolWindow):
             self._family_row(inner, family, None, family.chance)
         groups = {}
         for family in (row for row in families if not row.chance):
-            groups.setdefault(family.reason or "nicht möglich", []).append(family)
+            possible = family.chance is None and not family.reason
+            groups.setdefault(f"Möglich, {UNKNOWN_WEIGHT}" if possible else family.reason or "nicht möglich",
+                              []).append(family)
         for reason, rows in groups.items():
+            possible = rows[0].chance is None and not rows[0].reason
             open_ = reason in self.open_zero
-            head = self.label(inner, f"{'▾' if open_ else '▸'}  0 %  {reason}  ({len(rows)})", self.muted(), 8,
+            head = self.label(inner, f"{'▾' if open_ else '▸'}  {'–' if possible else '0 %'}  {reason}  ({len(rows)})",
+                              self.muted(), 8,
                               anchor="w", cursor="hand2")
             head.pack(fill="x", padx=self.px(4), pady=(self.px(3), 0))
             head.bind("<Button-1>", lambda _e, reason=reason: self._toggle_zero(reason))
             if open_:
                 for family in rows:
-                    self._family_row(inner, family, None, 0.0)
+                    self._family_row(inner, family, None, None if possible else 0.0)
 
     def _toggle_zero(self, reason):
         self.open_zero ^= {reason}
@@ -989,17 +993,19 @@ class CraftingWindow(ToolWindow):
         row = tk.Frame(box, bg=theme.panel)
         row.pack(fill="x")
         zero = not chance
+        unknown = chance is None and reason in ("", UNKNOWN_WEIGHT)
         fg = self.muted() if zero or dim else theme.text
         self.label(row, rank, theme.accent, 8, width=4, anchor="w").pack(side="left")
         values = self.label(row, text, fg, 8, anchor="w")
         values.pack(side="left")
         if full:
             self.tooltip(values, full)
-        self.label(row, percent(chance) if not zero else "0 %", BAD if zero else fg, 8, width=7,
+        self.label(row, "–" if unknown else percent(chance) if not zero else "0 %",
+                   BAD if zero and not unknown else fg, 8, width=7,
                    anchor="e").pack(side="right")
         if level:
             self.label(row, level, self.muted(), 8, width=6, anchor="e").pack(side="right")
-        for text_line, color in ((reason if zero else "", BAD), (note, INFO)):
+        for text_line, color in ((reason if zero else "", self.muted() if unknown else BAD), (note, INFO)):
             if text_line:
                 self.label(box, text_line, color, 7, anchor="w", wraplength=self.px(380), justify="left").pack(
                     fill="x", padx=(self.px(30), 0))
@@ -1042,7 +1048,8 @@ class CraftingWindow(ToolWindow):
         if chance is not None:
             # Attempts only make sense when the chance is "get it"; a Divine's "keep it" is one try.
             attempts = f" · Ø {1 / chance:.1f} Versuche".replace(".", ",") if chance and not result.values else ""
-            self.label(goal_line, percent(chance) + attempts, theme.accent, 11, "bold", heading=True).pack(side="right")
+            about = "≈ " if result.weights_status == "partial" and chance else ""
+            self.label(goal_line, about + percent(chance) + attempts, theme.accent, 11, "bold", heading=True).pack(side="right")
         meta = tk.Frame(foot, bg=theme.control)
         meta.pack(fill="x", padx=self.px(10), pady=(self.px(2), self.px(5)))
         for key, status in result.rule_status.items():
@@ -1052,7 +1059,8 @@ class CraftingWindow(ToolWindow):
         source = (self.weights.source if self.weights else {}) or {}
         weights = {"ok": "vollständig", "partial": "teilweise", "missing": "keine Gewichte"}.get(result.weights_status)
         if weights:
-            self.label(meta, f"Gewichte: {source.get('name', '–')} {source.get('fetched', '')} · {weights}",
+            version = f", gesammelt in {source['gameVersion']}" if source.get("gameVersion") else ""
+            self.label(meta, f"Gewichte: {source.get('name', '–')}{version} · {weights}",
                        self.muted(), 7).pack(side="left")
         for note in result.notes:
             if note.startswith("Annahme"):
