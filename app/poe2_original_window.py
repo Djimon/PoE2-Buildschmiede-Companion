@@ -1,7 +1,7 @@
 """Bring the original overlay's own control window to the front, from the tools' process.
 
 The original (Buildschmiede Runbook, its own program) has a small window in the taskbar with the buttons
-"Runbook anzeigen | Willkommen | Optionen | Beenden" (its Tk root, usually minimised). It offers no other way in
+"Runbook anzeigen | Optionen | Willkommen | Nach Updates suchen | Runbook beenden" (its Tk root, usually minimised). It offers no other way in
 from outside: its local web interface has no route for the options, the single-instance handover only "recovers"
 the HUD, and its hotkey for the options is unset by default. So the tools restore that window (Windows only); one
 click on "Optionen" there opens the layout and theme settings. Nothing of the original is changed.
@@ -10,6 +10,11 @@ click on "Optionen" there opens the layout and theme settings. Nothing of the or
 from __future__ import annotations
 
 import os
+import tkinter as tk
+
+from ui_kit import Action, ToolWindow
+
+NOTICE_MS = 20_000
 
 
 def _title():
@@ -58,3 +63,23 @@ def show_control_window():
     user.ShowWindow(hwnd, 9)                # SW_RESTORE
     user.SetForegroundWindow(hwnd)
     return True
+
+
+class Notice(ToolWindow):
+    """A short message about the original, at the top of the main screen; goes on its own or with ✕."""
+
+    def __init__(self, app, message):
+        super().__init__(app)
+        self.message = message
+
+    def show(self):
+        self.redraw()
+        self.place_top_center(120)
+        self.win.after(NOTICE_MS, self.close)
+
+    def build(self):
+        style = self.style
+        outer = self.frame()
+        self.titlebar(outer, title="Original-Overlay", actions=[Action("✕", self.close)], line=False)
+        tk.Label(outer, text=self.message, fg=style.text, bg=style.panel, font=style.font(10), justify="left",
+                 anchor="w", wraplength=self.px(420), padx=self.px(10), pady=self.px(8)).pack(fill="x")

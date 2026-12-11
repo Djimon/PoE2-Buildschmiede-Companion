@@ -9,6 +9,8 @@ Diese Variante bringt eigene Werkzeuge als **eigenes Programm** mit. Das Origina
 
 Das Original startet wie bisher über seinen eigenen Starter oder über das Zahnrad der Werkzeuge.
 
+**Hinweis zu v.1.0.1 unter Windows:** Im Original fehlt die Datei `app/plattform/windows_shell.py`, sein eigener Starter bricht deshalb ab. Über das Zahnrad der Werkzeuge startet es mit einem Ersatz, nur ohne Tray-Symbol und Sprungliste. Beenden geht über sein Fenster in der Taskleiste. Sobald ein Update die Datei mitbringt, wird wieder die echte genommen.
+
 ## Was die Werkzeuge können
 
 | Werkzeug | Bedienung |

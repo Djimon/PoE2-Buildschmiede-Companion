@@ -26,11 +26,14 @@ from types import SimpleNamespace
 import tkinter as tk
 import tkinter.font as tkfont
 
+import poe2_windows_shell_stand_in
+
 APP_DIR = Path(__file__).resolve().parent
 NAME = "Runbook Werkzeuge"
 PREFS_FILE = "poe2_werkzeuge.json"
 ORIGINAL_PREFS = "poe2_hud_preferences.json"   # the original's options: design and language come from there
 ORIGINAL_POLL_MS = 1500
+START_WATCH_S = 20                      # how long a just started original is watched for a failed start
 LOCK_PORT = 47_917                      # one instance: a second start just ends
 ORIGINAL_SCRIPT = APP_DIR / "poe2_standalone_overlay.py"
 
@@ -42,6 +45,8 @@ HOTKEYS = {
 }
 # The crafting window names its views by the original's hotkey slots; map them onto ours.
 SLOT_ACTIONS = {99: "crafting", 98: "fit", 97: "playtime"}
+# Upstream v.1.0.1 lacks a file its Windows part imports: see there. The original is then started through it, too.
+WINDOWS_SHELL_MISSING = poe2_windows_shell_stand_in.install()
 
 
 def key_bindings(keys):
@@ -201,6 +206,7 @@ class OriginalOverlay:
     def __init__(self, app):
         self.app = app
         self.process = None
+        self.notice = None
 
     def running(self):
         return self.process is not None and self.process.poll() is None
@@ -210,11 +216,35 @@ class OriginalOverlay:
             return
         python = Path(sys.executable)
         windowed = python.with_name("pythonw.exe")
-        command = [str(windowed if windowed.is_file() else python), "-E", "-B", str(ORIGINAL_SCRIPT)]
+        script = poe2_windows_shell_stand_in.__file__ if WINDOWS_SHELL_MISSING else ORIGINAL_SCRIPT
+        command = [str(windowed if windowed.is_file() else python), "-E", "-B", str(script)]
         try:
             self.process = subprocess.Popen(command, cwd=str(APP_DIR))
-        except OSError:
+        except OSError as error:
             logging.exception("Original-Overlay konnte nicht starten.")
+            self.failed(error)
+            return
+        self._watch_start(self.process, START_WATCH_S)
+
+    def _watch_start(self, process, left):
+        """The original runs without a console: if it dies while starting, say so instead of nothing."""
+        if process is not self.process or left <= 0:        # stopped from here, or it runs
+            return
+        code = process.poll()
+        if code is None:
+            self.app.root.after(1000, lambda: self._watch_start(process, left - 1))
+        elif code:                                          # 0: it handed over to one already running
+            self.failed(f"beendet mit Code {code}")
+
+    def failed(self, reason):
+        from poe2_original_window import Notice
+        from poe2_overlay_version import BUILD_LABEL
+        logging.warning("Original-Overlay %s startet nicht: %s", BUILD_LABEL, reason)
+        if self.notice is not None:
+            self.notice.close()
+        self.notice = Notice(self.app, f"Das Original ({BUILD_LABEL}) startet nicht: {reason}. "
+                                       "Die Werkzeuge laufen ohne es weiter.")
+        self.notice.show()
 
     def stop(self):
         if self.running():

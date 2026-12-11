@@ -1,5 +1,7 @@
+import subprocess
 import sys
 import tempfile
+import textwrap
 import tkinter as tk
 import unittest
 from pathlib import Path
@@ -64,7 +66,7 @@ class ToolsAppTest(unittest.TestCase):
         self.app.prefs.pop("example_builds", None)
         self.assertIsNone(self.app.builds.current_build())               # nothing pre-chosen, no example
         self.assertTrue(all(key in self.app.builds.own for key, _ in self.app.builds.options()))   # examples off
-        self.app.prefs["build"] = "varashta-archon"
+        self.app.prefs["build"] = "editor-guide-898"
         self.assertIsNone(self.app.builds.current_build())               # an example counts only while shown
         self.app.prefs.pop("build")
         item = parse_item((Path(__file__).parent / "fixtures" / "rare_boots_en.txt").read_text(encoding="utf-8"))
@@ -88,6 +90,50 @@ class ToolsAppTest(unittest.TestCase):
         self.assertEqual(options[0][0], key)                              # your own builds come first
         self.assertFalse(options[0][1].startswith("Beispiel"))
 
+    def test_the_original_is_started_through_the_stand_in_only_while_the_file_is_missing(self):
+        from unittest import mock
+        for missing, script in ((True, "poe2_windows_shell_stand_in.py"), (False, "poe2_standalone_overlay.py")):
+            original = werkzeuge.OriginalOverlay(self.app)
+            with mock.patch.object(werkzeuge, "WINDOWS_SHELL_MISSING", missing), \
+                    mock.patch.object(werkzeuge.subprocess, "Popen") as popen:
+                popen.return_value.poll.return_value = None
+                original.start()
+                self.assertEqual(Path(popen.call_args.args[0][-1]).name, script)
+                original.process = None                               # the watch over the start ends
+
+    def test_a_failed_start_of_the_original_is_said(self):
+        from unittest import mock
+        from types import SimpleNamespace
+        from poe2_original_window import Notice
+        original = werkzeuge.OriginalOverlay(self.app)
+        with mock.patch.object(Notice, "show", lambda notice: notice.redraw()):
+            for code, said in ((0, False), (1, True)):
+                original.process = SimpleNamespace(poll=lambda code=code: code)
+                original._watch_start(original.process, 5)
+                self.assertEqual(original.notice is not None, said)
+        self.assertTrue(any("startet nicht" in label.cget("text") for label in labels(original.notice.win)))
+        original.notice.close()
+
+    @unittest.skipUnless(werkzeuge.WINDOWS_SHELL_MISSING, "the original ships the file")
+    def test_the_original_loads_with_the_stand_in(self):
+        """In a process of its own, as the starter runs it, up to the point where it would open its window."""
+        code = textwrap.dedent("""
+            import runpy, sys
+            import poe2_windows_shell_stand_in as stand_in
+            assert stand_in.install()
+            from plattform import windows
+            commands = windows.CommandEvents()
+            assert not list(commands.requested())
+            commands.close()
+            windows.TrayIcon(None, "runbook.ico", "Runbook", print, print).close()
+            windows.set_jump_list("id", (), None)
+            script = runpy.run_path(str(stand_in.ORIGINAL_SCRIPT), run_name="original")
+            assert callable(script["main"]) and script["StandaloneOverlay"]
+            """)
+        done = subprocess.run([sys.executable, "-E", "-B", "-c", "import sys; sys.path.insert(0, sys.argv[1])\n" + code,
+                               str(werkzeuge.APP_DIR)], cwd=werkzeuge.APP_DIR, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_settings_are_the_tools_own(self):
         self.app.save_preferences(original_overlay=False, bonus_hint=True)
         saved = werkzeuge.ToolsApp._read(Path(self.folder.name) / werkzeuge.PREFS_FILE)
@@ -97,8 +143,8 @@ class ToolsAppTest(unittest.TestCase):
         from poe2_crafting_item import parse_item
         from poe2_craftcheck_window import CraftingWindow
         item = parse_item((Path(__file__).parent / "fixtures" / "rare_boots_en.txt").read_text(encoding="utf-8"))
-        self.app.save_preferences(build="varashta-archon", example_builds=True)   # an example, switched on
-        self.assertEqual(self.app.builds.current_build()["id"], "varashta-archon")
+        self.app.save_preferences(build="editor-guide-898", example_builds=True)   # an example, switched on
+        self.assertEqual(self.app.builds.current_build()["id"], "editor-guide-898")
         window = CraftingWindow(self.app)
         window.view = "fit"
         window.item, window.message = item, ""
