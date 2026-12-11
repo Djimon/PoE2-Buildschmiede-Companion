@@ -19,7 +19,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
 
-from poe2_crafting_engine import Weights, _pool, check, currency_options  # noqa: E402
+from poe2_craftcheck_engine import Weights, _pool, check, currency_options  # noqa: E402
 from poe2_crafting_item import ItemTextError, parse_item  # noqa: E402
 from poe2_item_capture import capture_item  # noqa: E402
 from poe2_crafting_view import BuildGoal, goal_from_gear, overview  # noqa: E402
@@ -311,7 +311,7 @@ class NewCurrencyTests(unittest.TestCase):
     def test_regal_stages_carry_minimum_levels(self):
         currencies = {key for key, *_ in currency_options(self.mask)}
         self.assertTrue({"greater_regal", "perfect_regal", "alchemy", "fracturing"} <= currencies)
-        from poe2_crafting_engine import rules
+        from poe2_craftcheck_engine import rules
         self.assertEqual(rules()["currencies"]["greater_regal"]["minModLevel"], 35)
         self.assertEqual(rules()["currencies"]["perfect_regal"]["minModLevel"], 50)
 

@@ -59,7 +59,7 @@ class ToolsAppTest(unittest.TestCase):
 
     def test_no_build_is_chosen_until_you_choose_and_the_window_explains(self):
         from poe2_crafting_item import parse_item
-        from poe2_crafting_window import CraftingWindow
+        from poe2_craftcheck_window import CraftingWindow
         self.app.prefs.pop("build", None)
         self.app.prefs.pop("example_builds", None)
         self.assertIsNone(self.app.builds.current_build())               # nothing pre-chosen, no example
@@ -95,7 +95,7 @@ class ToolsAppTest(unittest.TestCase):
 
     def test_crafting_and_fit_window_with_the_phase_search(self):
         from poe2_crafting_item import parse_item
-        from poe2_crafting_window import CraftingWindow
+        from poe2_craftcheck_window import CraftingWindow
         item = parse_item((Path(__file__).parent / "fixtures" / "rare_boots_en.txt").read_text(encoding="utf-8"))
         self.app.save_preferences(build="varashta-archon", example_builds=True)   # an example, switched on
         self.assertEqual(self.app.builds.current_build()["id"], "varashta-archon")

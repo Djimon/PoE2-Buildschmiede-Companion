@@ -18,7 +18,7 @@ from pathlib import Path
 import sys
 import time
 
-from poe2_crafting_engine import check, currency_options, load_weights, omen_options
+from poe2_craftcheck_engine import check, currency_options, load_weights, omen_options
 from poe2_crafting_item import ItemTextError, parse_item
 from poe2_item_capture import WindowsClipboard, capture_item
 

@@ -12,7 +12,7 @@ import threading
 import tkinter as tk
 
 from poe2_build_art import build_icon
-from poe2_crafting_engine import currency_options, load_weights, rules
+from poe2_craftcheck_engine import currency_options, load_weights, rules
 from poe2_crafting_item import ItemTextError, parse_item
 from poe2_experience import focus_detail_mode
 from poe2_crafting_view import (BuildGoal, LaterGoal, ROMAN, applicable_omens, build_fit, currency_description,

@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-from poe2_crafting_engine import check, omen_options, rules
+from poe2_craftcheck_engine import check, omen_options, rules
 from poe2_crafting_item import CraftItem, catalogues, profile_tiers
 
 STAGE_PREFIXES = ("greater_", "perfect_")

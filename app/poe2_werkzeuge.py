@@ -455,7 +455,7 @@ class ToolsApp:
     def hotkey(self, action):
         if action in ("crafting", "fit"):
             if self.crafting_check is None:
-                from poe2_crafting_window import CraftingCheck
+                from poe2_craftcheck_window import CraftingCheck
                 self.crafting_check = CraftingCheck(self)
             self.crafting_check.trigger("craft" if action == "crafting" else "fit")
         elif action == "playtime" and self.playtime_timers is not None:
