@@ -8,10 +8,12 @@ from tkinter import font as tkfont, ttk
 from poe2_affix_catalog import AffixFilters, CATEGORIES, WEAPONS, _item_in, search
 from poe2_build_art import build_icon, item_art_ref
 from poe2_build_items import SECTIONS, item_card, item_rarity, rarity_color, render_item_card
-from poe2_build_loadout import SLOTS, slot_label
+from poe2_build_loadout import CHARM_SLOTS, SLOTS, slot_label
 from poe2_lexicon import base_items, catalogue, public_stats
 from poe2_overlay_controls import AutoHideScrollbar
 from poe2_overlay_lookup import search_text
+from poe2_overlay_theme_art import theme_family
+from poe2_preview import affix_label, release_affixes
 
 
 SILHOUETTES = {
@@ -170,6 +172,17 @@ def _modifier_matches(slot, gear, language, query):
     return list(seen.items())
 
 
+def _wish_matches(query):
+    """Announced 1.0 affixes for the Build Editor's wish list, by text, name, base or game ID."""
+    words = search_text(query).split()
+    rows = []
+    for ident, row in release_affixes().items():
+        index = search_text(" ".join((ident, row["name"], *row["lines"], *row["bases"], row.get("gameId") or "")))
+        if all(word in index for word in words):
+            rows.append((ident, affix_label(ident, row)))
+    return rows[:12]
+
+
 class Suggestions:
     """An anchored, keyboard-accessible list that leaves focus in the search field."""
 
@@ -229,6 +242,7 @@ class Suggestions:
         top.withdraw()
         top.overrideredirect(True)
         top.transient(entry.winfo_toplevel())
+        top.attributes("-topmost", True)  # in front of the HUD and the game, like every popup
         top.configure(bg=self.theme.accent)
         box = self.box = tk.Listbox(top, exportselection=False, activestyle="none",
                                     height=min(5, len(self.rows)) or 1, relief="flat", bd=0, highlightthickness=0,
@@ -377,16 +391,17 @@ class BuildImportInventoryMixin:
         self.belt_grid.pack(fill="x")
         self.extra_heading = ttk.Label(left, text=self.text("Juwelen & weitere Plätze", "Jewels & other slots"))
         self.extra_grid = tk.Frame(left, bg=theme.panel)
-        self.tile_font = tkfont.Font(root=page, family=self.app.ui_family, size=9)
+        self.tile_font = tkfont.Font(root=page, family=theme_family(self.app), size=9)
         self.compact_width = page.winfo_pixels("270p")
         self.tile_width = 0
         self.slot_buttons = {}
         self.gear_grid.bind("<Configure>", self._arrange_slots)
         self.jewel_button = ttk.Button(left, text=self.text("+ Juwelenslot", "+ Jewel socket"), command=self.add_jewel)
         self.jewel_button.pack(anchor="w", pady=6)
+        self._make_wishes(left)
 
         right = self.inspector.body
-        self.slot_title = tk.Label(right, anchor="w", bg=theme.panel, fg=theme.accent, font=(self.app.ui_family, 13, "bold"))
+        self.slot_title = tk.Label(right, anchor="w", bg=theme.panel, fg=theme.accent, font=(theme_family(self.app, heading=True), 13, "bold"))
         self.slot_title.pack(fill="x")
         ttk.Label(right, text=self.text("Gegenstand suchen", "Search items")).pack(anchor="w", pady=(5, 0))
         searchbar = ttk.Frame(right)
@@ -425,6 +440,61 @@ class BuildImportInventoryMixin:
         self.mod_text.trace_add("write", self._edit_target)
         self.item_preview = tk.Frame(right, bg=theme.panel)
         self.item_preview.pack(fill="x", pady=(3, 0))
+
+    def _make_wishes(self, parent):
+        """The Build Editor's "Wunschmods für 1.0": catalogue IDs in setup.wishAffixes, shown for 1.0 setups."""
+        theme = self.theme
+        frame = self.wish_frame = tk.Frame(parent, bg=theme.panel)
+        ttk.Label(frame, text=self.text("Wunschmods für 1.0", "1.0 desired modifiers")).pack(anchor="w", pady=(8, 2))
+        self.wish_entry = ttk.Entry(frame)
+        self.wish_entry.pack(fill="x")
+        self.wish_suggestions = Suggestions(self.wish_entry, theme, _wish_matches, self._add_wish,
+            self.text("Kein angekündigter 1.0-Affix.", "No announced 1.0 affix."),
+            hint=self.text("Mit Klick oder ↑ ↓ und Enter vormerken.", "Click or use ↑ ↓ and Enter to add."))
+        self.wish_rows = tk.Frame(frame, bg=theme.panel)
+        self.wish_rows.pack(fill="x", pady=(4, 0))
+
+    def _wishes(self):
+        wishes = self.setup.get("wishAffixes")
+        return wishes if isinstance(wishes, list) else []
+
+    def refresh_wishes(self):
+        wishes = self._wishes()
+        # As in the Build Editor, a build for 1.0 (targetPatch, else treeVersion) lists wished affixes.
+        patch = str(self.setup.get("targetPatch") or self.setup.get("treeVersion") or "")
+        if not wishes and not (patch.startswith("1.") and release_affixes()):
+            self.wish_frame.pack_forget()
+            return
+        self.wish_frame.pack(fill="x", after=self.jewel_button)
+        for child in self.wish_rows.winfo_children():
+            child.destroy()
+        theme, known = self.theme, release_affixes()
+        for ident in wishes:
+            row = tk.Frame(self.wish_rows, bg=theme.panel)
+            row.pack(fill="x", pady=1)
+            ttk.Button(row, text="×", width=2, command=lambda ident=ident: self._remove_wish(ident)).pack(side="right")
+            text = affix_label(ident)
+            # Kept as the website wrote it: an ID the Runbook does not know yet stays in the build.
+            if ident not in known:
+                text += self.text(" · nicht im Runbook-Katalog", " · not in the Runbook catalogue")
+            elif known[ident].get("open"):
+                text += self.text(" · 1.0-Daten offen", " · 1.0 data pending")
+            label = tk.Label(row, text=text, anchor="w", justify="left", bg=theme.panel, fg=theme.text, width=1)
+            label.pack(side="left", fill="x", expand=True)
+            label.bind("<Configure>", lambda e: e.widget.configure(wraplength=max(1, e.width - 4)))
+        if not wishes:
+            tk.Label(self.wish_rows, text=self.text("Noch keine Wunschmods.", "No desired modifiers yet."),
+                     anchor="w", bg=theme.panel, fg=theme.text).pack(fill="x")
+
+    def _add_wish(self, ident):
+        self.wish_entry.delete(0, "end")
+        if ident not in (wishes := self._wishes()):
+            self.setup["wishAffixes"] = [*wishes, ident]
+        self.refresh_wishes()
+
+    def _remove_wish(self, ident):
+        self.setup["wishAffixes"] = [key for key in self._wishes() if key != ident]
+        self.refresh_wishes()
 
     def _open_catalogue(self, *, bases=False):
         from poe2_build_import_interface_crafting import BaseCatalogue
@@ -601,7 +671,7 @@ class BuildImportInventoryMixin:
         core = [key + self.weapon_set if key in ("main", "off") else key for key in EQUIPMENT]
         extra = [key for key in self.slots if key not in core and _slot_kind(key) not in ("main", "off")]
         # Life and mana flank the charms, as on the equipment screen.
-        order = ("flask1", "lifeFlask", "charm1", "charm2", "charm3", "flask2", "manaFlask")
+        order = ("flask1", "lifeFlask", *(f"charm{index}" for index in range(1, CHARM_SLOTS + 1)), "flask2", "manaFlask")
         self.belt_slots = [key for key in order if key in extra]
         self.extra_slots = [key for key in extra if key not in self.belt_slots]
         if self.extra_slots:
@@ -693,6 +763,7 @@ class BuildImportInventoryMixin:
             self.weapon_set = self.gear_slot[-1]
         self._draw_tiles()
         self.show_slot()
+        self.refresh_wishes()
 
     def show_slot(self):
         self.item_suggestions.close()
@@ -726,7 +797,7 @@ class BuildImportInventoryMixin:
         if _name(item) or item.get("sourceText") or item.get("mods"):
             card = item_card(item, self.language)
             render_item_card(self.item_preview, card, self.theme,
-                             font=lambda size, weight: (self.app.ui_family, size, weight),
+                             font=lambda size, weight: (theme_family(self.app), size, weight),
                              gear=item, language=self.language, app=self.app).pack(fill="x")
         else:
             tk.Label(self.item_preview, text=self.text("Platz frei. Suche eine Basis oder einen einzigartigen Gegenstand.",

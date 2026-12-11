@@ -24,6 +24,7 @@ KRUTOG = "route:a4-volcanic"
 DIAMORA = "route:a4-singing"
 PRISONER = "route:a4-solitary"
 HINEKORA_REWARD = "route:a4-hinekora-points"
+SAIL_TO_ORIATH = "run:a4-sail-oriath"
 
 RETURN_TO_KINGSMARCH = step(
     "Kehre nach Königsmark zurück.",
@@ -127,10 +128,12 @@ def _kingsmarch(checked, recent):
             leaves_area=True,
         )
     elif checked.get(TAVAKAI):
+        # 1.0 client, quest "The Search": the Hooded One, then Makoru sails to Oriath (Act 5).
         onward = step(
-            "Prüfe am Steg und im Aufgabenbuch, welche Ziele noch offen sind.",
-            "Prüfe am Steg und im Quest Log, welche Ziele noch offen sind.",
-            "Check the docks and your Quest Log for any remaining objectives.",
+            "Sprich mit dem Verhüllten und danach mit Makoru, um nach Oriath zu segeln.",
+            "Sprich mit dem Hooded One und danach mit Makoru, um nach Oriath zu segeln.",
+            "Speak to the Hooded One, then to Makoru to set sail for Oriath.",
+            check=SAIL_TO_ORIATH, to="Oriath Harbour",
         )
     else:
         onward = ISLAND_CHOICE

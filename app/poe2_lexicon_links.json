@@ -1,0 +1,19 @@
+{
+  "schema": "buildschmiede.lexicon-links.v1",
+  "checked": "2026-12-09",
+  "note": "PoE2DB names item pages after the English item name: spaces become underscores, apostrophes and commas drop out. Only the exceptions to that rule are listed here. tools/check_lexicon_links.py checks every item page against PoE2DB.",
+  "poe2dbPages": {
+    "Shrine Sceptre (Purity of Cold)": "Shrine_Sceptre",
+    "Shrine Sceptre (Purity of Fire)": "Shrine_Sceptre",
+    "Shrine Sceptre (Purity of Lighting)": "Shrine_Sceptre"
+  },
+  "withoutPoe2dbPage": [
+    "Forbidden Gaze",
+    "Guiding Palm",
+    "Rune of Liberation"
+  ],
+  "overviewPages": [
+    "poe2dat.com",
+    "poe2db.tw/Currency_Exchange"
+  ]
+}

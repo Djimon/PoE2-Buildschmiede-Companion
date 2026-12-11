@@ -14,8 +14,10 @@ SLOT_LABELS = {
     "ring2": ("Ring II", "Ring II"), "boots": ("Stiefel", "Boots"),
     "flask1": ("Fläschchen I", "Flask I"), "flask2": ("Fläschchen II", "Flask II"),
     "charm1": ("Phiole I", "Charm I"), "charm2": ("Phiole II", "Charm II"), "charm3": ("Phiole III", "Charm III"),
+    "charm4": ("Phiole IV", "Charm IV"), "charm5": ("Phiole V", "Charm V"), "charm6": ("Phiole VI", "Charm VI"),
 }
 SLOTS = tuple(SLOT_LABELS)
+CHARM_SLOTS = 6  # 1.0: belts grant up to six charm slots
 EDITOR_PHASE_PATHS = {"main": "main", "I": "weaponSet1", "II": "weaponSet2", "asc": "ascendancy"}
 CATALOGUES = {"skill": "skills", "support": "supports", "item": "items", "passive": "nodes"}
 
@@ -101,19 +103,62 @@ def _asset_index(kind):
     # Keep this dependency lazy so content validation can use the wire constants.
     from poe2_lexicon import catalogue
     from poe2_overlay_lookup import search_text
+    from poe2_preview import preview_assets
 
-    data = catalogue().get(CATALOGUES[kind], {})
+    full = catalogue()
+    data = full.get(CATALOGUES[kind], {})
     rows = ((_text(row.get("id")) or row["name"], row) for row in data) if kind == "item" else data.items()
-    ids, aliases = {}, {}
+    ids, aliases, ascendancy_aliases = {}, {}, {}
     for ident, row in rows:
         for key in {ident, row.get("gameId")} - {None, ""}:
             ids[key] = None if key in ids else (ident, row)
         names = _sequence(row.get("aliases"))
         if not row.get("variantLabel"):
             names = (row.get("name"), row.get("de"), *names)
+        # A node name the main tree shares with an ascendancy node means the main tree's node (Marked for Death).
+        named = ascendancy_aliases if kind == "passive" and row.get("class") else aliases
         for key in {search_text(name) for name in names if isinstance(name, str) and name} - {""}:
-            aliases[key] = None if key in aliases else (ident, row)
+            named[key] = None if key in named else (ident, row)
+    aliases = {**ascendancy_aliases, **aliases}
+    if kind == "item":
+        from poe2_lexicon import website_bases
+
+        # Build data names bases by the website's keys: a key wins over a 1.0 name another base now carries.
+        for key, row in website_bases().items():
+            match = (_text(row.get("id")) or row["name"], row)
+            ids[key] = match
+            aliases[search_text(key)] = match
+    if kind == "passive":
+        # A build from the website's 1.0 tree names revealed nodes by the website's IDs.
+        for alias, ident in full.get("plannerTree", {}).get("websiteIds", {}).items():
+            if ident in data:
+                ids.setdefault(alias, (ident, data[ident]))
+    if CATALOGUES[kind] in ("skills", "supports"):
+        # The Build Editor names 1.0 gems by the release catalogue's IDs. Since the client import the catalogue holds
+        # them under the game's keys: every release ID and alias ID leads there by the gem's English name.
+        from poe2_preview import name_key, release_gems
+
+        by_name = {name_key(row.get("name")): (ident, row) for ident, row in data.items() if row.get("name")}
+        releases = release_gems()
+        for release_id, release in releases.items():
+            if release.get("kind") != kind:
+                continue
+            main = releases.get(release.get("canonicalId"), release)
+            if match := by_name.get(name_key(main.get("name"))):
+                ids.setdefault(release_id, match)
+    # 1.0 previews under the website's IDs fill gaps only: a catalogue ID or name keeps its own match.
+    for ident, row in preview_assets(full, kind).items():
+        for key in {ident, *_sequence(row.get("aliasIds"))} - {""}:
+            ids.setdefault(key, (ident, row))
+        if key := search_text(row.get("name") or ""):
+            aliases.setdefault(key, (ident, row))
     return ids, aliases
+
+
+def warm_asset_indexes():
+    """Build the name indexes that build guides use, so the first search does not wait for them."""
+    for kind in CATALOGUES:
+        _asset_index(kind)
 
 
 def resolve_asset(kind, ref, language):

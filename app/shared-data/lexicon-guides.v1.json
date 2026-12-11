@@ -174,8 +174,7 @@
   ],
   "terms": {
     "cooldown-recovery-rate": [
-      "swap",
-      "stages"
+      "swap"
     ],
     "amulet": [
       "amulet-life",
@@ -207,12 +206,10 @@
       "chaos-ascendancy"
     ],
     "fork": [
-      "twister-gear",
-      "stages"
+      "twister-gear"
     ],
     "split": [
-      "twister-gear",
-      "stages"
+      "twister-gear"
     ],
     "orb-of-augmentation": [
       "craft",
@@ -228,8 +225,7 @@
       "filter-gear"
     ],
     "barya": [
-      "sekhemas",
-      "stages"
+      "sekhemas"
     ],
     "ailments": [
       "defence-boss",
@@ -240,8 +236,7 @@
       "defence-boss"
     ],
     "bidding": [
-      "djinn-skills",
-      "stages"
+      "djinn-skills"
     ],
     "lightning": [
       "defence",
@@ -265,8 +260,7 @@
       "twister-gear"
     ],
     "critical-damage-bonus": [
-      "defence",
-      "stages"
+      "defence"
     ],
     "well": [
       "controls",
@@ -294,9 +288,6 @@
     "chaos-resistance": [
       "chaos-res"
     ],
-    "combo": [
-      "stages"
-    ],
     "command": [
       "djinn-skills",
       "swap"
@@ -318,8 +309,7 @@
       "djinn-gear"
     ],
     "pierce": [
-      "bow-levels",
-      "stages"
+      "bow-levels"
     ],
     "penetration": [
       "defence",
@@ -340,9 +330,6 @@
       "ring-all-res",
       "amulet-all-res",
       "defence-boss"
-    ],
-    "power-charges": [
-      "stages"
     ],
     "energy-shield": [
       "body-es",
@@ -500,15 +487,12 @@
       "bases"
     ],
     "mana": [
-      "stages",
       "swap"
     ],
     "mana-flask": [
-      "stages",
       "gear-check"
     ],
     "mana-leech": [
-      "stages",
       "gear-check"
     ],
     "modifier": [
@@ -516,8 +500,7 @@
       "filters"
     ],
     "muster": [
-      "djinn-skills",
-      "stages"
+      "djinn-skills"
     ],
     "normal": [
       "bases",
@@ -545,7 +528,6 @@
       "atlas"
     ],
     "gemcutter-s-prism": [
-      "stages",
       "swap"
     ],
     "projectile": [
@@ -567,8 +549,7 @@
       "filter-gear"
     ],
     "frenzy-charges": [
-      "twister-gear",
-      "stages"
+      "twister-gear"
     ],
     "reservation": [
       "djinn-gear",
@@ -608,8 +589,7 @@
       "defence"
     ],
     "debuff": [
-      "defence-boss",
-      "stages"
+      "defence-boss"
     ],
     "rare": [
       "craft",
@@ -658,7 +638,6 @@
       "tactician-gear"
     ],
     "buff": [
-      "stages",
       "swap"
     ],
     "suffix": [
@@ -669,9 +648,6 @@
     "talisman": [
       "bases",
       "buy"
-    ],
-    "culling-strike": [
-      "stages"
     ],
     "accuracy-rating": [
       "defence"
@@ -725,12 +701,10 @@
       "buy"
     ],
     "chain": [
-      "twister-gear",
-      "stages"
+      "twister-gear"
     ],
     "maim": [
-      "defence",
-      "stages"
+      "defence"
     ],
     "weapon-set-1": [
       "swap",
@@ -754,7 +728,6 @@
       "chaos-res"
     ],
     "endurance-charges": [
-      "stages",
       "defence"
     ],
     "spirit": [
@@ -770,8 +743,7 @@
     ],
     "cast-speed": [
       "wand-cast",
-      "staff-speed",
-      "stages"
+      "staff-speed"
     ],
     "spell-damage": [
       "wand-spell",
@@ -1012,9 +984,9 @@
     },
     "stages": {
       "label": {
-        "de": "Die Phase ist eine Checkliste",
-        "en": "A stage is a checklist",
-        "hybrid": "Die Phase ist eine Checkliste"
+        "de": "Build-Checkliste",
+        "en": "Build checklist",
+        "hybrid": "Build-Checkliste"
       },
       "url": "/grundlagen/buildwechsel-fehler/#guide-build-checklist"
     },

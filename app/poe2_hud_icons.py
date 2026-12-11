@@ -2,7 +2,7 @@
 
 from base64 import b64encode
 from functools import lru_cache
-from math import ceil, cos, hypot, pi, sin
+from math import ceil, cos, hypot, pi, radians, sin
 from struct import pack
 from tkinter import PhotoImage
 from zlib import compress, crc32
@@ -10,6 +10,12 @@ from zlib import compress, crc32
 
 def ring(x, y, radius):
     return tuple((x + radius * cos(i * pi / 8), y + radius * sin(i * pi / 8)) for i in range(17))
+
+
+def arc(x, y, radius, start, end, steps=14):
+    """Points of a circle arc; angles in degrees, clockwise from the right on the screen."""
+    return tuple((x + radius * cos(radians(start + (end - start) * i / steps)),
+                  y + radius * sin(radians(start + (end - start) * i / steps))) for i in range(steps + 1))
 
 
 SHAPES = {
@@ -49,6 +55,7 @@ SHAPES = {
     "trash": (((4, 7), (20, 7)), ((9, 7), (9, 4), (15, 4), (15, 7)),
               ((6, 7), (7, 20), (17, 20), (18, 7)), ((10, 10), (10, 17)), ((14, 10), (14, 17))),
     "close": (((6, 6), (18, 18)), ((6, 18), (18, 6))),
+    "power": (arc(12, 13, 8, -55, 235), ((12, 3), (12, 12))),
     "external": (((11, 5), (5, 5), (5, 20), (20, 20), (20, 14)),
                  ((12, 12), (20, 4)), ((13, 4), (20, 4), (20, 11))),
     "quest": (

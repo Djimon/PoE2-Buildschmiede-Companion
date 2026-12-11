@@ -201,10 +201,12 @@ def pob_plan(raw, name=""):
     build = new_plan(name or f"{asc if asc and asc != 'None' else class_name or 'PoB2'} · Level {level}")
     build.update(id="pob2-" + hashlib.sha256(raw).hexdigest()[:24], className=class_name,
                  ascendancy=asc if asc != "None" else "", sourceLevel=level, importFormat="pob2-active")
-    items = {}
+    items, weapon_set = {}, 1
     if (element := root.find("Items")) is not None:
         items = {item.get("id"): gear for item in element.findall("Item") if item.get("id") and (gear := _pob_item(item))}
-        for slot in _selected(element, "ItemSet", "activeItemSet").findall("Slot"):
+        active_items = _selected(element, "ItemSet", "activeItemSet")
+        weapon_set = 2 if active_items.get("useSecondWeaponSet") == "true" else 1
+        for slot in active_items.findall("Slot"):
             if (gear := items.get(slot.get("itemId"))) and (key := slot.get("name")):
                 build["gear"][POB_SLOTS.get(key, key)] = {**gear, **({"goal": slot.get("note")} if slot.get("note") else {})}
     if (element := root.find("Skills")) is not None:
@@ -216,4 +218,22 @@ def pob_plan(raw, name=""):
         _pob_tree(build, spec, items)
     if notes := (root.findtext("Notes") or "").strip():
         build["guideIntro"] = re.sub(r"\^(?:x[\da-fA-F]{6}|\d)", "", notes)
+    build["blueprintPlan"] = {"weaponSet": weapon_set, "calculation": _pob_calculation(root, info)}
     return build
+
+
+def _pob_calculation(root, info):
+    """Character level and campaign penalty of the PoB build for the Rechenkern, as build-import.js reads them."""
+    calculation = {}
+    level = info.get("level") or ""
+    if re.fullmatch(r"[0-9]{1,9}", level) and 0 < int(level) <= 100:
+        calculation["level"] = int(level)
+    # PoB2 uses -60 when the active configuration does not override the resistance penalty.
+    config = root.find("Config")
+    chosen = _selected(config, "ConfigSet", "activeConfigSet") if config is not None else None
+    entry = next((node for node in (chosen.findall("Input") if chosen is not None else ())
+                  if node.get("name") == "resistancePenalty"), None)
+    penalty = entry.get("number", "") if entry is not None else "-60"
+    if re.fullmatch(r"0|-[1-6]0", penalty):
+        calculation["penalty"] = int(penalty)
+    return calculation

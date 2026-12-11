@@ -14,7 +14,7 @@ from poe2_lexicon import (AFFIX_SIDES, CURRENCY_FAMILIES, FEATURED_TRADE_ITEMS, 
                           ITEM_KINDS, LINEAGE_GEM_LABELS, MECHANICS_LABELS, NODE_KINDS, TOPICS,
                           affix_applies, affix_rows, affix_weight_rule, bundled_lexicon, catalogue,
                           gem_tags, german_stat_translations, is_lineage_support, league_guides, lexicon_item_available, lineage_sources,
-                          node_rows, profile_rows, public_name, public_stats)
+                          entry_status_scopes, node_rows, profile_rows, public_name, public_stats)
 from poe2_r18_features import BASE_DIR, GUIDE, localized, read_json
 from poe2_respec import RESPEC
 from poe2_website_content import localized_text
@@ -181,6 +181,12 @@ SEARCH_SCOPES = {
     "ritual": (),
     "expedition": (),
     "temple": ("tempel", "atziri", "atziri's temple", "atziris tempel"),
+    # 1.0 status of Lexicon entries, as their patch badge shows it.
+    "verified": ("geprüft", "geprueft", "bestätigt", "bestaetigt"),
+    "announced": ("angekündigt", "angekuendigt", "ankündigung", "announcement"),
+    "review": ("in review", "in prüfung", "inprüfung", "in pruefung", "prüfung"),
+    "legacy": (),
+    "patch": ("patchnotes", "patch notes", "vorschau", "preview"),
 }
 CURRENCY_SCOPES = {
     "Abyss": "abyss", "Breach": "breach", "Delirium": "delirium", "Essences": "essence",
@@ -302,10 +308,35 @@ CONSTRUCT_STATUS = {
 }
 
 
+class _CombiningMarks(dict):
+    """Translation table that drops combining marks. Each character is classified only once."""
+
+    def __missing__(self, codepoint):
+        value = None if unicodedata.combining(chr(codepoint)) else codepoint
+        self[codepoint] = value
+        return value
+
+
+_STRIP_COMBINING = _CombiningMarks()
+_SEARCH_WORDS = re.compile(r"[^\W_]+")
+
+
 def search_text(value):
     normalized = unicodedata.normalize("NFKD", value.casefold())
-    normalized = "".join(char for char in normalized if not unicodedata.combining(char))
-    return " ".join(re.findall(r"[^\W_]+", normalized))
+    if not normalized.isascii():
+        normalized = normalized.translate(_STRIP_COMBINING)
+    return " ".join(_SEARCH_WORDS.findall(normalized))
+
+
+def warm_search_catalogue(language, website):
+    """Fill the caches behind the HUD search. The first build takes over a second."""
+    from poe2_build_loadout import warm_asset_indexes
+
+    for _ in lexicon_search_entries(language, website):
+        pass
+    atlas_entries(language)
+    editorial_entries(language)
+    warm_asset_indexes()
 
 
 _FEATURED_CURRENCY_RANKS = {
@@ -367,17 +398,22 @@ def _property_scope(tag):
 @lru_cache(maxsize=1)
 def _gem_scope_names():
     aliases = {}
+    partners = defaultdict(Counter)
     for group in ("skills", "supports"):
         for row in catalogue()[group].values():
             english = [tag.strip() for tag in (row.get("tags") or "").split(",")
                        if tag.strip() not in ("", "Support", "Lineage")]
             german = [tag.strip() for tag in (row.get("tagsDe") or "").split(",")
                       if tag.strip() not in ("", "Unterstützung", "Abstammung")]
-            for index, tag in enumerate(english):
-                scope = _property_scope(tag)
-                aliases.setdefault(search_text(tag), scope)
-                if len(english) == len(german):
-                    aliases.setdefault(search_text(german[index]), scope)
+            for tag in english:
+                aliases.setdefault(search_text(tag), _property_scope(tag))
+            if len(english) == len(german):
+                for tag, label in zip(english, german):
+                    partners[search_text(label)][tag] += 1
+    # The 1.0 client lists German tags in its own order ("Wirkungsbereich, Nahkampf, Hieb" for "Melee, Slam, AoE"),
+    # so a German tag takes the English tag it stands beside most often.
+    for label, tags in partners.items():
+        aliases.setdefault(label, _property_scope(tags.most_common(1)[0][0]))
     return aliases
 
 
@@ -526,7 +562,7 @@ def published_terms(language, website):
             continue
         title = localized_text(entry["title"], language)
         summary = term_summary(entry, language)
-        topic = display_label(TOPICS.get(entry.get("topic"), GROUPS["terms"]), language)
+        topic = display_label(entry.get("topicLabel") or TOPICS.get(entry.get("topic"), GROUPS["terms"]), language)
         details = (summary, topic)
         guide = league_guides().get(entry["id"])
         guide_aliases = guide.get("aliases", ()) if guide else ()
@@ -575,7 +611,7 @@ def catalogue_entries(language, group):
                 "group": group, "facet": kind, "ident": ident, "row": row, "positions": positions,
             }, details, aliases, words))
     elif group == "items":
-        for row in data["items"]:
+        for row in (*data["items"], *data.get("previewItems", ())):
             if not lexicon_item_available(row):
                 continue
             if row.get("referenceOnly"):
@@ -747,7 +783,10 @@ def _raw_modifier_entries(data, language, covered_ids, base=None):
             continue
         side = first["side"] if first["side"] in AFFIX_SIDES else "Other"
         details = (display_label(AFFIX_SIDES[side], language),)
-        if labels := POOLS.get(first["category"]):
+        if first.get("preview"):
+            # The 1.0 affixes name the new bases they are announced for.
+            details = ("/".join(first["bases"]), *details)
+        elif labels := POOLS.get(first["category"]):
             details = (labels[language == "en"], *details)
         if german and not translation:
             details += ("Originaltext",)
@@ -755,8 +794,9 @@ def _raw_modifier_entries(data, language, covered_ids, base=None):
                                                    *public_stats(row.get("statsDe", ())), *row["tags"])]
         tiers = {row["level"] for row in rows if any(weight > 0 for _, weight in row.get("weights", ()))}
         priority = ((1 if first["category"] == "equipment" else 2), -len(tiers)) if tiers else (3, 0)
+        preview = {key: first[key] for key in ("preview", "patch", "patchStatus")} if first.get("preview") else {}
         yield make("lexicon", title, {
-            "group": "affixes", "facet": side, "side": side, "rows": rows,
+            "group": "affixes", "facet": side, "side": side, "rows": rows, "row": preview,
             "tags": _modifier_tags(row["tags"] for row in rows),
             "titles": (translated[0] if translated else public_name(first.get("de"), first["id"]),
                        original[0] if original else public_name(first["name"], first["id"])),
@@ -961,7 +1001,8 @@ def lookup_tag(entry, language):
     """Describe a result in the local vocabulary, including its Lexicon section."""
     kind = lookup_kind(entry)
     if kind == "terms":
-        labels = TOPICS.get(entry.target["row"].get("topic"), GROUPS["terms"])
+        row = entry.target["row"]
+        labels = row.get("topicLabel") or TOPICS.get(row.get("topic"), GROUPS["terms"])
     else:
         labels = LOOKUP_KIND_LABELS.get(kind, CATEGORIES.get(kind, CATEGORIES[entry.category]))
     return display_label(labels, language)
@@ -1227,6 +1268,13 @@ def item_scopes(kind, row, *, complete=False):
 
 
 def _entry_scopes(entry, complete=False):
+    scopes = _base_entry_scopes(entry, complete)
+    if entry.category == "lexicon" and (target := entry.target).get("group") in ("nodes", "items", "terms"):
+        scopes |= entry_status_scopes(target["group"], target.get("facet"), target.get("row", {}))
+    return scopes
+
+
+def _base_entry_scopes(entry, complete=False):
     category, target = entry.category, entry.target
     if category == "build-section":
         return {"builds"}
@@ -1281,6 +1329,8 @@ def _entry_scopes(entry, complete=False):
         scopes = {"terms"}
         if row.get("mechanic"):
             scopes.add("mechanic")
+        if row.get("ascendancy"):
+            scopes.add("ascendancy")
         if row.get("topic") == "quest":
             scopes.add("quest")
         english_title = row["title"].get("en") or ""

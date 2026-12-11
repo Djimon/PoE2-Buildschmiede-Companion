@@ -283,6 +283,58 @@
       ]
     }
   },
+  "currency.atziris-soul-core-of-alacrity": {
+    "gloves": {
+      "bound": true,
+      "de": [
+        "1% erhöhte Fertigkeitengeschwindigkeit für jeden ausgerüsteten verderbten Gegenstand",
+        "Das Verderben führt immer zu einer Veränderung"
+      ],
+      "en": [
+        "1% increased Skill Speed for each Corrupted Item Equipped",
+        "Corrupting will always result in change"
+      ]
+    }
+  },
+  "currency.atziris-soul-core-of-devotion": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "1% erhöhter Wille für jeden ausgerüsteten verderbten Gegenstand",
+        "Das Verderben führt immer zu einer Veränderung"
+      ],
+      "en": [
+        "1% increased Spirit for each Corrupted Item Equipped",
+        "Corrupting will always result in change"
+      ]
+    }
+  },
+  "currency.atziris-soul-core-of-inoculation": {
+    "boots": {
+      "bound": true,
+      "de": [
+        "+2% zu Chaoswiderstand für jeden ausgerüsteten verderbten Gegenstand",
+        "Das Verderben führt immer zu einer Veränderung"
+      ],
+      "en": [
+        "+2% to Chaos Resistance for each Corrupted Item Equipped",
+        "Corrupting will always result in change"
+      ]
+    }
+  },
+  "currency.atziris-soul-core-of-vitality": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "1% erhöhtes maximales Leben für jeden ausgerüsteten verderbten Gegenstand",
+        "Das Verderben führt immer zu einer Veränderung"
+      ],
+      "en": [
+        "1% increased Maximum Life for each Corrupted Item Equipped",
+        "Corrupting will always result in change"
+      ]
+    }
+  },
   "currency.bear-idol": {
     "helmet": {
       "de": [
@@ -354,43 +406,43 @@
   "currency.body-rune": {
     "armour": {
       "de": [
-        "+45 zu maximalem Leben",
+        "+60 zu maximalem Leben",
         "Verbunden: +20 zu maximalem Leben",
         "Verbunden: +20 zu maximalem Mana"
       ],
       "en": [
-        "+45 to maximum Life",
+        "+60 to maximum Life",
         "Bonded: +20 to maximum Life",
         "Bonded: +20 to maximum Mana"
       ]
     },
     "staff": {
       "de": [
-        "+40 zu maximalem Energieschild",
+        "+45 zu maximalem Energieschild",
         "Verbunden: 5% erhöhtes maximales Leben"
       ],
       "en": [
-        "+40 to maximum Energy Shield",
+        "+45 to maximum Energy Shield",
         "Bonded: 5% increased maximum Life"
       ]
     },
     "wand": {
       "de": [
-        "+40 zu maximalem Energieschild",
+        "+45 zu maximalem Energieschild",
         "Verbunden: 5% erhöhtes maximales Leben"
       ],
       "en": [
-        "+40 to maximum Energy Shield",
+        "+45 to maximum Energy Shield",
         "Bonded: 5% increased maximum Life"
       ]
     },
     "weapon": {
       "de": [
-        "4% des physischen Schadens werden als Leben geraubt",
+        "6% des physischen Schadens werden als Leben geraubt",
         "Verbunden: 5% erhöhtes maximales Leben"
       ],
       "en": [
-        "Leeches 4% of Physical Damage as Life",
+        "Leeches 6% of Physical Damage as Life",
         "Bonded: 5% increased maximum Life"
       ]
     }
@@ -703,21 +755,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 8% des Schadens als extra Feuerschaden",
+        "Verursacht 14% des Schadens als extra Feuerschaden",
         "Verbunden: 30% erhöhte Magnitude von Entzünden"
       ],
       "en": [
-        "Gain 8% of Damage as Extra Fire Damage",
+        "Gain 14% of Damage as Extra Fire Damage",
         "Bonded: 30% increased Ignite Magnitude"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 8% des Schadens als extra Feuerschaden",
+        "Verursacht 14% des Schadens als extra Feuerschaden",
         "Verbunden: 30% erhöhte Magnitude von Entzünden"
       ],
       "en": [
-        "Gain 8% of Damage as Extra Fire Damage",
+        "Gain 14% of Damage as Extra Fire Damage",
         "Bonded: 30% increased Ignite Magnitude"
       ]
     },
@@ -973,11 +1025,11 @@
   "currency.fox-idol": {
     "body armour": {
       "de": [
-        "In diesen Gegenstand eingefasste Götzen erhalten die Vorteile ihrer verbundenen Modifikatoren",
+        "Andere in diesen Gegenstand eingefasste Götzen erhalten die Vorteile ihrer verbundenen Modifikatoren",
         "Verbunden: +5% zur Qualität aller Fertigkeiten"
       ],
       "en": [
-        "Idols socketed in this item gain the benefits of their Bonded modifiers",
+        "Other Idols socketed in this item gain the benefits of their Bonded modifiers",
         "Bonded: +5% to Quality of all Skills"
       ]
     },
@@ -1007,21 +1059,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 8% des Schadens als extra Kälteschaden",
+        "Verursacht 14% des Schadens als extra Kälteschaden",
         "Verbunden: 30% erhöhter Einfrierungsaufbau"
       ],
       "en": [
-        "Gain 8% of Damage as Extra Cold Damage",
+        "Gain 14% of Damage as Extra Cold Damage",
         "Bonded: 30% increased Freeze Buildup"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 8% des Schadens als extra Kälteschaden",
+        "Verursacht 14% des Schadens als extra Kälteschaden",
         "Verbunden: 30% erhöhter Einfrierungsaufbau"
       ],
       "en": [
-        "Gain 8% of Damage as Extra Cold Damage",
+        "Gain 14% of Damage as Extra Cold Damage",
         "Bonded: 30% increased Freeze Buildup"
       ]
     },
@@ -1065,43 +1117,43 @@
   "currency.greater-body-rune": {
     "armour": {
       "de": [
-        "+60 zu maximalem Leben",
+        "+75 zu maximalem Leben",
         "Verbunden: +20 zu maximalem Leben",
         "Verbunden: +20 zu maximalem Mana"
       ],
       "en": [
-        "+60 to maximum Life",
+        "+75 to maximum Life",
         "Bonded: +20 to maximum Life",
         "Bonded: +20 to maximum Mana"
       ]
     },
     "staff": {
       "de": [
-        "+50 zu maximalem Energieschild",
+        "+60 zu maximalem Energieschild",
         "Verbunden: 5% erhöhtes maximales Leben"
       ],
       "en": [
-        "+50 to maximum Energy Shield",
+        "+60 to maximum Energy Shield",
         "Bonded: 5% increased maximum Life"
       ]
     },
     "wand": {
       "de": [
-        "+50 zu maximalem Energieschild",
+        "+60 zu maximalem Energieschild",
         "Verbunden: 5% erhöhtes maximales Leben"
       ],
       "en": [
-        "+50 to maximum Energy Shield",
+        "+60 to maximum Energy Shield",
         "Bonded: 5% increased maximum Life"
       ]
     },
     "weapon": {
       "de": [
-        "5% des physischen Schadens werden als Leben geraubt",
+        "7% des physischen Schadens werden als Leben geraubt",
         "Verbunden: 5% erhöhtes maximales Leben"
       ],
       "en": [
-        "Leeches 5% of Physical Damage as Life",
+        "Leeches 7% of Physical Damage as Life",
         "Bonded: 5% increased maximum Life"
       ]
     }
@@ -1133,21 +1185,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 10% des Schadens als extra Feuerschaden",
+        "Verursacht 16% des Schadens als extra Feuerschaden",
         "Verbunden: 30% erhöhte Magnitude von Entzünden"
       ],
       "en": [
-        "Gain 10% of Damage as Extra Fire Damage",
+        "Gain 16% of Damage as Extra Fire Damage",
         "Bonded: 30% increased Ignite Magnitude"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 10% des Schadens als extra Feuerschaden",
+        "Verursacht 16% des Schadens als extra Feuerschaden",
         "Verbunden: 30% erhöhte Magnitude von Entzünden"
       ],
       "en": [
-        "Gain 10% of Damage as Extra Fire Damage",
+        "Gain 16% of Damage as Extra Fire Damage",
         "Bonded: 30% increased Ignite Magnitude"
       ]
     },
@@ -1177,21 +1229,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 10% des Schadens als extra Kälteschaden",
+        "Verursacht 16% des Schadens als extra Kälteschaden",
         "Verbunden: 30% erhöhter Einfrierungsaufbau"
       ],
       "en": [
-        "Gain 10% of Damage as Extra Cold Damage",
+        "Gain 16% of Damage as Extra Cold Damage",
         "Bonded: 30% increased Freeze Buildup"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 10% des Schadens als extra Kälteschaden",
+        "Verursacht 16% des Schadens als extra Kälteschaden",
         "Verbunden: 30% erhöhter Einfrierungsaufbau"
       ],
       "en": [
-        "Gain 10% of Damage as Extra Cold Damage",
+        "Gain 16% of Damage as Extra Cold Damage",
         "Bonded: 30% increased Freeze Buildup"
       ]
     },
@@ -1265,22 +1317,22 @@
     },
     "staff": {
       "de": [
-        "30% erhöhter Zauberschaden",
-        "Verbunden: Zerbrecht Rüstung bei kritischem Zaubertreffer in Höhe von 12% des verursachten physischen Schadens"
+        "50% erhöhter Zauberschaden",
+        "Verbunden: 15% erhöhter Immobilisierungsaufbau"
       ],
       "en": [
-        "30% increased Spell Damage",
-        "Bonded: Break Armour on Critical Hit with Spells equal to 12% of Physical Damage dealt"
+        "50% increased Spell Damage",
+        "Bonded: 15% increased Immobilisation buildup"
       ]
     },
     "wand": {
       "de": [
-        "30% erhöhter Zauberschaden",
-        "Verbunden: Zerbrecht Rüstung bei kritischem Zaubertreffer in Höhe von 12% des verursachten physischen Schadens"
+        "50% erhöhter Zauberschaden",
+        "Verbunden: 15% erhöhter Immobilisierungsaufbau"
       ],
       "en": [
-        "30% increased Spell Damage",
-        "Bonded: Break Armour on Critical Hit with Spells equal to 12% of Physical Damage dealt"
+        "50% increased Spell Damage",
+        "Bonded: 15% increased Immobilisation buildup"
       ]
     },
     "weapon": {
@@ -1329,11 +1381,11 @@
     },
     "weapon": {
       "de": [
-        "4% des physischen Schadens werden als Mana geraubt",
+        "7% des physischen Schadens werden als Mana geraubt",
         "Verbunden: 5% erhöhtes maximales Mana"
       ],
       "en": [
-        "Leeches 4% of Physical Damage as Mana",
+        "Leeches 7% of Physical Damage as Mana",
         "Bonded: 5% increased maximum Mana"
       ]
     }
@@ -1525,12 +1577,12 @@
   "currency.greater-stone-rune": {
     "armour": {
       "de": [
-        "+100 zur Betäubungsschwelle",
+        "+110 zur Betäubungsschwelle und Schwelle für Beeinträchtigungen",
         "Verbunden: +20 zu maximalem Leben",
         "Verbunden: +20 zu maximalem Mana"
       ],
       "en": [
-        "+100 to Stun Threshold",
+        "+110 to Stun and Ailment Threshold",
         "Bonded: +20 to maximum Life",
         "Bonded: +20 to maximum Mana"
       ]
@@ -1581,21 +1633,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 10% des Schadens als extra Blitzschaden",
+        "Verursacht 16% des Schadens als extra Blitzschaden",
         "Verbunden: 30% erhöhte Magnitude von Schock, den Ihr verursacht"
       ],
       "en": [
-        "Gain 10% of Damage as Extra Lightning Damage",
+        "Gain 16% of Damage as Extra Lightning Damage",
         "Bonded: 30% increased Magnitude of Shock you inflict"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 10% des Schadens als extra Blitzschaden",
+        "Verursacht 16% des Schadens als extra Blitzschaden",
         "Verbunden: 30% erhöhte Magnitude von Schock, den Ihr verursacht"
       ],
       "en": [
-        "Gain 10% of Damage as Extra Lightning Damage",
+        "Gain 16% of Damage as Extra Lightning Damage",
         "Bonded: 30% increased Magnitude of Shock you inflict"
       ]
     },
@@ -2275,22 +2327,22 @@
     },
     "staff": {
       "de": [
-        "25% erhöhter Zauberschaden",
-        "Verbunden: Zerbrecht Rüstung bei kritischem Zaubertreffer in Höhe von 12% des verursachten physischen Schadens"
+        "40% erhöhter Zauberschaden",
+        "Verbunden: 15% erhöhter Immobilisierungsaufbau"
       ],
       "en": [
-        "25% increased Spell Damage",
-        "Bonded: Break Armour on Critical Hit with Spells equal to 12% of Physical Damage dealt"
+        "40% increased Spell Damage",
+        "Bonded: 15% increased Immobilisation buildup"
       ]
     },
     "wand": {
       "de": [
-        "25% erhöhter Zauberschaden",
-        "Verbunden: Zerbrecht Rüstung bei kritischem Zaubertreffer in Höhe von 12% des verursachten physischen Schadens"
+        "40% erhöhter Zauberschaden",
+        "Verbunden: 15% erhöhter Immobilisierungsaufbau"
       ],
       "en": [
-        "25% increased Spell Damage",
-        "Bonded: Break Armour on Critical Hit with Spells equal to 12% of Physical Damage dealt"
+        "40% increased Spell Damage",
+        "Bonded: 15% increased Immobilisation buildup"
       ]
     },
     "weapon": {
@@ -2301,6 +2353,136 @@
       "en": [
         "16% increased Physical Damage",
         "Bonded: 20% increased effect of Fully Broken Armour"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-abundance": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Pflanzen-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Plant Skill Gems"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-automation": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Totem-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Totem Skill Gems"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-malediction": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Fluch-Fertigkeiten"
+      ],
+      "en": [
+        "+1 to Level of all Curse Skills"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-munitions": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Granaten-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Grenade Skill Gems"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-quaking": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Hieb-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Slam Skill Gems"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-radiance": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Herold-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Herald Skill Gems"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-rallying": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Kriegsschrei-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Warcry Skill Gems"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-rippling": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Nova-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Nova Skill Gems"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-severing": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Schlag-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Strike Skill Gems"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-snares": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Gefahr-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Hazard Skill Gems"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-squalls": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Wind-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Wind Skill Gems"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-targeting": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Mal-Fertigkeiten"
+      ],
+      "en": [
+        "+1 to Level of all Mark Skills"
+      ]
+    }
+  },
+  "currency.jiquanis-soul-core-of-thundering": {
+    "any weapon": {
+      "de": [
+        "+1 zur Stufe aller Sturm-Fertigkeitengemmen"
+      ],
+      "en": [
+        "+1 to Level of all Storm Skill Gems"
       ]
     }
   },
@@ -2394,6 +2576,1004 @@
       ]
     }
   },
+  "currency.legacy-of-a-worthy-foe": {
+    "shield": {
+      "bound": true,
+      "de": [
+        "Nebenhand-Treffer verursachen Herausforderung des Runenvaters",
+        "Verbunden: +45% zu Kältewiderstand"
+      ],
+      "en": [
+        "Off-hand Hits inflict Runefather's Challenge",
+        "Bonded: +45% to Cold Resistance"
+      ]
+    }
+  },
+  "currency.legacy-of-adonias-ego": {
+    "wand": {
+      "bound": true,
+      "de": [
+        "+1 zu maximaler Anzahl von Energie-Ladungen",
+        "Verbunden: +65 zu maximalem Mana"
+      ],
+      "en": [
+        "+1 to Maximum Power Charges",
+        "Bonded: +65 to maximum Mana"
+      ]
+    }
+  },
+  "currency.legacy-of-aegis-aurora": {
+    "shield": {
+      "bound": true,
+      "de": [
+        "+5% Blockchance",
+        "Verbunden: 20% erhöhte Energieschild-Wiederaufladungsrate"
+      ],
+      "en": [
+        "+5% Chance to Block",
+        "Bonded: 20% increased Energy Shield Recharge Rate"
+      ]
+    }
+  },
+  "currency.legacy-of-alkem-eira": {
+    "shield": {
+      "bound": true,
+      "de": [
+        "30% des geblockten Schadens werden als Mana wiedergewonnen",
+        "Verbunden: 20% des geblockten Schadens werden als Mana wiedergewonnen"
+      ],
+      "en": [
+        "30% of damage Blocked is Recouped as Mana",
+        "Bonded: 20% of damage Blocked is Recouped as Mana"
+      ]
+    }
+  },
+  "currency.legacy-of-amor-mandragora": {
+    "talisman": {
+      "bound": true,
+      "de": [
+        "Erhaltet 1 Macht des Druiden für jede 20 gesamten verbrauchten Rausch",
+        "Verbunden: Gegner in Eurer Präsenz sind gelähmt"
+      ],
+      "en": [
+        "Gain 1 Druidic Prowess for every 20 total Rage spent",
+        "Bonded: Enemies in your Presence are Hindered"
+      ]
+    }
+  },
+  "currency.legacy-of-ashrend": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "Kann nicht entzündet werden",
+        "Erleidet -10 physischen Schaden von Angriffstreffern",
+        "Verbunden: +35% zu Feuerwiderstand"
+      ],
+      "en": [
+        "Cannot be Ignited",
+        "-10 Physical Damage taken from Attack Hits",
+        "Bonded: +35% to Fire Resistance"
+      ]
+    }
+  },
+  "currency.legacy-of-blackbraid": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "+50% der Rüstung werden auch auf Elementarschaden angewendet",
+        "Verbunden: +15% zu allen Elementarwiderständen"
+      ],
+      "en": [
+        "+50% of Armour also applies to Elemental Damage",
+        "Bonded: +15% to all Elemental Resistances"
+      ]
+    }
+  },
+  "currency.legacy-of-bluetongue": {
+    "one hand sword": {
+      "bound": true,
+      "de": [
+        "75% erhöhter Schaden bei niedrigem Mana",
+        "Verbunden: 5% erhöhtes maximales Mana"
+      ],
+      "en": [
+        "75% increased Damage while on Low Mana",
+        "Bonded: 5% increased maximum Mana"
+      ]
+    }
+  },
+  "currency.legacy-of-brain-rattler": {
+    "two hand mace": {
+      "bound": true,
+      "de": [
+        "Sämtlicher Schaden mit dieser Waffe kann elektrisieren",
+        "Verbunden: Schaden durchdringt 10% Blitzwiderstand"
+      ],
+      "en": [
+        "All damage with this Weapon causes Electrocution buildup",
+        "Bonded: Damage Penetrates 10% Lightning Resistance"
+      ]
+    }
+  },
+  "currency.legacy-of-bramblejack": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "Reflektiert 250% des erlittenen physischen Nahkampfschadens auf Angreifer",
+        "Verbunden: Regeneriert 3% des Lebens pro Sekunde, während Ihr umzingelt seid"
+      ],
+      "en": [
+        "250% of Melee Physical Damage taken reflected to Attacker",
+        "Bonded: Regenerate 3% of maximum Life per second while Surrounded"
+      ]
+    }
+  },
+  "currency.legacy-of-briarpatch": {
+    "boots": {
+      "bound": true,
+      "de": [
+        "+15% zu kritischer Trefferchance von Dornen",
+        "Verbunden: 15% erhöhter Bonus für kritische Treffer für Dornen"
+      ],
+      "en": [
+        "+15% to Thorns Critical Hit Chance",
+        "Bonded: 15% increased Thorns Critical Damage Bonus"
+      ]
+    }
+  },
+  "currency.legacy-of-briskwrap": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "Erhaltet Abwendungswert in Höhe von 30% des Ausweichwerts",
+        "Verbunden: 35% erhöhte Manawiederherstellungs-Rate mit Fläschchen"
+      ],
+      "en": [
+        "Gain Deflection Rating equal to 30% of Evasion Rating",
+        "Bonded: 35% increased Flask Mana Recovery rate"
+      ]
+    }
+  },
+  "currency.legacy-of-bristleboar": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "Jeder Rausch gewährt auch 1 Lebensregeneration pro Sekunde",
+        "Erhaltet 5 Rausch, wenn Ihr von einem Gegner getroffen werdet",
+        "Verbunden: +3 zu maximalem Rausch"
+      ],
+      "en": [
+        "Every Rage also grants 1 Life Regeneration per second",
+        "Gain 5 Rage when Hit by an Enemy",
+        "Bonded: +3 to Maximum Rage"
+      ]
+    }
+  },
+  "currency.legacy-of-brynhands-mark": {
+    "one hand mace": {
+      "bound": true,
+      "de": [
+        "Bewirkt doppelten Betäubungsaufbau",
+        "Verbunden: Fügt 14 bis 20 physischen Schaden hinzu"
+      ],
+      "en": [
+        "Causes Double Stun Buildup",
+        "Bonded: Adds 14 to 20 Physical Damage"
+      ]
+    }
+  },
+  "currency.legacy-of-bushwhack": {
+    "boots": {
+      "bound": true,
+      "de": [
+        "Physischer Schaden kann festsetzen",
+        "Verbunden: +20 zu Geschick"
+      ],
+      "en": [
+        "Physical Damage is Pinning",
+        "Bonded: +20 to Dexterity"
+      ]
+    }
+  },
+  "currency.legacy-of-candlemaker": {
+    "gloves": {
+      "bound": true,
+      "de": [
+        "40% erhöhter Feuerschaden",
+        "Magnitude von Entflammbarkeit ist verdoppelt",
+        "Verbunden: 20% verlängerte Entzündungsdauer bei Gegnern"
+      ],
+      "en": [
+        "40% increased Fire Damage",
+        "Flammability Magnitude is doubled",
+        "Bonded: 20% increased Ignite Duration on Enemies"
+      ]
+    }
+  },
+  "currency.legacy-of-chernobogs-pillar": {
+    "shield": {
+      "bound": true,
+      "de": [
+        "Verursacht 1% des Schadens als Feuerschaden pro 2% Blockchance",
+        "Verbunden: +30% zu Chaoswiderstand"
+      ],
+      "en": [
+        "Gain 1% of damage as Fire damage per 2% Chance to Block",
+        "Bonded: +30% to Chaos Resistance"
+      ]
+    }
+  },
+  "currency.legacy-of-crown-of-thorns": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "Schmerzvolle Einstimmung",
+        "Verbunden: 17 bis 26 physischer Dornenschaden"
+      ],
+      "en": [
+        "Pain Attunement",
+        "Bonded: 17 to 26 Physical Thorns damage"
+      ]
+    }
+  },
+  "currency.legacy-of-cursecarver": {
+    "wand": {
+      "bound": true,
+      "de": [
+        "+3 zur Stufe aller Fluch-Fertigkeiten",
+        "Verbunden: 35% erhöhte Manaregenerations-Rate"
+      ],
+      "en": [
+        "+3 to Level of all Curse Skills",
+        "Bonded: 35% increased Mana Regeneration Rate"
+      ]
+    }
+  },
+  "currency.legacy-of-deathblow": {
+    "gloves": {
+      "bound": true,
+      "de": [
+        "Todesstoß",
+        "Verbunden: Erhaltet 30 Leben pro getötetem Gegner"
+      ],
+      "en": [
+        "Culling Strike",
+        "Bonded: Gain 30 Life per enemy killed"
+      ]
+    }
+  },
+  "currency.legacy-of-deidbell": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "Kriegsschreie lassen Leichen explodieren und verursachen 10% ihres Lebens als physischen Damage",
+        "Verbunden: Kriegsschrei-Fertigkeiten haben 20% vergrößerten Wirkungsbereich"
+      ],
+      "en": [
+        "Warcries Explode Corpses dealing 10% of their Life as Physical Damage",
+        "Bonded: Warcry Skills have 20% increased Area of Effect"
+      ]
+    }
+  },
+  "currency.legacy-of-dionadair": {
+    "shield": {
+      "bound": true,
+      "de": [
+        "Betäubungsschwelle ist verdoppelt, während Ihr blockt",
+        "Verbunden: 15% erhöhte Betäubungsschwelle"
+      ],
+      "en": [
+        "Stun Threshold is Doubled while Blocking",
+        "Bonded: 15% increased Stun Threshold"
+      ]
+    }
+  },
+  "currency.legacy-of-duality": {
+    "quarterstaff": {
+      "bound": true,
+      "de": [
+        "Erhaltet 250 Wache für 0.5 Sekunden pro verbrauchter Kombo, wenn Ihr Fertigkeiten benutzt",
+        "Verbunden: Erhaltet Finalität für 0.2 Sekunden pro verbrauchter Kombo, wenn Ihr Fertigkeiten benutzt"
+      ],
+      "en": [
+        "Gain 250 Guard for 0.5 seconds per Combo expended when using Skills",
+        "Bonded: Gain Finality for 0.2 seconds per Combo expended when using Skills"
+      ]
+    }
+  },
+  "currency.legacy-of-dunkelhalt": {
+    "buckler": {
+      "bound": true,
+      "de": [
+        "50% erhöhte Magnitude der Pariert-Schwächung",
+        "Verbunden: 50% erhöhter Parier-Schaden"
+      ],
+      "en": [
+        "50% increased Parried Debuff Magnitude",
+        "Bonded: 50% increased Parry Damage"
+      ]
+    }
+  },
+  "currency.legacy-of-dusk-vigil": {
+    "staff": {
+      "bound": true,
+      "de": [
+        "Verursacht 30% des physischen Schadens als extra Feuerschaden",
+        "Verbunden: Ausgelöste Zauber verursachen 20% erhöhten Zauberschaden"
+      ],
+      "en": [
+        "Gain 30% of Physical Damage as Extra Fire Damage",
+        "Bonded: Triggered Spells deal 20% increased Spell Damage"
+      ]
+    }
+  },
+  "currency.legacy-of-edyrns-tusks": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "120 bis 160 physischer Dornenschaden",
+        "Verbunden: 35% erhöhter Dornenschaden"
+      ],
+      "en": [
+        "120 to 160 Physical Thorns damage",
+        "Bonded: 35% increased Thorns damage"
+      ]
+    }
+  },
+  "currency.legacy-of-elevore": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "Benutzt eine zufällige Phiole, wenn Ihr einenTreffer abwendet",
+        "Verbunden: Phiolen erhalten 0,5 Füllungen pro Sekunde"
+      ],
+      "en": [
+        "Use a Random Charm when you Deflect a Hit",
+        "Bonded: Charms gain 0.5 charges per Second"
+      ]
+    }
+  },
+  "currency.legacy-of-erians-cobble": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "+30 zu Treffgenauigkeit",
+        "+10 zu maximalem Leben",
+        "+10 zu maximalem Mana",
+        "10% erhöhte Seltenheit gefundener Gegenstände",
+        "10% erhöhte kritische Trefferchance",
+        "+5 zu allen Attributen",
+        "+5% zu allen Elementarwiderständen",
+        "Regeneriert 3 Leben pro Sekunde",
+        "Verbunden: +20 zu Rüstung",
+        "Verbunden: +20 zu Ausweichwert",
+        "Verbunden: +20 zu maximalem Energieschild"
+      ],
+      "en": [
+        "+30 to Accuracy Rating",
+        "+10 to maximum Life",
+        "+10 to maximum Mana",
+        "10% increased Rarity of Items found",
+        "10% increased Critical Hit Chance",
+        "+5 to all Attributes",
+        "+5% to all Elemental Resistances",
+        "3 Life Regeneration per second",
+        "Bonded: +20 to Armour",
+        "Bonded: +20 to Evasion Rating",
+        "Bonded: +20 to maximum Energy Shield"
+      ]
+    }
+  },
+  "currency.legacy-of-ervigs-cane": {
+    "staff": {
+      "bound": true,
+      "de": [
+        "Gegner, die Ihr schwer betäubt, werden permament zermalmt",
+        "Verbunden: Kann während des Kanalisierens nicht leicht betäubt werden"
+      ],
+      "en": [
+        "Enemies you Heavy Stun are permanently Crushed",
+        "Bonded: Cannot be Light Stunned while Channeling"
+      ]
+    }
+  },
+  "currency.legacy-of-ezomyte-peak": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "15% vergrößerter Wirkungsbereich",
+        "Unerschütterliche Haltung",
+        "Verbunden: 50% verringerte verlangsamende Wirkung von Schwächungen auf Euch"
+      ],
+      "en": [
+        "15% increased Area of Effect",
+        "Unwavering Stance",
+        "Bonded: 50% reduced Slowing Potency of Debuffs on You"
+      ]
+    }
+  },
+  "currency.legacy-of-facebreaker": {
+    "gloves": {
+      "bound": true,
+      "de": [
+        "+1 zu Rüstung pro Stärke",
+        "Verbunden: 1% erhöhter Schaden pro 15 Stärke"
+      ],
+      "en": [
+        "+1 to Armour per Strength",
+        "Bonded: 1% increased Damage per 15 Strength"
+      ]
+    }
+  },
+  "currency.legacy-of-foxshade": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "10% erhöhte Bewegungsgeschwindigkeit bei vollem Leben",
+        "100% erhöhter Ausweichwert bei vollem Leben",
+        "Verbunden: 20% erhöhter Ausweichwert"
+      ],
+      "en": [
+        "10% increased Movement Speed when on Full Life",
+        "100% increased Evasion Rating when on Full Life",
+        "Bonded: 20% increased Evasion Rating"
+      ]
+    }
+  },
+  "currency.legacy-of-gatecrasher": {
+    "crossbow": {
+      "bound": true,
+      "de": [
+        "Physischer Schaden von Treffern wird auch auf die Chance auf Schocken angerechnet",
+        "Verbunden: Lädt einen zusätzlichen Bolzen"
+      ],
+      "en": [
+        "Physical Damage from Hits also Contributes to Shock Chance",
+        "Bonded: Loads an additional bolt"
+      ]
+    }
+  },
+  "currency.legacy-of-greentusk": {
+    "one hand sword": {
+      "bound": true,
+      "de": [
+        "Pariert-Schwächung hält für +1 zusätzliche Sekunde an",
+        "Verbunden: 20% vergrößerter Wirkungsbereich von parierten Treffern"
+      ],
+      "en": [
+        "Parried Debuff lasts for an additional +1 second",
+        "Bonded: 20% increased Parry Hit Area of Effect"
+      ]
+    }
+  },
+  "currency.legacy-of-greymake": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "+50 zu allen Attributen",
+        "Verbunden: +1 zu maximalem Leben pro Stufe"
+      ],
+      "en": [
+        "+50 to all Attributes",
+        "Bonded: +1 Maximum Life per Level"
+      ]
+    }
+  },
+  "currency.legacy-of-hoghunt": {
+    "two hand mace": {
+      "bound": true,
+      "de": [
+        "+3% zu kritischer Trefferchance",
+        "Verstümmelt bei kritischem Treffer",
+        "Verbunden: 25% erhöhter Angriffsschaden gegen verstümmelte Gegner"
+      ],
+      "en": [
+        "+3% to Critical Hit Chance",
+        "Maim on Critical Hit",
+        "Bonded: 25% increased Attack Damage against Maimed Enemies"
+      ]
+    }
+  },
+  "currency.legacy-of-horns-of-bynden": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "Jeder Rausch gewährt auch 1% erhöhte Rüstung",
+        "Erhaltet 1 Rausch bei Nahkampftreffer",
+        "Verbunden: +3 zu maximalem Rausch"
+      ],
+      "en": [
+        "Every Rage also grants 1% increased Armour",
+        "Gain 1 Rage on Melee Hit",
+        "Bonded: +3 to Maximum Rage"
+      ]
+    }
+  },
+  "currency.legacy-of-hrimnors-hymn": {
+    "two hand mace": {
+      "bound": true,
+      "de": [
+        "40% übertreffende Chance, dass Hieb-Fertigkeiten, die Ihr selbst benutzt, ein Nachbeben verursachen",
+        "Verbunden: 15% übertreffende Chance, dass Hieb-Fertigkeiten, die Ihr selbst benutzt, ein Nachbeben verursachen"
+      ],
+      "en": [
+        "40% Surpassing chance for Slam Skills you use yourself to cause an Aftershock",
+        "Bonded: 15% Surpassing chance for Slam Skills you use yourself to cause an Aftershock"
+      ]
+    }
+  },
+  "currency.legacy-of-ironbound": {
+    "bow": {
+      "bound": true,
+      "de": [
+        "Treffer mit dieser Waffe fügen 1 bis 3 physischen Schaden hinzu pro 1% Blockchance",
+        "Verbunden: 3% erhöhte Blockchance pro 100 gesamter Gegenstand-Rüstung auf ausgerüsteten Rüstungsgegenständen"
+      ],
+      "en": [
+        "Hits with this weapon have 1 to 3 Added Physical Damage per 1% Block Chance",
+        "Bonded: 3% increased Block chance per 100 total Item Armour on Equipped Armour Items"
+      ]
+    }
+  },
+  "currency.legacy-of-keeper-of-the-arc": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "Runenzustrom",
+        "Verbunden: 25% erhöhte Manaregenerations-Rate"
+      ],
+      "en": [
+        "Runic Influx",
+        "Bonded: 25% increased Mana Regeneration Rate"
+      ]
+    }
+  },
+  "currency.legacy-of-kingsguard": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "Stellt 5% des Lebens wieder her für jede verbrauchte Widerstands-Ladung",
+        "Verbunden: +30 zu maximalem Leben"
+      ],
+      "en": [
+        "Recover 5% of maximum Life for each Endurance Charge consumed",
+        "Bonded: +30 to maximum Life"
+      ]
+    }
+  },
+  "currency.legacy-of-legionstride": {
+    "boots": {
+      "bound": true,
+      "de": [
+        "+10% zur Blockchance",
+        "Verbunden: 10% verringerter erlittener Schaden von Projektiletreffer"
+      ],
+      "en": [
+        "+10% to Block chance",
+        "Bonded: 10% reduced Damage taken from Projectile Hits"
+      ]
+    }
+  },
+  "currency.legacy-of-lifesprig": {
+    "wand": {
+      "bound": true,
+      "de": [
+        "Nach dem Verbrauch von 200 Mana wird Eure nächste Pflanzen-Fertigkeit überwachsen sein",
+        "Verbunden: Raubt 1% des maximalen Lebens, wenn Ihr einen Zauber wirkt"
+      ],
+      "en": [
+        "After spending 200 mana your next Plant skill will be Overgrown",
+        "Bonded: Leeches 1% of maximum Life when you Cast a Spell"
+      ]
+    }
+  },
+  "currency.legacy-of-mj-lner": {
+    "one hand mace": {
+      "bound": true,
+      "de": [
+        "+200 Intelligenz-Anforderung",
+        "+3 zur Stufe aller Blitz-Fertigkeiten",
+        "Verbunden: +1 zur Stufe aller Blitz-Fertigkeiten"
+      ],
+      "en": [
+        "+200 Intelligence Requirement",
+        "+3 to Level of all Lightning Skills",
+        "Bonded: +1 to Level of all Lightning Skills"
+      ]
+    }
+  },
+  "currency.legacy-of-northpaw": {
+    "gloves": {
+      "bound": true,
+      "de": [
+        "Kritische Basistrefferchance für Angriffe mit Waffen beträgt 7%",
+        "Verbunden: 15% erhöhter Bonus für kritische Treffer"
+      ],
+      "en": [
+        "Base Critical Hit Chance for Attacks with Weapons is 7%",
+        "Bonded: 15% increased Critical Damage Bonus"
+      ]
+    }
+  },
+  "currency.legacy-of-oaksworn": {
+    "shield": {
+      "bound": true,
+      "de": [
+        "50% erhöhte Lebensregenerations-Rate",
+        "Verbunden: Regeneriert 50 Leben pro Sekunde"
+      ],
+      "en": [
+        "50% increased Life Regeneration rate",
+        "Bonded: 50 Life Regeneration per second"
+      ]
+    }
+  },
+  "currency.legacy-of-oberns-bastion": {
+    "boots": {
+      "bound": true,
+      "de": [
+        "200% erhöhte Betäubungserholung",
+        "Verbunden: 40% verkürzte Unterkühlungsdauer bei Euch",
+        "Verbunden: 40% verkürzte Einfrierungsdauer bei Euch"
+      ],
+      "en": [
+        "200% increased Stun Recovery",
+        "Bonded: 40% reduced Chill Duration on you",
+        "Bonded: 40% reduced Freeze Duration on you"
+      ]
+    }
+  },
+  "currency.legacy-of-olrovasara": {
+    "one hand mace": {
+      "bound": true,
+      "de": [
+        "Beim Treffen eines Gegners verursacht die Fertigkeit Blitzschaden in Höhe des gegnerischen Stärkegrads für 20 Sekunden, bis zu insgesamt 120",
+        "Verbunden: 15% erhöhte Angriffsgeschwindigkeit"
+      ],
+      "en": [
+        "On Hitting an enemy, gains maximum added Lightning damage equal to",
+        "the enemy's Power for 20 seconds, up to a total of 120",
+        "Bonded: 15% increased Attack Speed"
+      ]
+    }
+  },
+  "currency.legacy-of-quill-rain": {
+    "bow": {
+      "bound": true,
+      "de": [
+        "50% erhöhte Angriffsgeschwindigkeit",
+        "20% weniger Angriffsschaden",
+        "Verbunden: 70% erhöhte Pfeilgeschwindigkeit"
+      ],
+      "en": [
+        "50% increased Attack Speed",
+        "20% less Attack Damage",
+        "Bonded: 70% increased Arrow Speed"
+      ]
+    }
+  },
+  "currency.legacy-of-redbeak": {
+    "one hand sword": {
+      "bound": true,
+      "de": [
+        "75% erhöhter Schaden bei niedrigem Leben",
+        "Verbunden: 5% erhöhtes maximales Leben"
+      ],
+      "en": [
+        "75% increased Damage while on Low Life",
+        "Bonded: 5% increased maximum Life"
+      ]
+    }
+  },
+  "currency.legacy-of-rondel-de-ezo": {
+    "buckler": {
+      "bound": true,
+      "de": [
+        "Verflucht Gegner beim Blocken mit Schwächen",
+        "Verbunden: 100% erhöhte Blockchance gegen Projektile"
+      ],
+      "en": [
+        "Curse Enemies with Enfeeble on Block",
+        "Bonded: 100% increased Block chance against Projectiles"
+      ]
+    }
+  },
+  "currency.legacy-of-runeseekers-call": {
+    "wand": {
+      "bound": true,
+      "de": [
+        "65% erhöhte Wirkung von eingefassten Runen",
+        "Verbunden: +100 zu maximalem Mana"
+      ],
+      "en": [
+        "65% increased effect of Socketed Runes",
+        "Bonded: +100 to maximum Mana"
+      ]
+    }
+  },
+  "currency.legacy-of-serles-grit": {
+    "one hand mace": {
+      "bound": true,
+      "de": [
+        "Maximale Qualität beträgt 40%",
+        "Verbunden: Fertigkeiten, die einen Angriff ermächtigen, haben 20% Chance, diesen Angriff nicht zu zählen"
+      ],
+      "en": [
+        "Maximum Quality is 40%",
+        "Bonded: Skills which Empower an Attack have 20% chance to not count that Attack"
+      ]
+    }
+  },
+  "currency.legacy-of-seskes-spoon": {
+    "dagger": {
+      "bound": true,
+      "de": [
+        "Treffer machen Gegner mit vollem Leben benommen",
+        "Verbunden: 25% erhöhte kritische Trefferchance mit Hinterhalt-Fertigkeiten"
+      ],
+      "en": [
+        "Hits Daze enemies that are on full life",
+        "Bonded: 25% increased Critical Hit chance with Ambushing Skills"
+      ]
+    }
+  },
+  "currency.legacy-of-shiversting": {
+    "two hand sword": {
+      "bound": true,
+      "de": [
+        "Kann nicht eingefroren werden",
+        "Verbunden: Verursacht 20% des Schadens als extra Kälteschaden"
+      ],
+      "en": [
+        "Cannot be Frozen",
+        "Bonded: Gain 20% of Damage as Extra Cold Damage"
+      ]
+    }
+  },
+  "currency.legacy-of-spiteful-floret": {
+    "talisman": {
+      "bound": true,
+      "de": [
+        "Jede 5 Rausch lassen Euch auch 5% des erlittenen Schadens als Leben wiedergewinnen",
+        "Verbunden: +10 zu Stärke"
+      ],
+      "en": [
+        "Every 5 Rage also grants 5% of Damage taken Recouped as Life",
+        "Bonded: +10 to Strength"
+      ]
+    }
+  },
+  "currency.legacy-of-starkonjas-head": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "100% erhöhter globaler Ausweichwert bei niedrigem Leben",
+        "5% des Schadens von Treffern werden zuerst vom Leben Eures Gefährten abgezogen",
+        "Verbunden: 5% des Schadens von Treffern werden zuerst vom Leben Eures Gefährten abgezogen"
+      ],
+      "en": [
+        "100% increased Global Evasion Rating when on Low Life",
+        "5% of Damage from Hits is taken from your Damageable Companion's Life before you",
+        "Bonded: 5% of Damage from Hits is taken from your Damageable Companion's Life before you"
+      ]
+    }
+  },
+  "currency.legacy-of-svalinn": {
+    "shield": {
+      "bound": true,
+      "de": [
+        "Chance, Schaden zu blocken ist günstig",
+        "Ihr erleidet 20% des Schaden von geblockten Treffern",
+        "Verbunden: +50 zu maximalem Runenschutz"
+      ],
+      "en": [
+        "Chance to Block Damage is Lucky",
+        "You take 20% of damage from Blocked Hits",
+        "Bonded: +50 to maximum Runic Ward"
+      ]
+    }
+  },
+  "currency.legacy-of-the-blood-thorn": {
+    "quarterstaff": {
+      "bound": true,
+      "de": [
+        "Fügt 10 bis 17 physischen Schaden hinzu",
+        "Verbunden: +5% zu kritischer Trefferchance von Dornen"
+      ],
+      "en": [
+        "Adds 10 to 17 Physical Damage",
+        "Bonded: +5% to Thorns Critical Hit Chance"
+      ]
+    }
+  },
+  "currency.legacy-of-the-fallen-formation": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "Verbündete in Eurer Präsenz regenerieren Leben in Höhe von 2% Eures maximalen Lebens pro Sekunde",
+        "Verbündete in Eurer Präsenz regenerieren Mana in Höhe von 2% Eures maximalen Manas pro Sekunde",
+        "Verbunden: Banner-Fertigkeiten haben 12% erhöhte Aura-Magnituden"
+      ],
+      "en": [
+        "Allies in your Presence Regenerate Life equal to 2% of your maximum Life per second",
+        "Allies in your Presence Regenerate Mana equal to 2% of your maximum Mana per second",
+        "Bonded: Banner Skills have 12% increased Aura Magnitudes"
+      ]
+    }
+  },
+  "currency.legacy-of-the-knight-errant": {
+    "boots": {
+      "bound": true,
+      "de": [
+        "Eiserne Reflexe",
+        "Verbunden: 25% erhöhte Schwelle für elementare Beeinträchtigungen"
+      ],
+      "en": [
+        "Iron Reflexes",
+        "Bonded: 25% increased Elemental Ailment Threshold"
+      ]
+    }
+  },
+  "currency.legacy-of-the-sentry": {
+    "quarterstaff": {
+      "bound": true,
+      "de": [
+        "Fügt Angriffen 23 bis 34 Feuerschaden hinzu",
+        "100% erhöhte Magnitude von Entflammbarkeit",
+        "Verbunden: +2% zu maximalem Feuerwiderstand"
+      ],
+      "en": [
+        "Adds 23 to 34 Fire damage to Attacks",
+        "100% increased Flammability Magnitude",
+        "Bonded: +2% to Maximum Fire Resistance"
+      ]
+    }
+  },
+  "currency.legacy-of-the-smiling-knight": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "50% Chance, Bluten bei Zielen, die Ihr mit Angriffen kritisch trefft, zu verschlimmern",
+        "Verbunden: 15% erhöhte kritische Trefferchance"
+      ],
+      "en": [
+        "50% chance to Aggravate Bleeding on targets you Critically Hit with Attacks",
+        "Bonded: 15% increased Critical Hit Chance"
+      ]
+    }
+  },
+  "currency.legacy-of-the-unleashed": {
+    "body armour": {
+      "bound": true,
+      "de": [
+        "20% des erlittenen Schadens von Treffern umgehen den Energieschild, wenn der Energieschild weniger als die Hälfte beträgt",
+        "Verbunden: 20% erhöhte Rüstung, während Ihr verwandelt seid"
+      ],
+      "en": [
+        "20% of Damage taken from Hits bypasses Energy Shield if Energy Shield is below half",
+        "Bonded: 20% increased Armour while Shapeshifted"
+      ]
+    }
+  },
+  "currency.legacy-of-the-vile-knight": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "Verursacht 4% erhöhten Schaden mit Treffern bei seltenen oder einzigartigen Gegnern für jede Sekunde, die sie jemals in Eurer Präsenz waren, bis zu einem Maximum von 200%",
+        "Verbunden: 20% vergrößerter Präsenz-Wirkungsbereich"
+      ],
+      "en": [
+        "Deal 4% increased Damage with Hits to Rare or Unique Enemies for each second they've ever been in your Presence, up to a maximum of 200%",
+        "Bonded: 20% increased Presence Area of Effect"
+      ]
+    }
+  },
+  "currency.legacy-of-trampletoe": {
+    "boots": {
+      "bound": true,
+      "de": [
+        "Verursacht 10% des überzähligen Schadens bei Gegnern innerhalb von 2 Metern des getöteten Gegners",
+        "Verbunden: 15% erhöhter globaler physischer Schaden"
+      ],
+      "en": [
+        "Deal 10% of Overkill damage to enemies within 2 metres of the enemy killed",
+        "Bonded: 15% increased Global Physical Damage"
+      ]
+    }
+  },
+  "currency.legacy-of-trenchtimbre": {
+    "one hand mace": {
+      "bound": true,
+      "de": [
+        "Erhöhungen und Verringerungen der Kreaturen-Angriffsgeschwindigkeit wirken auch auf Euch",
+        "Verbunden: +1 zur Stufe aller Kreaturen-Fertigkeiten"
+      ],
+      "en": [
+        "Increases and Reductions to Minion Attack Speed also affect you",
+        "Bonded: +1 to Level of all Minion Skills"
+      ]
+    }
+  },
+  "currency.legacy-of-twisted-empyrean": {
+    "two hand mace": {
+      "bound": true,
+      "de": [
+        "Angriffe mit dieser Waffe haben zusätzlichen Kälteschaden in Höhe von 6% bis 10% des maximalen Manas",
+        "Verbunden: 15% des Schadens werden zuerst vom Mana statt vom Leben abgezogen"
+      ],
+      "en": [
+        "Attacks with this Weapon have Added Cold Damage equal to 6% to 10% of maximum Mana",
+        "Bonded: 15% of Damage is taken from Mana before Life"
+      ]
+    }
+  },
+  "currency.legacy-of-tyrannys-grip": {
+    "spear": {
+      "bound": true,
+      "de": [
+        "Schläge verursachen Streuschaden",
+        "Verbunden: Stößt Gegner bei Treffer zurück"
+      ],
+      "en": [
+        "Strikes deal Splash Damage",
+        "Bonded: Knocks Enemies Back on Hit"
+      ]
+    }
+  },
+  "currency.legacy-of-wanderlust": {
+    "boots": {
+      "bound": true,
+      "de": [
+        "66% verringerte verlangsamende Wirkung von Schwächungen auf Euch",
+        "Verbunden: 5% erhöhte Bewegungsgeschwindigkeit"
+      ],
+      "en": [
+        "66% reduced Slowing Potency of Debuffs on You",
+        "Bonded: 5% increased Movement Speed"
+      ]
+    }
+  },
+  "currency.legacy-of-wings-of-caelyn": {
+    "helmet": {
+      "bound": true,
+      "de": [
+        "Erhaltet 1 Rausch bei Nahkampftreffer",
+        "Jeder Rausch gewährt auch 1% erhöhte Betäubungsschwelle",
+        "Verbunden: Jede fünf Rausch gewähren Euch auch 1% erhöhte Bewegungsgeschwindigkeit"
+      ],
+      "en": [
+        "Gain 1 Rage on Melee Hit",
+        "Every Rage also grants 1% increased Stun Threshold",
+        "Bonded: Every five Rage also grants you 1% increased Movement Speed"
+      ]
+    }
+  },
+  "currency.legacy-of-winters-bite": {
+    "dagger": {
+      "bound": true,
+      "de": [
+        "Für die Bestimmung der Magnitude für Aufspießen wird Kälteschaden so behandelt, als ob er physischer Schaden wäre",
+        "Verbunden: 40% erhöhter Einfrierungsaufbau"
+      ],
+      "en": [
+        "Treat Cold Damage as though it was Physical for determining Impale Magnitude",
+        "Bonded: 40% increased Freeze Buildup"
+      ]
+    }
+  },
+  "currency.legacy-of-wulfsbane": {
+    "shield": {
+      "bound": true,
+      "de": [
+        "Schüchtert Gegner beim Blocken für 8 Sekunden ein",
+        "Verbunden: +25 zu Stärke"
+      ],
+      "en": [
+        "Intimidate Enemies on Block for 8 seconds",
+        "Bonded: +25 to Strength"
+      ]
+    }
+  },
   "currency.lesser-adept-rune": {
     "armour": {
       "de": [
@@ -2455,11 +3635,11 @@
     },
     "weapon": {
       "de": [
-        "3% des physischen Schadens werden als Leben geraubt",
+        "5% des physischen Schadens werden als Leben geraubt",
         "Verbunden: 5% erhöhtes maximales Leben"
       ],
       "en": [
-        "Leeches 3% of Physical Damage as Life",
+        "Leeches 5% of Physical Damage as Life",
         "Bonded: 5% increased maximum Life"
       ]
     }
@@ -2491,21 +3671,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 6% des Schadens als extra Feuerschaden",
+        "Verursacht 12% des Schadens als extra Feuerschaden",
         "Verbunden: 30% erhöhte Magnitude von Entzünden"
       ],
       "en": [
-        "Gain 6% of Damage as Extra Fire Damage",
+        "Gain 12% of Damage as Extra Fire Damage",
         "Bonded: 30% increased Ignite Magnitude"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 6% des Schadens als extra Feuerschaden",
+        "Verursacht 12% des Schadens als extra Feuerschaden",
         "Verbunden: 30% erhöhte Magnitude von Entzünden"
       ],
       "en": [
-        "Gain 6% of Damage as Extra Fire Damage",
+        "Gain 12% of Damage as Extra Fire Damage",
         "Bonded: 30% increased Ignite Magnitude"
       ]
     },
@@ -2535,21 +3715,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 6% des Schadens als extra Kälteschaden",
+        "Verursacht 12% des Schadens als extra Kälteschaden",
         "Verbunden: 30% erhöhter Einfrierungsaufbau"
       ],
       "en": [
-        "Gain 6% of Damage as Extra Cold Damage",
+        "Gain 12% of Damage as Extra Cold Damage",
         "Bonded: 30% increased Freeze Buildup"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 6% des Schadens als extra Kälteschaden",
+        "Verursacht 12% des Schadens als extra Kälteschaden",
         "Verbunden: 30% erhöhter Einfrierungsaufbau"
       ],
       "en": [
-        "Gain 6% of Damage as Extra Cold Damage",
+        "Gain 12% of Damage as Extra Cold Damage",
         "Bonded: 30% increased Freeze Buildup"
       ]
     },
@@ -2623,22 +3803,22 @@
     },
     "staff": {
       "de": [
-        "20% erhöhter Zauberschaden",
-        "Verbunden: Zerbrecht Rüstung bei kritischem Zaubertreffer in Höhe von 12% des verursachten physischen Schadens"
+        "25% erhöhter Zauberschaden",
+        "Verbunden: 15% erhöhter Immobilisierungsaufbau"
       ],
       "en": [
-        "20% increased Spell Damage",
-        "Bonded: Break Armour on Critical Hit with Spells equal to 12% of Physical Damage dealt"
+        "25% increased Spell Damage",
+        "Bonded: 15% increased Immobilisation buildup"
       ]
     },
     "wand": {
       "de": [
-        "20% erhöhter Zauberschaden",
-        "Verbunden: Zerbrecht Rüstung bei kritischem Zaubertreffer in Höhe von 12% des verursachten physischen Schadens"
+        "25% erhöhter Zauberschaden",
+        "Verbunden: 15% erhöhter Immobilisierungsaufbau"
       ],
       "en": [
-        "20% increased Spell Damage",
-        "Bonded: Break Armour on Critical Hit with Spells equal to 12% of Physical Damage dealt"
+        "25% increased Spell Damage",
+        "Bonded: 15% increased Immobilisation buildup"
       ]
     },
     "weapon": {
@@ -2687,11 +3867,11 @@
     },
     "weapon": {
       "de": [
-        "2% des physischen Schadens werden als Mana geraubt",
+        "5% des physischen Schadens werden als Mana geraubt",
         "Verbunden: 5% erhöhtes maximales Mana"
       ],
       "en": [
-        "Leeches 2% of Physical Damage as Mana",
+        "Leeches 5% of Physical Damage as Mana",
         "Bonded: 5% increased maximum Mana"
       ]
     }
@@ -2795,12 +3975,12 @@
   "currency.lesser-stone-rune": {
     "armour": {
       "de": [
-        "+50 zur Betäubungsschwelle",
+        "+50 zur Betäubungsschwelle und Schwelle für Beeinträchtigungen",
         "Verbunden: +20 zu maximalem Leben",
         "Verbunden: +20 zu maximalem Mana"
       ],
       "en": [
-        "+50 to Stun Threshold",
+        "+50 to Stun and Ailment Threshold",
         "Bonded: +20 to maximum Life",
         "Bonded: +20 to maximum Mana"
       ]
@@ -2851,21 +4031,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 6% des Schadens als extra Blitzschaden",
+        "Verursacht 12% des Schadens als extra Blitzschaden",
         "Verbunden: 30% erhöhte Magnitude von Schock, den Ihr verursacht"
       ],
       "en": [
-        "Gain 6% of Damage as Extra Lightning Damage",
+        "Gain 12% of Damage as Extra Lightning Damage",
         "Bonded: 30% increased Magnitude of Shock you inflict"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 6% des Schadens als extra Blitzschaden",
+        "Verursacht 12% des Schadens als extra Blitzschaden",
         "Verbunden: 30% erhöhte Magnitude von Schock, den Ihr verursacht"
       ],
       "en": [
-        "Gain 6% of Damage as Extra Lightning Damage",
+        "Gain 12% of Damage as Extra Lightning Damage",
         "Bonded: 30% increased Magnitude of Shock you inflict"
       ]
     },
@@ -3012,11 +4192,11 @@
     },
     "weapon": {
       "de": [
-        "3% des physischen Schadens werden als Mana geraubt",
+        "6% des physischen Schadens werden als Mana geraubt",
         "Verbunden: 5% erhöhtes maximales Mana"
       ],
       "en": [
-        "Leeches 3% of Physical Damage as Mana",
+        "Leeches 6% of Physical Damage as Mana",
         "Bonded: 5% increased maximum Mana"
       ]
     }
@@ -3176,43 +4356,43 @@
   "currency.perfect-body-rune": {
     "armour": {
       "de": [
-        "+75 zu maximalem Leben",
+        "+90 zu maximalem Leben",
         "Verbunden: +20 zu maximalem Leben",
         "Verbunden: +20 zu maximalem Mana"
       ],
       "en": [
-        "+75 to maximum Life",
+        "+90 to maximum Life",
         "Bonded: +20 to maximum Life",
         "Bonded: +20 to maximum Mana"
       ]
     },
     "staff": {
       "de": [
-        "+60 zu maximalem Energieschild",
+        "+75 zu maximalem Energieschild",
         "Verbunden: 5% erhöhtes maximales Leben"
       ],
       "en": [
-        "+60 to maximum Energy Shield",
+        "+75 to maximum Energy Shield",
         "Bonded: 5% increased maximum Life"
       ]
     },
     "wand": {
       "de": [
-        "+60 zu maximalem Energieschild",
+        "+75 zu maximalem Energieschild",
         "Verbunden: 5% erhöhtes maximales Leben"
       ],
       "en": [
-        "+60 to maximum Energy Shield",
+        "+75 to maximum Energy Shield",
         "Bonded: 5% increased maximum Life"
       ]
     },
     "weapon": {
       "de": [
-        "6% des physischen Schadens werden als Leben geraubt",
+        "8% des physischen Schadens werden als Leben geraubt",
         "Verbunden: 5% erhöhtes maximales Leben"
       ],
       "en": [
-        "Leeches 6% of Physical Damage as Life",
+        "Leeches 8% of Physical Damage as Life",
         "Bonded: 5% increased maximum Life"
       ]
     }
@@ -3244,21 +4424,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 12% des Schadens als extra Feuerschaden",
+        "Verursacht 18% des Schadens als extra Feuerschaden",
         "Verbunden: 30% erhöhte Magnitude von Entzünden"
       ],
       "en": [
-        "Gain 12% of Damage as Extra Fire Damage",
+        "Gain 18% of Damage as Extra Fire Damage",
         "Bonded: 30% increased Ignite Magnitude"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 12% des Schadens als extra Feuerschaden",
+        "Verursacht 18% des Schadens als extra Feuerschaden",
         "Verbunden: 30% erhöhte Magnitude von Entzünden"
       ],
       "en": [
-        "Gain 12% of Damage as Extra Fire Damage",
+        "Gain 18% of Damage as Extra Fire Damage",
         "Bonded: 30% increased Ignite Magnitude"
       ]
     },
@@ -3288,21 +4468,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 12% des Schadens als extra Kälteschaden",
+        "Verursacht 18% des Schadens als extra Kälteschaden",
         "Verbunden: 30% erhöhter Einfrierungsaufbau"
       ],
       "en": [
-        "Gain 12% of Damage as Extra Cold Damage",
+        "Gain 18% of Damage as Extra Cold Damage",
         "Bonded: 30% increased Freeze Buildup"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 12% des Schadens als extra Kälteschaden",
+        "Verursacht 18% des Schadens als extra Kälteschaden",
         "Verbunden: 30% erhöhter Einfrierungsaufbau"
       ],
       "en": [
-        "Gain 12% of Damage as Extra Cold Damage",
+        "Gain 18% of Damage as Extra Cold Damage",
         "Bonded: 30% increased Freeze Buildup"
       ]
     },
@@ -3376,22 +4556,22 @@
     },
     "staff": {
       "de": [
-        "35% erhöhter Zauberschaden",
-        "Verbunden: Zerbrecht Rüstung bei kritischem Zaubertreffer in Höhe von 12% des verursachten physischen Schadens"
+        "60% erhöhter Zauberschaden",
+        "Verbunden: 15% erhöhter Immobilisierungsaufbau"
       ],
       "en": [
-        "35% increased Spell Damage",
-        "Bonded: Break Armour on Critical Hit with Spells equal to 12% of Physical Damage dealt"
+        "60% increased Spell Damage",
+        "Bonded: 15% increased Immobilisation buildup"
       ]
     },
     "wand": {
       "de": [
-        "35% erhöhter Zauberschaden",
-        "Verbunden: Zerbrecht Rüstung bei kritischem Zaubertreffer in Höhe von 12% des verursachten physischen Schadens"
+        "60% erhöhter Zauberschaden",
+        "Verbunden: 15% erhöhter Immobilisierungsaufbau"
       ],
       "en": [
-        "35% increased Spell Damage",
-        "Bonded: Break Armour on Critical Hit with Spells equal to 12% of Physical Damage dealt"
+        "60% increased Spell Damage",
+        "Bonded: 15% increased Immobilisation buildup"
       ]
     },
     "weapon": {
@@ -3440,11 +4620,11 @@
     },
     "weapon": {
       "de": [
-        "5% des physischen Schadens werden als Mana geraubt",
+        "8% des physischen Schadens werden als Mana geraubt",
         "Verbunden: 5% erhöhtes maximales Mana"
       ],
       "en": [
-        "Leeches 5% of Physical Damage as Mana",
+        "Leeches 8% of Physical Damage as Mana",
         "Bonded: 5% increased maximum Mana"
       ]
     }
@@ -3548,12 +4728,12 @@
   "currency.perfect-stone-rune": {
     "armour": {
       "de": [
-        "+125 zur Betäubungsschwelle",
+        "+140 zur Betäubungsschwelle und Schwelle für Beeinträchtigungen",
         "Verbunden: +20 zu maximalem Leben",
         "Verbunden: +20 zu maximalem Mana"
       ],
       "en": [
-        "+125 to Stun Threshold",
+        "+140 to Stun and Ailment Threshold",
         "Bonded: +20 to maximum Life",
         "Bonded: +20 to maximum Mana"
       ]
@@ -3604,21 +4784,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 12% des Schadens als extra Blitzschaden",
+        "Verursacht 18% des Schadens als extra Blitzschaden",
         "Verbunden: 30% erhöhte Magnitude von Schock, den Ihr verursacht"
       ],
       "en": [
-        "Gain 12% of Damage as Extra Lightning Damage",
+        "Gain 18% of Damage as Extra Lightning Damage",
         "Bonded: 30% increased Magnitude of Shock you inflict"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 12% des Schadens als extra Blitzschaden",
+        "Verursacht 18% des Schadens als extra Blitzschaden",
         "Verbunden: 30% erhöhte Magnitude von Schock, den Ihr verursacht"
       ],
       "en": [
-        "Gain 12% of Damage as Extra Lightning Damage",
+        "Gain 18% of Damage as Extra Lightning Damage",
         "Bonded: 30% increased Magnitude of Shock you inflict"
       ]
     },
@@ -3937,21 +5117,21 @@
     },
     "caster": {
       "de": [
-        "Fläschchen erhalten 0.2 Füllungen pro Sekunde",
+        "+1 Phiolen-Platz",
         "Verbunden: Phiolen erhalten 0.25 Füllungen pro Sekunde"
       ],
       "en": [
-        "Flasks gain 0.2 charges per Second",
+        "+1 Charm Slot",
         "Bonded: Charms gain 0.25 charges per Second"
       ]
     },
     "weapon": {
       "de": [
-        "Fläschchen erhalten 0.2 Füllungen pro Sekunde",
+        "+1 Phiolen-Platz",
         "Verbunden: Phiolen erhalten 0.25 Füllungen pro Sekunde"
       ],
       "en": [
-        "Flasks gain 0.2 charges per Second",
+        "+1 Charm Slot",
         "Bonded: Charms gain 0.25 charges per Second"
       ]
     }
@@ -4267,21 +5447,21 @@
   "currency.saqawals-rune-of-the-sky": {
     "staff": {
       "de": [
-        "Verursacht 5% des Schadens als extra Schaden von allen Elementen",
+        "Verursacht 7% des Schadens als extra Schaden von allen Elementen",
         "Verbunden: 12 % Chance beim Aufsammeln einer elementaren Infusion auf eine weitere Infusion desselben Typs."
       ],
       "en": [
-        "Gain 5% of Damage as Extra Damage of all Elements",
+        "Gain 7% of Damage as Extra Damage of all Elements",
         "Bonded: 12% chance when collecting an Elemental Infusion to gain an additional Elemental Infusion of the same type"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 5% des Schadens als extra Schaden von allen Elementen",
+        "Verursacht 7% des Schadens als extra Schaden von allen Elementen",
         "Verbunden: 12 % Chance beim Aufsammeln einer elementaren Infusion auf eine weitere Infusion desselben Typs."
       ],
       "en": [
-        "Gain 5% of Damage as Extra Damage of all Elements",
+        "Gain 7% of Damage as Extra Damage of all Elements",
         "Bonded: 12% chance when collecting an Elemental Infusion to gain an additional Elemental Infusion of the same type"
       ]
     },
@@ -4680,12 +5860,12 @@
   "currency.stone-rune": {
     "armour": {
       "de": [
-        "+75 zur Betäubungsschwelle",
+        "+80 zur Betäubungsschwelle und Schwelle für Beeinträchtigungen",
         "Verbunden: +20 zu maximalem Leben",
         "Verbunden: +20 zu maximalem Mana"
       ],
       "en": [
-        "+75 to Stun Threshold",
+        "+80 to Stun and Ailment Threshold",
         "Bonded: +20 to maximum Life",
         "Bonded: +20 to maximum Mana"
       ]
@@ -4736,21 +5916,21 @@
     },
     "staff": {
       "de": [
-        "Verursacht 8% des Schadens als extra Blitzschaden",
+        "Verursacht 14% des Schadens als extra Blitzschaden",
         "Verbunden: 30% erhöhte Magnitude von Schock, den Ihr verursacht"
       ],
       "en": [
-        "Gain 8% of Damage as Extra Lightning Damage",
+        "Gain 14% of Damage as Extra Lightning Damage",
         "Bonded: 30% increased Magnitude of Shock you inflict"
       ]
     },
     "wand": {
       "de": [
-        "Verursacht 8% des Schadens als extra Blitzschaden",
+        "Verursacht 14% des Schadens als extra Blitzschaden",
         "Verbunden: 30% erhöhte Magnitude von Schock, den Ihr verursacht"
       ],
       "en": [
-        "Gain 8% of Damage as Extra Lightning Damage",
+        "Gain 14% of Damage as Extra Lightning Damage",
         "Bonded: 30% increased Magnitude of Shock you inflict"
       ]
     },

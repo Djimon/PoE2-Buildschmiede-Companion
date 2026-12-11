@@ -15,6 +15,7 @@ from poe2_item_craft import (affix_caps, augment_choices, craft_choices, craftab
 from poe2_lexicon import base_items, catalogue
 from poe2_overlay_controls import AutoHideScrollbar
 from poe2_overlay_lookup import search_text
+from poe2_overlay_theme_art import theme_family
 
 
 def _display(row, lang):
@@ -57,6 +58,7 @@ class _BuildImportDialog:
         win.withdraw()
         win.title(title)
         win.transient(parent)
+        win.attributes("-topmost", True)  # in front of the HUD and the game, like every popup
         win.configure(bg=interface.theme.panel)
         px, py = parent.winfo_rootx(), parent.winfo_rooty()
         pw, ph = parent.winfo_width(), parent.winfo_height()
@@ -76,6 +78,10 @@ class _BuildImportDialog:
     def show(self, focus):
         self.palette()
         self.window.deiconify()
+        # The title bar in the theme's colours, like the interface window itself.
+        looks = getattr(self.interface, "looks", None)
+        if looks is not None:
+            looks.dress(self.window)
         self.window.grab_set()
         focus.focus_set()
 
@@ -86,7 +92,7 @@ class _BuildImportDialog:
 
     def heading(self, parent, label):
         return tk.Label(parent, text=label, anchor="w", bg=self.interface.theme.panel,
-                        fg=self.interface.theme.accent, font=(self.interface.app.ui_family, 11, "bold"))
+                        fg=self.interface.theme.accent, font=(theme_family(self.interface.app, heading=True), 11, "bold"))
 
 
 class BaseCatalogue(_BuildImportDialog):
@@ -187,7 +193,7 @@ class BaseCatalogue(_BuildImportDialog):
             card = item_card(gear, self.lang)
             interface = self.interface
             render_item_card(self.preview.body, card, interface.theme,
-                             font=lambda size, weight: (interface.app.ui_family, size, weight),
+                             font=lambda size, weight: (theme_family(interface.app), size, weight),
                              gear=gear, language=self.lang, app=interface.app).pack(fill="x")
             self.equip.state(["!disabled"])
             self.craft.state(["!disabled"] if craftable(gear) else ["disabled"])

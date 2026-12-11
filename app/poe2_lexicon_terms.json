@@ -1721,9 +1721,9 @@
       "mechanic": false,
       "article": [
         {
-          "de": "Bei einem Charakter mit Kälteschaden kannst du zuerst prüfen, ob Gegner tatsächlich einfrieren. Fertigkeiten, die Einfrieren verbrauchen, planst du für das entstandene Fenster ein.",
-          "en": "In a cold setup, first check that enemies actually freeze. Time skills that consume Freeze for that window.",
-          "hybrid": "Bei einem Kälte-Setup kannst du zuerst prüfen, ob Gegner tatsächlich einfrieren. Fertigkeiten, die Einfrieren verbrauchen, planst du für das entstandene Fenster ein."
+          "de": "Bei einem Charakter mit Kälteschaden kannst du zuerst prüfen, ob Gegner tatsächlich einfrieren. Fertigkeiten, die Einfrieren verbrauchen, planst du für das entstandene Fenster ein. Seit 1.0 kannst du ein Einfrieren mehrfach verbrauchen, bevor es endet: einmal bei normalen und magischen Gegnern, zweimal bei seltenen und dreimal bei einzigartigen Monstern.",
+          "en": "In a cold setup, first check that enemies actually freeze. Time skills that consume Freeze for that window. Since 1.0, Freeze can be consumed several times before it ends: once on normal and magic enemies, twice on rares and three times on unique monsters.",
+          "hybrid": "Bei einem Kälte-Setup kannst du zuerst prüfen, ob Gegner tatsächlich einfrieren. Fertigkeiten, die Einfrieren verbrauchen, planst du für das entstandene Fenster ein. Seit 1.0 kannst du ein Einfrieren mehrfach verbrauchen, bevor es endet: einmal bei normalen und magischen Gegnern, zweimal bei seltenen und dreimal bei einzigartigen Monstern."
         }
       ],
       "links": [
@@ -3950,9 +3950,9 @@
         "en": "Muster"
       },
       "summary": {
-        "de": "Unterstützte Kreaturen verursachen 7 % mehr Schaden je unterschiedlichem Typ wiederbelebender Kreaturen, den du beschworen hast.",
-        "hybrid": "Unterstützte Minions verursachen 7 % mehr Schaden je unterschiedlichem Typ Reviving Minion, den du beschworen hast.",
-        "en": "Supported minions gain 7% more damage per distinct type of reviving minion you have summoned."
+        "de": "Unterstützte untote Kreaturen verursachen 7 % mehr Schaden je unterschiedlichem Typ wiederbelebender untoter Kreaturen, den du beschworen hast.",
+        "hybrid": "Unterstützte Undead Minions verursachen 7 % mehr Schaden je unterschiedlichem Typ Reviving Undead Minion, den du beschworen hast.",
+        "en": "Supported undead minions gain 7% more damage per distinct type of reviving undead minion you have summoned."
       },
       "url": "https://buildschmiede.de/lexikon/#begriff-muster",
       "aliases": [],

@@ -85,7 +85,59 @@
     "Abyss_Hub": "The Well of Souls",
     "Abyss_Depths1": "Abyssal Depths",
     "ExpeditionSubArea_Kalguur_Act1": "Lost Catacombs",
-    "ExpeditionSubArea_Kalguur_Act4": "Deserted Post"
+    "ExpeditionSubArea_Kalguur_Act4": "Deserted Post",
+    "G5_1": "Oriath Harbour",
+    "G5_town": "The Hideaway",
+    "G5_2": "Slums of Theopolis",
+    "G5_3_1": "The Cisterns",
+    "G5_5": "Plaza of Patrons",
+    "G5_6": "The Grand Arena",
+    "G5_7": "Eternal Pantheon",
+    "G5_8_1": "The Hallowed Tombs",
+    "G5_8_2": "Blighted Crypt",
+    "G5_9": "Gardens of Cecilia",
+    "G5_10": "Fallen Estates",
+    "G5_4": "Den of Pleasure",
+    "G5_11": "Estate of the High Templar",
+    "G5_12": "The Undercroft",
+    "G5_13": "Cradle of the Nine",
+    "G5_14": "The Procession Hall",
+    "G5_15": "Noble Terraces",
+    "G5_16": "Square of the Saviour",
+    "Conquerors_QuarryCamp": "Enslavement Quarry",
+    "Conquerors_Lighthouse": "Twilight Watchtower",
+    "Conquerors_Lighthouse2": "Twilight Watchtower",
+    "Conquerors_Docks": "Twilight Watchtower",
+    "Conquerors_EstateSiege": "Garrisoned Estate",
+    "Conquerors_Temples": "Heretical Temple",
+    "G6_town": "All That Remains",
+    "G6_1": "Corrupted Expanse",
+    "G6_2": "Asala's Dream",
+    "G6_3": "Doryani's Dream",
+    "G6_4": "Tavakai's Dream",
+    "G6_5": "Oriana's Dream",
+    "G6_6_1": "Domain of the Beast",
+    "G6_6_2": "Nexus of Nightmare",
+    "Conquerors_ForestCamp": "Forest Outpost",
+    "Conquerors_Village_Offense": "Corrupted Hamlet",
+    "Conquerors_Village_Defence": "Threatened Village",
+    "Conquerors_Village_Defence2": "Threatened Village",
+    "Conquerors_Prison": "Ogham Prison",
+    "Conquerors_NobleCemetery": "Crimson Cemetery",
+    "Conquerors_Caravan": "Bandit Caravan",
+    "Conquerors_FaridunGates": "Fortified Gate",
+    "Conquerors_WaterTemple": "Sacred Temple",
+    "Conquerors_FaridunQimah": "Arid Reservoir",
+    "Conquerors_SerpentClan": "Serpent Clan Stronghold",
+    "Conquerors_Ziggurat": "Imperilled Encampment",
+    "Conquerors_Carver": "Azak Village",
+    "Conquerors_Picts_Ritual": "Menacing Ritual Site",
+    "Conquerors_Picts_Village": "Foreboding Village",
+    "Conquerors_Picts_Village2": "Foreboding Village",
+    "Conquerors_LostMen_Ritual": "Lost Men Ritual Site",
+    "Conquerors_GoblinCamp": "Kinfolk Bestiary",
+    "Conquerors_Karui_Defence": "Embattled Tribe",
+    "Conquerors_Karui_Offence": "Raider Village"
   },
   "clues": [
     {
@@ -217,7 +269,7 @@
       "status": "reference",
       "confidence": "Quellenstand",
       "mandatory": true,
-      "note": "Sprich nach den Siegeln bei Una vor Ort und dann im Lager. Markiere den Waypoint in Red Vale oder Grim Tangle schon beim ersten Vorbeilaufen.",
+      "note": "Ruf Una nach den Siegeln direkt vor Ort und sprich mit ihr. Ins Lager musst du dafür nicht zurück. Markiere den Waypoint in Red Vale oder Grim Tangle schon beim ersten Vorbeilaufen.",
       "veteranText": "Leuchtende Wurzeln → Una. Mit Runed Spikes die 3 Siegel öffnen.",
       "highlight": "alle drei Runic Seals aktivieren"
     },
@@ -1774,7 +1826,7 @@
       "status": "reference",
       "confidence": "Quellenstand",
       "mandatory": true,
-      "note": "Der Molten Vault ist der Abzweig zur Reforging Bench. Mektuls Hammer bei Oswald abgeben, wenn du den Crafting-Unlock eingeplant hast.",
+      "note": "Der Molten Vault ist der Abzweig zur Forgemaster's Bench. Mektuls Hammer bei Oswald abgeben, wenn du den Crafting-Unlock eingeplant hast.",
       "highlight": "Idol der Queen of Filth"
     },
     {
@@ -1790,10 +1842,10 @@
       "confidence": "Quellenstand",
       "mandatory": false,
       "source": "https://domistae.github.io/poe2-leveling/poe2_act3_guide.html",
-      "cue": "Hammer of Kamasa abgeben → Reforging Bench freischalten",
-      "instruction": "Gib den Hammer of Kamasa bei Oswald im Ziggurat Encampment ab, um die Reforging Bench freizuschalten.",
-      "target": "Reforging Bench",
-      "veteranText": "Hammer of Kamasa abgeben → Reforging Bench freischalten"
+      "cue": "Hammer of Kamasa abgeben → Forgemaster's Bench freischalten",
+      "instruction": "Gib den Hammer of Kamasa bei Oswald im Ziggurat Encampment ab, um die Forgemaster's Bench freizuschalten.",
+      "target": "Forgemaster's Bench",
+      "veteranText": "Hammer of Kamasa abgeben → Forgemaster's Bench freischalten"
     },
     {
       "id": "a3-apex",
@@ -1976,6 +2028,78 @@
       "instruction": "Benutze die Tempelkonsole, um einen verbundenen Weg für deinen ersten Tempelbesuch zu legen. Die Kampagnenroute kannst du über den Waypoint wieder aufnehmen.",
       "target": "Temple Console",
       "veteranText": "Tempelkonsole → verbundenen Weg legen → Tempel betreten"
+    },
+    {
+      "id": "a3-imperilled-encampment",
+      "act": "Act 3",
+      "zone": "Imperilled Encampment",
+      "zoneMatch": [
+        "imperilled encampment"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Belohnungstruhen",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen. Sprich danach mit Varric. Plündere die Belohnungstruhen. Sammle Nachschub, dann schickt dich Varric zum Azak-Dorf.",
+      "target": "Azak Village",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Belohnungstruhen",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a3-azak-village",
+      "act": "Act 3",
+      "zone": "Azak Village",
+      "zoneMatch": [
+        "azak village"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Ixlitzi, die Bluttrinkerin + Jikatzi, der Fleischreißer → Azak-Schlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihre Kommandanten Ixlitzi, die Bluttrinkerin und Jikatzi, den Fleischreißer. Sprich danach mit Varric. Heb den Azak-Schlüssel auf und plündere damit die Schatzkammer.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Ixlitzi, die Bluttrinkerin + Jikatzi, der Fleischreißer → Azak-Schlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a3-menacing-ritual",
+      "act": "Act 3",
+      "zone": "Menacing Ritual Site",
+      "zoneMatch": [
+        "menacing ritual site"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Rakkar, die Gefrorene Klaue → Ritualschlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Rakkar, die Gefrorene Klaue. Sprich danach mit Varric. Heb den Ritualschlüssel auf und plündere damit die Schatzkammer. Sammle Nachschub, dann schickt dich Varric zum Unheimlichen Dorf.",
+      "target": "Foreboding Village",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Rakkar, die Gefrorene Klaue → Ritualschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a3-foreboding-village",
+      "act": "Act 3",
+      "zone": "Foreboding Village",
+      "zoneMatch": [
+        "foreboding village"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Lythara, der Launische Speer → Kultistenschlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Lythara, den Launischen Speer. Sprich danach mit Varric. Heb den Kultistenschlüssel auf und plündere damit die Schatzkammer.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Lythara, der Launische Speer → Kultistenschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
     },
     {
       "id": "a4-kingsmarch",
@@ -2401,6 +2525,96 @@
       "singleArea": true
     },
     {
+      "id": "a1-forest-outpost",
+      "act": "Act 1",
+      "zone": "Forest Outpost",
+      "zoneMatch": [
+        "forest outpost"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Tormund, Offizier der Vorhut → Außenpostenschlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Tormund, Offizier der Vorhut. Sprich danach mit Varric. Heb den Außenpostenschlüssel auf und plündere damit die Schatzkammer. Sammle Nachschub, dann schickt dich Varric zum Verderbten Weiler.",
+      "target": "Corrupted Hamlet",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Tormund, Offizier der Vorhut → Außenpostenschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a1-corrupted-hamlet",
+      "act": "Act 1",
+      "zone": "Corrupted Hamlet",
+      "zoneMatch": [
+        "corrupted hamlet"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Bortol, Anführer der Plünderer → Stallschlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Bortol, Anführer der Plünderer. Sprich danach mit Varric. Heb den Stallschlüssel auf und plündere damit die Schatzkammer. Sammle Nachschub, dann schickt dich Varric zum Bedrohten Dorf.",
+      "target": "Threatened Village",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Bortol, Anführer der Plünderer → Stallschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a1-threatened-village",
+      "act": "Act 1",
+      "zone": "Threatened Village",
+      "zoneMatch": [
+        "threatened village"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Belohnungstruhen",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen. Sprich danach mit Varric. Plündere die Belohnungstruhen. Sammle Nachschub, dann schickt dich Varric zum Gefängnis von Ogham.",
+      "target": "Ogham Prison",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Belohnungstruhen",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a1-ogham-prison",
+      "act": "Act 1",
+      "zone": "Ogham Prison",
+      "zoneMatch": [
+        "ogham prison"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Moricar, der Höllenwächter → Schatzkammerschlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Moricar, den Höllenwächter. Sprich danach mit Varric. Heb den Schatzkammerschlüssel auf und plündere damit die Schatzkammer. Als Belohnung von Varric wählst du Blutkupfer oder Blutleder.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Moricar, der Höllenwächter → Schatzkammerschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a1-crimson-cemetery",
+      "act": "Act 1",
+      "zone": "Crimson Cemetery",
+      "zoneMatch": [
+        "crimson cemetery"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Stenor, Bote der Abenddämmerung + Trivian, Rufer der Morgendämmerung → Gruftschlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihre Kommandanten Stenor, Bote der Abenddämmerung und Trivian, Rufer der Morgendämmerung. Sprich danach mit Varric. Heb den Gruftschlüssel auf und plündere damit die Schatzkammer.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Stenor, Bote der Abenddämmerung + Trivian, Rufer der Morgendämmerung → Gruftschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
       "id": "a2-abyssal-depths",
       "act": "Act 2",
       "zone": "Abyssal Depths",
@@ -2418,6 +2632,96 @@
       "source": "https://www.poe2wiki.net/wiki/Abyssal_Depths",
       "mandatory": false,
       "singleArea": true
+    },
+    {
+      "id": "a2-bandit-caravan",
+      "act": "Act 2",
+      "zone": "Bandit Caravan",
+      "zoneMatch": [
+        "bandit caravan"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Drakkan, Faridun-Dekhari → Banditenschlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Drakkan, Faridun-Dekhari. Sprich danach mit Varric. Heb den Banditenschlüssel auf und plündere damit die Schatzkammer. Sammle Nachschub, dann schickt dich Varric zum Befestigten Tor.",
+      "target": "Fortified Gate",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Drakkan, Faridun-Dekhari → Banditenschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a2-fortified-gate",
+      "act": "Act 2",
+      "zone": "Fortified Gate",
+      "zoneMatch": [
+        "fortified gate"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Vornas, die Höllenflamme → Torschlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Vornas, die Höllenflamme. Sprich danach mit Varric. Heb den Torschlüssel auf und plündere damit die Schatzkammer. Sammle Nachschub, dann schickt dich Varric zum Heiligen Tempel.",
+      "target": "Sacred Temple",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Vornas, die Höllenflamme → Torschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a2-sacred-temple",
+      "act": "Act 2",
+      "zone": "Sacred Temple",
+      "zoneMatch": [
+        "sacred temple"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Kommandant → Belohnungstruhen",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten. Sprich danach mit Varric. Plündere die Belohnungstruhen. Sammle Nachschub, dann schickt dich Varric zum Ausgetrockneten Reservoir.",
+      "target": "Arid Reservoir",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Kommandant → Belohnungstruhen",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a2-arid-reservoir",
+      "act": "Act 2",
+      "zone": "Arid Reservoir",
+      "zoneMatch": [
+        "arid reservoir"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Azmadi, der Faridunprinz → Reservoirschlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Azmadi, den Faridunprinz. Sprich danach mit Varric. Heb den Reservoirschlüssel auf und plündere damit die Schatzkammer.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Azmadi, der Faridunprinz → Reservoirschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a2-serpent-stronghold",
+      "act": "Act 2",
+      "zone": "Serpent Clan Stronghold",
+      "zoneMatch": [
+        "serpent clan stronghold"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Elzarah, der Kobrafürst → Schlangenschlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Elzarah, den Kobrafürsten. Sprich danach mit Varric. Heb den Schlangenschlüssel auf und plündere damit die Schatzkammer.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Elzarah, der Kobrafürst → Schlangenschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
     },
     {
       "id": "a4-deserted-post",
@@ -2438,6 +2742,618 @@
       "source": "https://poe2dat.com/en/quests/act-4",
       "mandatory": false,
       "singleArea": true
+    },
+    {
+      "id": "a4-lost-men-ritual",
+      "act": "Act 4",
+      "zone": "Lost Men Ritual Site",
+      "zoneMatch": [
+        "lost men ritual site"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Tek Bor Gug, der Knochenbeschwörer → Schlüssel der Verlorenen Männer",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Tek Bor Gug, den Knochenbeschwörer. Sprich danach mit Varric. Heb den Schlüssel der Verlorenen Männer auf und plündere damit die Schatzkammer.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Tek Bor Gug, der Knochenbeschwörer → Schlüssel der Verlorenen Männer",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a4-kinfolk-bestiary",
+      "act": "Act 4",
+      "zone": "Kinfolk Bestiary",
+      "zoneMatch": [
+        "kinfolk bestiary"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Gilgakire, die Sandpirscherin → Kinvolk-Schlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Gilgakire, die Sandpirscherin. Sprich danach mit Varric. Heb den Kinvolk-Schlüssel auf und plündere damit die Schatzkammer.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Gilgakire, die Sandpirscherin → Kinvolk-Schlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a4-embattled-tribe",
+      "act": "Act 4",
+      "zone": "Embattled Tribe",
+      "zoneMatch": [
+        "embattled tribe"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Belohnungstruhen",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen. Sprich danach mit Varric. Plündere die Belohnungstruhen. Sammle Nachschub, dann schickt dich Varric zum Plündererdorf.",
+      "target": "Raider Village",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Belohnungstruhen",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a4-raider-village",
+      "act": "Act 4",
+      "zone": "Raider Village",
+      "zoneMatch": [
+        "raider village"
+      ],
+      "exactZone": true,
+      "cue": "Vorbereitung → Truppen → Kaho, der Gefallene Stammesführer → Karui-Schlüssel",
+      "instruction": "Bereite dich auf die Schlacht vor. Besiege die feindlichen Truppen und ihren Kommandanten Kaho, den Gefallenen Stammesführer. Sprich danach mit Varric. Heb den Karui-Schlüssel auf und plündere damit die Schatzkammer.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Vorbereitung → Truppen → Kaho, der Gefallene Stammesführer → Karui-Schlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-harbour",
+      "act": "Act 5",
+      "zone": "Oriath Harbour",
+      "zoneMatch": [
+        "oriath harbour"
+      ],
+      "exactZone": true,
+      "cue": "Verhüllter → Stadtmauern → Cedrus befreien → Odyg → Zufluchtsort",
+      "instruction": "Sprich mit dem Verhüllten, erreiche die Stadtmauern und befreie Cedrus. Besiege Odyg, den Wachefeldwebel, und geh weiter zum Zufluchtsort.",
+      "target": "The Hideaway",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Verhüllter → Stadtmauern → Cedrus befreien → Odyg → Zufluchtsort",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-hideaway",
+      "act": "Act 5",
+      "zone": "The Hideaway",
+      "zoneMatch": [
+        "hideaway"
+      ],
+      "exactZone": true,
+      "cue": "Cedrus folgen → Verhüllter → Elendsviertel von Theopolis",
+      "instruction": "Folge Cedrus und sprich mit ihm und danach mit dem Verhüllten. Der Weg führt weiter in die Elendsviertel von Theopolis.",
+      "target": "Slums of Theopolis",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Cedrus folgen → Verhüllter → Elendsviertel von Theopolis",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-slums",
+      "act": "Act 5",
+      "zone": "Slums of Theopolis",
+      "zoneMatch": [
+        "slums of theopolis"
+      ],
+      "exactZone": true,
+      "cue": "Eingang zu den Zisternen finden",
+      "instruction": "Durchquere die Elendsviertel von Theopolis und finde den Eingang zu den Zisternen. Hier gibt es keinen Wegpunkt.",
+      "target": "The Cisterns",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Eingang zu den Zisternen finden",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-cisterns",
+      "act": "Act 5",
+      "zone": "The Cisterns",
+      "zoneMatch": [
+        "cisterns"
+      ],
+      "exactZone": true,
+      "cue": "Rattenkönig → Platz der Wohltäter",
+      "instruction": "Besiege den Rattenkönig und finde den Eingang zum Platz der Wohltäter.",
+      "target": "Plaza of Patrons",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Rattenkönig → Platz der Wohltäter",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-plaza",
+      "act": "Act 5",
+      "zone": "Plaza of Patrons",
+      "zoneMatch": [
+        "plaza of patrons"
+      ],
+      "exactZone": true,
+      "cue": "Eingang zum Ewigen Pantheon",
+      "instruction": "Finde den Eingang zum Ewigen Pantheon. Optional schickt dich Cedrus in die Große Arena.",
+      "target": "Eternal Pantheon",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Eingang zum Ewigen Pantheon",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-arena",
+      "act": "Act 5",
+      "zone": "The Grand Arena",
+      "zoneMatch": [
+        "grand arena"
+      ],
+      "exactZone": true,
+      "cue": "Thrax → Veronica → Buch der Spezialisierung",
+      "instruction": "Besiege Thrax, Zyklop von Trarthus, und heb Veronica auf. Nimm das Buch der Spezialisierung von Cedrus oder Elwynian und benutze es für +2 Fertigkeitspunkte für Waffensets.",
+      "target": "Book of Specialisation",
+      "kind": "Permanenter Bonus",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Thrax → Veronica → Buch der Spezialisierung",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-pantheon",
+      "act": "Act 5",
+      "zone": "Eternal Pantheon",
+      "zoneMatch": [
+        "eternal pantheon"
+      ],
+      "exactZone": true,
+      "cue": "Tempel von Innocence → Cedrus und Verhüllter → Innocence",
+      "instruction": "Finde den Tempel von Innocence, ruf Cedrus und den Verhüllten herbei, folge ihnen und sprich mit Innocence. Danach geht es in die Geheiligten Gräber.",
+      "target": "The Hallowed Tombs",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Tempel von Innocence → Cedrus und Verhüllter → Innocence",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-tombs",
+      "act": "Act 5",
+      "zone": "The Hallowed Tombs",
+      "zoneMatch": [
+        "hallowed tombs"
+      ],
+      "exactZone": true,
+      "cue": "Eingang zu Cecilias Gärten",
+      "instruction": "Finde den Eingang zu Cecilias Gärten. Die Pilzbefallene Krypta zweigt hier ab.",
+      "target": "Gardens of Cecilia",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Eingang zu Cecilias Gärten",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-crypt",
+      "act": "Act 5",
+      "zone": "Blighted Crypt",
+      "zoneMatch": [
+        "blighted crypt"
+      ],
+      "exactZone": true,
+      "cue": "Elwynian → Herz des Befalls → Gemmenverkrusteter Schädel → +40 Wille",
+      "instruction": "Ruf Elwynian herbei, vernichte das Herz des Befalls und besiege die Befallene Abscheu. Verbrauch den Gemmenverkrusteten Schädel für +40 Wille und nimm bei Elwynian eine ungeschnittene Fertigkeitengemme.",
+      "target": "+40 Spirit",
+      "kind": "Permanenter Bonus",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Elwynian → Herz des Befalls → Gemmenverkrusteter Schädel → +40 Wille",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-gardens",
+      "act": "Act 5",
+      "zone": "Gardens of Cecilia",
+      "zoneMatch": [
+        "gardens of cecilia"
+      ],
+      "exactZone": true,
+      "cue": "Eingang zu den Verfallenen Anwesen",
+      "instruction": "Finde den Eingang zu den Verfallenen Anwesen.",
+      "target": "Fallen Estates",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Eingang zu den Verfallenen Anwesen",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-estates",
+      "act": "Act 5",
+      "zone": "Fallen Estates",
+      "zoneMatch": [
+        "fallen estates"
+      ],
+      "exactZone": true,
+      "cue": "Tor → Cedrus und Elwynian → Anwesen des Hohen Templers",
+      "instruction": "Erreiche das Tor, ruf Cedrus und Elwynian herbei und sprich mit Cedrus. Geh danach zum Anwesen des Hohen Templers.",
+      "target": "Estate of the High Templar",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Tor → Cedrus und Elwynian → Anwesen des Hohen Templers",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-den",
+      "act": "Act 5",
+      "zone": "Den of Pleasure",
+      "zoneMatch": [
+        "den of pleasure"
+      ],
+      "exactZone": true,
+      "cue": "Armando → Buch der Spezialisierung",
+      "instruction": "Besiege Armando, den Unterhalter, heb das Buch der Spezialisierung auf und benutze es für +2 Fertigkeitspunkte für Waffensets.",
+      "target": "Book of Specialisation",
+      "kind": "Permanenter Bonus",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Armando → Buch der Spezialisierung",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-templar",
+      "act": "Act 5",
+      "zone": "Estate of the High Templar",
+      "zoneMatch": [
+        "estate of the high templar"
+      ],
+      "exactZone": true,
+      "cue": "Elwynian → vier Büsten → Esszimmer → Siro",
+      "instruction": "Sprich mit Elwynian, such die vier Büsten und triff Elwynian im Esszimmer. Stell die Büsten auf die Sockel und besiege Siro, die Gequälte Bestie.",
+      "target": "The Undercroft",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Elwynian → vier Büsten → Esszimmer → Siro",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-undercroft",
+      "act": "Act 5",
+      "zone": "The Undercroft",
+      "zoneMatch": [
+        "undercroft"
+      ],
+      "exactZone": true,
+      "cue": "Ausgang zur Wiege der Neun",
+      "instruction": "Erkunde die Katakomben und finde den Ausgang zur Wiege der Neun.",
+      "target": "Cradle of the Nine",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Ausgang zur Wiege der Neun",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-cradle",
+      "act": "Act 5",
+      "zone": "Cradle of the Nine",
+      "zoneMatch": [
+        "cradle of the nine"
+      ],
+      "exactZone": true,
+      "cue": "Cedrus → Auswahlzeremonie → Essie → Paulius → Sarkophag → Innocence",
+      "instruction": "Ruf Cedrus herbei, sieh dir die Auswahlzeremonie an und sprich mit Essie. Besiege Paulius, Beschützer der Neun, untersuche den Uralten Sarkophag und sprich mit Innocence und dem Verhüllten.",
+      "target": "The Procession Hall",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Cedrus → Auswahlzeremonie → Essie → Paulius → Sarkophag → Innocence",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-procession",
+      "act": "Act 5",
+      "zone": "The Procession Hall",
+      "zoneMatch": [
+        "procession hall"
+      ],
+      "exactZone": true,
+      "cue": "Nero → Edle Terrassen",
+      "instruction": "Erkunde die Prozessionshalle und besiege Nero, Pontifex von Utopia. Danach geht es zu den Edlen Terrassen.",
+      "target": "Noble Terraces",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Nero → Edle Terrassen",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-terraces",
+      "act": "Act 5",
+      "zone": "Noble Terraces",
+      "zoneMatch": [
+        "noble terraces"
+      ],
+      "exactZone": true,
+      "cue": "Seetor → Magnus → Hebel → Platz des Erlösers",
+      "instruction": "Finde das Seetor und hör dir die Rede von Lumerius an. Besiege Magnus, Hammer des Erlösers, und öffne das Seetor mit dem Hebel.",
+      "target": "Square of the Saviour",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Seetor → Magnus → Hebel → Platz des Erlösers",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-square",
+      "act": "Act 5",
+      "zone": "Square of the Saviour",
+      "zoneMatch": [
+        "square of the saviour"
+      ],
+      "exactZone": true,
+      "cue": "Verhüllter → Lumerius → Alles was bleibt",
+      "instruction": "Sprich mit dem Verhüllten und besiege Lumerius, den Erlöser. Danach geht es in Akt 6 nach Alles was bleibt.",
+      "target": "All That Remains",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Verhüllter → Lumerius → Alles was bleibt",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-quarry",
+      "act": "Act 5",
+      "zone": "Enslavement Quarry",
+      "zoneMatch": [
+        "enslavement quarry"
+      ],
+      "exactZone": true,
+      "cue": "Truppen → Valen → Steinbruchschlüssel",
+      "instruction": "Besiege die feindlichen Truppen und ihren Kommandanten Valen, den Gefürchteten Henker. Sprich danach mit Varric im Zufluchtsort und plündere mit dem Steinbruchschlüssel die Schatzkammer.",
+      "target": "Twilight Watchtower",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Truppen → Valen → Steinbruchschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-watchtower",
+      "act": "Act 5",
+      "zone": "Twilight Watchtower",
+      "zoneMatch": [
+        "twilight watchtower"
+      ],
+      "exactZone": true,
+      "cue": "Truppen → Pruvius → Wachturmschlüssel",
+      "instruction": "Besiege die feindlichen Truppen und ihren Kommandanten Pruvius, den Ungebrochenen. Sprich danach mit Varric und plündere mit dem Wachturmschlüssel die Schatzkammer.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Truppen → Pruvius → Wachturmschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-garrison",
+      "act": "Act 5",
+      "zone": "Garrisoned Estate",
+      "zoneMatch": [
+        "garrisoned estate"
+      ],
+      "exactZone": true,
+      "cue": "Truppen → Tirox → Schlüssel zum Anwesen",
+      "instruction": "Besiege die feindlichen Truppen und ihren Kommandanten Tirox, Gemmling-Kommandant. Sprich danach mit Varric im Zufluchtsort und plündere mit dem Schlüssel zum Anwesen die Schatzkammer.",
+      "target": "Heretical Temple",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Truppen → Tirox → Schlüssel zum Anwesen",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a5-heretic",
+      "act": "Act 5",
+      "zone": "Heretical Temple",
+      "zoneMatch": [
+        "heretical temple"
+      ],
+      "exactZone": true,
+      "cue": "Truppen → Kyros → Tempelschlüssel",
+      "instruction": "Besiege die feindlichen Truppen und ihren Kommandanten Kyros, den Zerrissenen. Plündere danach mit dem Tempelschlüssel die Schatzkammer.",
+      "target": "Treasury",
+      "kind": "Optionales Ziel",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": false,
+      "veteranText": "Truppen → Kyros → Tempelschlüssel",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a6-town",
+      "act": "Act 6",
+      "zone": "All That Remains",
+      "zoneMatch": [
+        "all that remains"
+      ],
+      "exactZone": true,
+      "cue": "Verhüllter → Verderbte Weite",
+      "instruction": "Sprich mit dem Verhüllten und betritt die Verderbte Weite.",
+      "target": "Corrupted Expanse",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Verhüllter → Verderbte Weite",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a6-expanse",
+      "act": "Act 6",
+      "zone": "Corrupted Expanse",
+      "zoneMatch": [
+        "corrupted expanse"
+      ],
+      "exactZone": true,
+      "cue": "Drei Träume → Verhüllter → Orianas Traum",
+      "instruction": "Sprich mit dem Verhüllten. Löse Asalas, Doryanis und Tavakais Traum, kehr danach zum Verhüllten zurück und betritt Orianas Traum.",
+      "target": "Oriana's Dream",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Drei Träume → Verhüllter → Orianas Traum",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a6-asala",
+      "act": "Act 6",
+      "zone": "Asala's Dream",
+      "zoneMatch": [
+        "asala's dream"
+      ],
+      "exactZone": true,
+      "cue": "Asala befreien → Kokon öffnen",
+      "instruction": "Finde einen Weg, Asala zu befreien, besiege Asala, die Göttliche Sekhema, öffne den Kokon und sprich mit Asala.",
+      "target": "Corrupted Expanse",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Asala befreien → Kokon öffnen",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a6-doryani",
+      "act": "Act 6",
+      "zone": "Doryani's Dream",
+      "zoneMatch": [
+        "doryani's dream"
+      ],
+      "exactZone": true,
+      "cue": "Doryani befreien → Kokon öffnen",
+      "instruction": "Finde einen Weg, Doryani zu befreien, besiege Doryani, das Prodigium, öffne den Kokon und sprich mit Doryani.",
+      "target": "Corrupted Expanse",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Doryani befreien → Kokon öffnen",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a6-tavakai",
+      "act": "Act 6",
+      "zone": "Tavakai's Dream",
+      "zoneMatch": [
+        "tavakai's dream"
+      ],
+      "exactZone": true,
+      "cue": "Tavakai befreien → Kokon öffnen",
+      "instruction": "Finde einen Weg, Tavakai zu befreien, besiege Tavakai, den Ngakuramakoi, öffne den Kokon und sprich mit Tavakai.",
+      "target": "Corrupted Expanse",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Tavakai befreien → Kokon öffnen",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a6-oriana",
+      "act": "Act 6",
+      "zone": "Oriana's Dream",
+      "zoneMatch": [
+        "oriana's dream"
+      ],
+      "exactZone": true,
+      "cue": "Oriana → Reich der Bestie",
+      "instruction": "Finde Oriana, sprich mit ihr und besiege Oriana, die Zersplitterte. Danach geht es ins Reich der Bestie.",
+      "target": "Domain of the Beast",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Oriana → Reich der Bestie",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a6-domain",
+      "act": "Act 6",
+      "zone": "Domain of the Beast",
+      "zoneMatch": [
+        "domain of the beast"
+      ],
+      "exactZone": true,
+      "cue": "Bestie suchen → Nexus des Albtraums",
+      "instruction": "Such die Bestie und betritt den Nexus des Albtraums.",
+      "target": "Nexus of Nightmare",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Bestie suchen → Nexus des Albtraums",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
+    },
+    {
+      "id": "a6-nexus",
+      "act": "Act 6",
+      "zone": "Nexus of Nightmare",
+      "zoneMatch": [
+        "nexus of nightmare"
+      ],
+      "exactZone": true,
+      "cue": "Bestie → Doryani → Zikkurat-Zuflucht",
+      "instruction": "Besiege die Bestie und sprich mit Doryani. Reise danach mit der Weltkarte von Akt 6 zur Zikkurat-Zuflucht und sprich dort mit Doryani.",
+      "target": "The Ziggurat Refuge",
+      "kind": "Fortschritt",
+      "status": "reference",
+      "confidence": "im Run prüfen",
+      "mandatory": true,
+      "veteranText": "Bestie → Doryani → Zikkurat-Zuflucht",
+      "source": "Spielclient 1.0.0.1 · Quest, QuestStates, WorldAreas"
     }
   ],
   "previousClues": [
@@ -3948,7 +4864,7 @@
       "status": "reference",
       "confidence": "Quellenstand",
       "mandatory": true,
-      "note": "Der Molten Vault ist der Abzweig zur Reforging Bench. Mektuls Hammer bei Oswald abgeben, wenn du den Crafting-Unlock eingeplant hast.",
+      "note": "Der Molten Vault ist der Abzweig zur Forgemaster's Bench. Mektuls Hammer bei Oswald abgeben, wenn du den Crafting-Unlock eingeplant hast.",
       "highlight": "Idol der Queen of Filth"
     },
     {

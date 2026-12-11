@@ -6,8 +6,11 @@ import json
 from pathlib import Path
 import re
 
-from poe2_lexicon import GERMAN_ITEM_TYPES, catalogue, is_unique_effect, league_guides, lexicon_practice, lexicon_prose
+from poe2_ascendancies import owner_name, root_ascendancy
+from poe2_lexicon import (GERMAN_ITEM_TYPES, catalogue, display_stats, league_guides, lexicon_practice, lexicon_prose,
+                          verified_reference_currencies)
 
+LANGUAGES = ("de", "hybrid", "en")
 
 # Whole phrases only: translate game vocabulary while leaving the German sentence intact.
 HYBRID_TERMS = {
@@ -28,6 +31,10 @@ HYBRID_TERMS = {
     "Waffenset-Passivpunkte": "Weapon Set Passive Points", "Waffenset I": "Weapon Set I",
     "Waffenset II": "Weapon Set II", "Gegenstandsstufe": "Item Level", "Gemmenstufe": "Gem Level",
     "Augmentationssockel": "Augment Socket", "Augmentationsfassung": "Augment Socket",
+    # The English noun is masculine: "eine Augmentationsfassung" becomes "einen Augment Socket".
+    "eine Augmentationsfassung": "einen Augment Socket", "einer Augmentationsfassung": "einem Augment Socket",
+    "die Augmentationsfassung": "den Augment Socket", "der Augmentationsfassung": "dem Augment Socket",
+    "eine leere Augmentationsfassung": "einen leeren Augment Socket",
     "Unterstützungssockel": "Support Socket",
     "Unterstützungsgemmen": "Support Gems", "Unterstützungsgemme": "Support Gem",
     "Fertigkeitsgemme": "Skill Gem", "Fertigkeitsgemmen": "Skill Gems",
@@ -108,10 +115,58 @@ def currency_names():
 
 @lru_cache(maxsize=1)
 def augments():
+    """Socket effects from the Runbook import (with its corrections). currency.v1.json only fills in
+    currencies the import does not know, so an older website file cannot bring back old numbers."""
     result = json.loads(Path(__file__).with_name("poe2_lexicon_augments.json").read_text(encoding="utf-8"))
     for ident, row in currencies().items():
-        if "socketEffects" in row:
+        if row.get("socketEffects") and not result.get(ident):
             result[ident] = row["socketEffects"]
+    return result
+
+
+# The game text of an Essence or Alloy only says "a guaranteed modifier". Which one it is per item class comes
+# from the Essence and Alloy groups of the catalogue's modifier profiles, so every catalogue export updates it.
+GUARANTEED_GROUPS = ("Essence Prefix", "Essence Suffix", "Perfect Essence / Alloy Prefix",
+                     "Perfect Essence / Alloy Suffix")
+MARTIAL_WEAPONS = ("Martial Weapons", "Kampfwaffen")
+# Claws are in the game data but not in the game: they would keep the group from ever being complete.
+MARTIAL_CLASSES = frozenset(("Bows", "Crossbows", "Daggers", "Flails", "One Hand Axes", "One Hand Maces",
+                             "One Hand Swords", "Quarterstaves", "Spears", "Talismans", "Two Hand Axes",
+                             "Two Hand Maces", "Two Hand Swords"))
+
+
+def _class_label(label):
+    return re.sub(r"\(.*\)$", "", label).strip()
+
+
+@lru_cache(maxsize=1)
+def _guaranteed_index():
+    """{currency name: {(English lines, German lines): {English class: German class}}}"""
+    found, classes = {}, set()
+    for de_class, en_class, _de_url, _en_url, groups in catalogue()["profiles"].values():
+        en_label, de_label = _class_label(en_class), _class_label(de_class)
+        classes.add(en_label)
+        for _de_group, en_group, mods in groups:
+            if en_group not in GUARANTEED_GROUPS:
+                continue
+            for _key, tiers in mods:
+                for tier in tiers:
+                    if tier[2] and tier[4]:
+                        effect = (tuple(tier[4]), tuple(tier[5] or tier[4]))
+                        found.setdefault(tier[2][0], {}).setdefault(effect, {}).setdefault(en_label, de_label)
+    return found, frozenset(classes & MARTIAL_CLASSES)
+
+
+def guaranteed_modifiers(row):
+    """The guaranteed modifier of an Essence or Alloy per item class: [((German, English label), en, de)]."""
+    index, martial = _guaranteed_index()
+    result = []
+    for (en_lines, de_lines), classes in index.get(row.get("name"), {}).items():
+        names = list(classes.items())
+        if martial and martial <= set(classes):
+            names = [MARTIAL_WEAPONS] + [pair for pair in names if pair[0] not in martial]
+        label = (", ".join(de for _, de in names), ", ".join(en for en, _ in names))
+        result.append((label, en_lines, de_lines))
     return result
 
 
@@ -149,126 +204,223 @@ def league_sections(guide, language, *, compact=False):
         yield section["key"], _compact_excerpt(copy) if compact else copy
 
 
-CURRENCY_RULES = {
-    "Runes": ("Diese Rune belegt eine Augmentationsfassung. Ihr Effekt hängt vom Zielgegenstand ab.",
-              "This rune fills an augment socket. The effect depends on the item it goes into.",
-              "Vergleiche den Effekt für deinen Slot. Auf Rüstung kann dieselbe Rune eine andere Aufgabe haben als in der Waffe. Prüfe auch den verbundenen Bonus.",
-              "Compare the effect for your slot. The same rune can serve a different purpose on armour and on a weapon. Check the Bonded bonus as well."),
-    "Soul Cores": ("Ein Seelenkern ist eine Einlage für die angegebene Ausrüstungsklasse.",
-                   "A Soul Core is an augment for the item classes it lists.",
-                   "Prüfe den Effekt für das konkrete Ausrüstungsteil und ob die Einlage fassungsgebunden ist. Plane den Gewinn gegenüber einer Rune, die du dafür ersetzen würdest.",
-                   "Check the effect for the intended item and whether the augment is socket-bound. Compare it with the rune you would replace."),
-    "Idols": ("Dieses Idol gehört zu den Augmentationen.",
-              "This Idol belongs to the augment catalogue.",
-              "Prüfe die konkrete Gegenstandsklasse und ob der Effekt zu deinem Build passt. Halte den vorgesehenen Platz für den Vergleich mit Rune oder Seelenkern frei.",
-              "Check the required equipment class and whether its effect fits your build. Keep the slot open while comparing it with a rune or Soul Core."),
-    "Essences": ("Diese Essenz garantiert einen bestimmten Modifikator auf einem geeigneten Gegenstand.",
-                 "This Essence guarantees a specific modifier on an eligible item.",
-                 "Suche die Zielklasse in der Effektliste. Normale Essenzen bauen geeignete magische Gegenstände aus; bei Perfekten oder Korrumpierten Essenzen kann ein vorhandener Wert verloren gehen.",
-                 "Find your item class in the effect list. Ordinary Essences upgrade eligible magic gear; Perfect or Corrupted Essences can remove an existing modifier."),
-    "Uncut Gems": ("Eine ungeschnittene Gemme wird im Gravurfenster in eine nutzbare Gemme umgesetzt.",
-                   "An uncut gem is used in the engraving screen to make a usable gem.",
-                   "Prüfe im Gravurfenster Stufe und Auswahl. Vergleiche die Anforderungen des gewünschten Skills mit deiner Ausrüstung, bevor du die Gemme verbrauchst.",
-                   "Check the grade and selection in the engraving screen. Compare the intended skill's requirements with your gear before spending the gem."),
-    "Abyss": ("Dieser Gegenstand ist dem Abgrund zugeordnet.", "This item is associated with Abyss.",
-              "Plane Entweihung und Entschleierung zusammen. Bei einem Knochen zählt zuerst die zulässige Gegenstandsklasse, bei einem Vorzeichen der genaue Auslöser.",
-              "Plan Desecration and the reveal together. For a bone, start with the eligible item class; for an Omen, start with the exact trigger."),
-    "Expedition": ("Dieser Gegenstand gehört zur Expedition.", "This item belongs to Expedition.",
-                   "Prüfe, ob er Ausrüstung verändert, eine Begegnung vorbereitet oder als Material dient. Bei einem Craft mit zufälliger Entfernung bewerte zuerst die Werte, die verloren gehen dürfen.",
-                   "Check whether it alters gear, prepares an encounter or serves as a material. For a craft with random removal, first identify which rolls you can afford to lose."),
-    "Ritual": ("Dieser Gegenstand gehört zum Ritual.", "This item belongs to Ritual.",
-               "Bei einer Belohnung im Ritual prüfe den Tribut vor einem Neuwurf. Stelle einen wichtigen Fund bei Bedarf zurück, wenn diese Möglichkeit angeboten wird.",
-               "For a reward offered in Ritual, check your Tribute before rerolling. If deferral is available, use it to preserve an important reward you cannot yet afford."),
-    "Delirium": ("Dieser Gegenstand gehört zum Delirium.", "This item belongs to Delirium.",
-                 "Vergleiche vor dem Einsatz das angegebene Ziel. Die Einflößung am Amulett und ein Craft an einem Juwel nutzen verschiedene Gegenstände.",
-                 "Check the listed target before spending it. Instilling an amulet and crafting a jewel use different items."),
-    "Breach": ("Dieser Gegenstand gehört zum Riss.", "This item belongs to Breach.",
-               "Prüfe im Atlas und am Genesis-Baum, welcher Gegenstand für den nächsten Schritt gebraucht wird. Ein Zwischenmaterial ist noch kein direkter Begegnungszugang.",
-               "Check the Atlas and Genesis Tree for the next component. An intermediate material does not open the encounter directly."),
-    "Atziri's Temple": ("Dieser Gegenstand gehört zu Atziris Tempel.", "This item belongs to Atziri's Temple.",
-                        "Lies vor dem Einsatz den genauen Zieltyp und ob Korruption oder Zerstörung möglich ist. Setze bei einem riskanten Schritt eine entbehrliche Basis ein.",
-                        "Read the exact target and whether corruption or destruction is possible. Use an expendable base for a risky step."),
-    "Fragments": ("Ein Fragment oder Schlüssel im Endspielkatalog.", "A fragment or key in the endgame catalogue.",
-                  "Gleiche den Namen mit dem verlangten Zugang im Atlas oder am Begegnungseingang ab. Verbrauche ihn erst, wenn du den zugehörigen Versuch spielen möchtest.",
-                  "Match its name to the entry requirement on the Atlas or at the encounter. Spend it when you are ready to attempt the associated content."),
+# Standard texts for entries without a hand text. A standard text only stands where it tells the reader something
+# the card does not show anyway: how an item family works, a comparison with the usual currency, a status. A
+# sentence that only restates the effect row, names the category or gives advice that fits any item stays out:
+# the card then shows the game text and the data alone (Fabi, 09.12.2026). Hybrid is derived from the German
+# sentence unless a third wording is given.
+AUGMENT_SLOTS = {
+    "weapon": "Martial Weapon", "armour": "Armour", "body armour": "Body Armour",
+    "boots": "Boots", "bow": "Bow", "buckler": "Buckler", "caster": "Caster Weapon",
+    "crossbow": "Crossbow", "focus": "Focus", "gloves": "Gloves", "helmet": "Helmet",
+    "martial weapon wand or staff": "Martial Weapon, Wand or Staff", "one hand mace": "One Hand Mace",
+    "quarterstaff": "Quarterstaff", "sceptre": "Sceptre", "shield": "Shield", "spear": "Spear",
+    "staff": "Staff", "talisman": "Talisman", "two hand mace": "Two Hand Mace", "wand": "Wand",
+    # The game names no weapon class here, only "Weapon" (Jiquani's soul cores).
+    "any weapon": "Weapon",
 }
+AUGMENT_SLOTS_DE = {
+    "Martial Weapon": "Kampfwaffe", "Armour": "Rüstung", "Caster Weapon": "Zauberwaffe",
+    "Martial Weapon, Wand or Staff": "Kampfwaffe, Zauberstab oder Stab", "Quarterstaff": "Kampfstab", "Weapon": "Waffe",
+}
+REFERENCE_CURRENCY = (
+    "Dieser Gegenstand ist in den Referenzdaten erfasst. Seine Verfügbarkeit im aktuellen Spiel ist offen.",
+    "This item is recorded in reference data. Its availability in the current game is unconfirmed.",
+    "Diesen Gegenstand gibt es in den Spieldaten, im Spiel ist er aber nicht bestätigt. Plane erst mit ihm, wenn du ihn wirklich findest oder kaufen kannst.",
+    "This item exists in the game data but is not confirmed in the game. Only plan with it once you actually find it or can buy it.")
 
 
-def currency_copy(row, language):
-    shared_summary=lexicon_prose(row.get("summary"),language)
-    shared_practice=row.get("practice",{}).get(language)
-    if shared_summary and isinstance(shared_practice,list):
-        return shared_summary,tuple(shared_practice)
-    note = lexicon_practice()["currency"].get(row["currencyId"], {})
-    description = localized_copy(row.get("description"), language) or localized_copy(note.get("summary"), language)
+def augment_slot_label(slot, language):
+    label_en = AUGMENT_SLOTS.get(slot, slot)
+    if language == "en":
+        return label_en
+    return AUGMENT_SLOTS_DE.get(label_en) or GERMAN_ITEM_TYPES.get(label_en, label_en)
+
+
+def _augment_summary(row):
+    """Where the augment goes and, if it is the same everywhere, what it does: (de, en) or None."""
+    effects = augments().get(row.get("currencyId")) or {}
+    if not effects:
+        return None
+    slots = {language: [augment_slot_label(slot, language) for slot in effects] for language in ("de", "en")}
+    de_slots, en_slots = _join(slots["de"], "und"), _join(slots["en"], "and")
+    texts = {json.dumps(value, sort_keys=True, ensure_ascii=False) for value in effects.values()}
+    if len(texts) == 1:
+        effect = next(iter(effects.values()))
+        de_effect = "; ".join(effect.get("de") or effect.get("en") or ())
+        en_effect = "; ".join(effect.get("en") or ())
+        if de_effect and en_effect:
+            return f"{de_slots}: {de_effect}", f"{en_slots}: {en_effect}"
+    return f"Eigene Wirkung je Ausrüstung: {de_slots}.", f"A different effect in each kind of gear: {en_slots}."
+
+
+def template_line(tip, language):
+    """A template given as (de, en) or, where the derived hybrid wording would be wrong, (de, en, hybrid)."""
+    if not tip:
+        return ""
+    if language == "hybrid" and len(tip) > 2:
+        return tip[2]
+    return line(tip[0], tip[1], language)
+
+
+def currency_template(row):
+    """German and English practice text for a currency without a written one, or None when nothing general
+    would help: then the card shows no practice."""
+    name, family = row.get("name", ""), currency_family(row)
+    effect = " ".join(row.get("description", {}).get("en", "").split()).casefold()
+    if unconfirmed(row):
+        return REFERENCE_CURRENCY[2:]
+    if effect.startswith("while this item is active"):
+        if "your next logbook" in effect:
+            return ("Aktiviere die Saga im Inventar, bevor du dein nächstes Logbuch öffnest. Ohne Saga ist zufällig, was das Logbuch im aufgedeckten Biom bringt. Mit der Saga bekommst du sicher, was unter Wirkung steht.",
+                    "Activate the Saga in your inventory before you open your next Logbook. Without it, what the Logbook brings to the revealed biome is random. With it you are sure to get what is listed under Effect.")
+        if name.startswith("Omen"):
+            return ("Aktiviere das Omen im Inventar, bevor du die Aktion ausführst, die es auslöst. Es wirkt einmal auf die nächste passende Aktion und ist danach verbraucht. Was sich dabei ändert, steht unter Wirkung.",
+                    "Activate the Omen in your inventory before you take the action that triggers it. It works once on the next matching action and is then used up. What it changes is listed under Effect.")
+        return ("Aktiviere den Gegenstand im Inventar, bevor du die Aktion ausführst, die ihn auslöst. Er wirkt einmal auf die nächste passende Aktion und ist danach verbraucht. Was sich dabei ändert, steht unter Wirkung.",
+                "Activate the item in your inventory before you take the action that triggers it. It works once on the next matching action and is then used up. What it changes is listed under Effect.")
+    if "upgrades a magic item to a rare item" in effect and family == "Essences":
+        return ("Nutze die Essenz auf einem magischen Gegenstand, um ihn selten zu machen. Eine Hoheitliche Sphäre würde dabei einen zufälligen Modifikator hinzufügen, die Essenz fügt sicher ihren garantierten Modifikator hinzu. Die vorhandenen Modifikatoren bleiben erhalten.",
+                "Use the Essence on a magic item to make it rare. A Regal Orb would add a random modifier, the Essence is sure to add its guaranteed modifier. The existing modifiers stay.",
+                "Nutze die Essence auf einem Magic Item, um es Rare zu machen. Ein Regal Orb würde dabei einen zufälligen Modifier hinzufügen, die Essence fügt sicher ihren garantierten Modifier hinzu. Die vorhandenen Modifier bleiben erhalten.")
+    if "removes a random modifier and augments a rare item with a new guaranteed" in effect and family == "Essences":
+        return ("Nutze die Essenz auf einem seltenen Gegenstand, wenn du einen schwachen Modifikator gegen ihren garantierten tauschen willst. Ohne Omen ist zufällig, welcher Modifikator verschwindet, auch ein guter kann gehen. Ein Omen der rechtsseitigen Kristallisation beschränkt das auf Suffixe, ein Omen der linksseitigen Kristallisation auf Präfixe.",
+                "Use the Essence on a rare item when you want to trade a weak modifier for its guaranteed one. Without an Omen the removed modifier is random and can be a good one. An Omen of Dextral Crystallisation limits it to suffixes, an Omen of Sinistral Crystallisation to prefixes.",
+                "Nutze die Essence auf einem Rare Item, wenn du einen schwachen Modifier gegen ihren garantierten tauschen willst. Ohne Omen ist zufällig, welcher Modifier verschwindet, auch ein guter kann gehen. Ein Omen of Dextral Crystallisation beschränkt das auf Suffixe, ein Omen of Sinistral Crystallisation auf Präfixe.")
+    if effect.startswith("desecrates a rare"):
+        return ("Der Knochen fügt einem seltenen Gegenstand einen verhüllten entweihten Modifikator hinzu. Sind alle Modifikatorplätze belegt, wird dafür ein zufälliger Modifikator entfernt. Am Brunnen der Seelen deckst du ihn auf und wählst aus mehreren Optionen.",
+                "The bone adds an unrevealed desecrated modifier to a rare item. If all modifier slots are taken, a random modifier is removed for it. At the Well of Souls you reveal it and choose from several options.")
+    if "resistance modifiers on an item to equivalent" in effect:
+        return ("Nutze das Flussmittel, wenn deine Widerstände schief verteilt sind, zum Beispiel zu viel Kälte und zu wenig Feuer. Es wandelt die genannten Widerstandsmodifikatoren eines Gegenstands in die Art aus der Wirkung um. Die übrigen Modifikatoren bleiben unverändert.",
+                "Use the flux when your resistances are unbalanced, for example too much cold and too little fire. It converts the listed resistance modifiers on an item into the type under Effect. All other modifiers stay unchanged.")
+    if "exceeding maximum quality" in effect:
+        return ("Der Verstärker wirkt nur auf Gegenstände, die schon die maximale Qualität haben. Nutze ihn erst, wenn du am Gegenstand nichts mehr verändern willst: Wird der Gegenstand dabei verderbt, lässt er sich danach kaum noch verändern.",
+                "The infuser only works on items that already have maximum quality. Only use it once you do not want to change the item any more: if it corrupts the item, the item can hardly be changed afterwards.")
+    if "caches within the trials" in effect:
+        # Fabi, 09.12.2026: keys drop in the Trial of the Sekhemas and stay there.
+        return ("Schlüssel findest du zufällig während der Prüfung der Sekhemas. Am Ende der Abschnitte, etwa bei Balbala, öffnest du damit Truhen derselben Art: Bronze, Silber oder Gold. Mitnehmen kannst du die Schlüssel nach der Prüfung nicht. Spielst du bis Zarokh, heb sie dir auf, vor allem Goldschlüssel: Die Goldtruhen am Schluss enthalten besonders wertvolle Belohnungen.",
+                "You find keys at random during the Trial of the Sekhemas. At the end of the stages, for example at Balbala, they open chests of the same kind: bronze, silver or gold. You cannot keep the keys after the trial. If you play on to Zarokh, save them, especially Gold Keys: the gold chests at the very end hold particularly valuable rewards.",
+                "Keys findest du zufällig während des Trial of the Sekhemas. Am Ende der Abschnitte, etwa bei Balbala, öffnest du damit Truhen derselben Art: Bronze, Silber oder Gold. Mitnehmen kannst du die Keys nach dem Trial nicht. Spielst du bis Zarokh, heb sie dir auf, vor allem Gold Keys: Die Goldtruhen am Schluss enthalten besonders wertvolle Belohnungen.")
+    if family == "Uncut Gems" and name.startswith("Uncut Spirit Gem"):
+        return ("Dauerhafte Fertigkeiten reservieren Wille. Prüfe vor dem Einsatz, ob dein Wille für die neue Fertigkeit reicht.",
+                "Persistent skills reserve Spirit. Before using the gem, check that you have enough Spirit for the new skill.")
+    return None
+
+
+def unconfirmed(row):
+    """Only in the reference data and not confirmed in the game. A confirmed one reads like any currency."""
+    return bool(row.get("referenceOnly")) and row.get("currencyId") not in verified_reference_currencies()
+
+
+def currency_family(row):
+    """The family the standard texts use. A confirmed reference currency with socket effects is a rune,
+    like the Legacy runes."""
     family = row.get("currencyFamily")
-    if row.get("referenceOnly"):
-        summary = ("Dieser Gegenstand ist in den Referenzdaten erfasst. Seine Verfügbarkeit im aktuellen Spiel ist offen.",
-                   "This item is recorded in reference data. Its availability in the current game is unconfirmed.")
-        practice = ("Prüfe die Verfügbarkeit vor der Planung eines Builds oder Crafts. Ein Eintrag im Katalog belegt keinen Fundort.",
-                    "Confirm availability before planning a build or craft. A catalogue entry does not establish a drop source.")
-    elif family in CURRENCY_RULES:
-        de, en, tip_de, tip_en = CURRENCY_RULES[family]
-        summary, practice = (de, en), (tip_de, tip_en)
-    else:
-        summary = ("Eine Währung aus dem Gegenstandskatalog von Path of Exile 2.", "A currency item in the Path of Exile 2 item catalogue.")
-        practice = ("Prüfe Seltenheit und Gegenstandsklasse des Ziels vor dem Verbrauch. Vergleiche das mögliche Ergebnis mit dem nächsten Schritt deines Crafts.",
-                    "Before spending it, check the target's rarity and class. Compare the possible result with your next crafting step.")
-
-    original = row.get("description", {}).get("en", "")
-    if original.startswith("While this item is active") and not row.get("referenceOnly"):
-        practice = ("Aktiviere das Vorzeichen im Inventar unmittelbar vor dem geplanten Auslöser. Prüfe vorher, welches Ereignis es verbraucht und welche Wirkung danach noch zufällig bleibt.",
-                    "Activate the Omen in your inventory immediately before the intended trigger. Check what consumes it and which part of the result remains random.")
-    text = tuple(localized_copy(p, language) for p in note.get("article", ())) or (line(*practice, language),)
-    return description or line(*summary, language), text
+    if family == "Reference" and not unconfirmed(row) and augments().get(row.get("currencyId")):
+        return "Runes"
+    return family
 
 
-NODE_RULES = {
-    "skill": ("Eine aktive Fertigkeit. Die Detailwerte nennen Voraussetzungen und Spielwerte.",
-              "An active skill. Its details list the requirements and game stats."),
-    "support": ("Eine Unterstützungsgemme verändert eine kompatible Fertigkeit.",
-                "A support gem changes a compatible skill.",
-                "Vergleiche im Fertigkeitsfenster den unterstützten Skill vor und nach dem Einsetzen. Prüfe den Auslöser, die Kosten und ob der Effekt im Bosskampf verfügbar ist.",
-                "Compare the supported skill before and after socketing. Check the trigger, costs and whether the effect is available in a boss fight."),
-    "small": ("Ein kleiner Knoten im Passivbaum. Konkrete Effekte stehen in den Spielwerten, soweit sie erfasst sind.",
-              "A small passive node. Its game stats list specific effects where recorded.",
-              "Prüfe die Kosten des Pfads bis zum nächsten wichtigen Knoten. Ein kleiner Bonus kann den Weg sinnvoll machen, wenn er eine Anforderung abdeckt.",
-              "Compare the points needed to reach the next important node. A small bonus can make the route worthwhile if it covers a requirement."),
-    "notable": ("Eine bedeutende Fertigkeit im Passivbaum.", "A notable passive in the tree.",
-                "Vergleiche die tatsächlich nutzbaren Werte mit den Punkten auf dem Weg dorthin. Berücksichtige Bedingungen wie verwendete Waffe oder aktiven Zustand.",
-                "Compare the stats you can use with the passive points needed to reach them. Account for conditions such as the weapon used or an active state."),
-    "keystone": ("Eine Schlüsselfertigkeit, die eine Spielregel verändert.", "A keystone that changes a game rule.",
-                 "Lies den gesamten Effekt samt Einschränkung. Teste die Umstellung am vorgesehenen Setup, bevor du weitere Punkte oder Ausrüstung darauf festlegst.",
-                 "Read the full effect and its restrictions. Test the change in the intended setup before spending more points or gearing around it."),
-    "socket": ("Eine Fassung im Passivbaum für ein passendes Juwel.", "A passive tree socket for a compatible jewel.",
-               "Vergleiche den Juwelenbonus mit den Punkten auf dem Weg zur Fassung. Bei einem Juwel mit Radius prüfe die Zielknoten in genau dieser Position.",
-               "Compare the jewel's benefit with the points needed to reach the socket. If the jewel has a radius, inspect the nodes around that exact position."),
-}
+def currency_summary_rule(row):
+    """The standard effect text (de, en) of a currency without game or hand text, or None."""
+    if unconfirmed(row):
+        return REFERENCE_CURRENCY[:2]
+    # Runes, soul cores, idols and every other augment with known effects, such as Atziri's theses.
+    return _augment_summary(row)
+
+
+@lru_cache(maxsize=1)
+def template_texts():
+    """Every standard text the Runbook ships or has written into shared data.
+
+    currency.v1.json carries a copy of them in `summary` and `practice`. A copy is never a hand text: the
+    current template replaces it, so a rewritten template reaches every currency even when an older
+    website file comes back. Older wordings stay listed in poe2_lexicon_review.json (templateTexts),
+    tools/sync_shared_currency.py adds each one it writes.
+    """
+    from poe2_lexicon_review import recorded_template_texts
+    known = set(recorded_template_texts())
+    known.update(line(*REFERENCE_CURRENCY[:2], language) for language in LANGUAGES)
+    for row in currencies().values():
+        if rule := currency_summary_rule(row):
+            known.update(line(*rule, language) for language in LANGUAGES)
+        if tip := currency_template(row):
+            known.update(template_line(tip, language) for language in LANGUAGES)
+    return frozenset(known)
+
+
+def authored_currency_practice(row, language):
+    """Runbook practice text from poe2_lexicon_practice.json. It wins over `practice` in the shared
+    currency.v1.json, so a website import or a regenerated catalogue cannot replace it."""
+    note = lexicon_practice()["currency"].get(row.get("currencyId"), {})
+    return tuple(filter(None, (localized_copy(p, language) for p in note.get("article", ()))))
+
+
+def shared_currency_practice(row, language):
+    """A practice text the website wrote itself, or () when currency.v1.json only holds a standard text."""
+    value = (row.get("practice") or {}).get(language)
+    value = [text for text in value if isinstance(text, str) and text.strip()] if isinstance(value, list) else []
+    if not value or any(text in template_texts() for text in value):
+        return ()
+    return tuple(value)
+
+
+def currency_effect(row, language):
+    """Wirkung: the game text of the newest import, with a Runbook notice in front (no longer obtainable).
+    Without game text a Runbook summary, then a summary the website wrote itself, then the standard text.
+    A copied game text in the shared `summary` never wins, so new numbers from an export show at once."""
+    note = lexicon_practice()["currency"].get(row.get("currencyId"), {})
+    if description := localized_copy(row.get("description"), language):
+        notice = localized_copy(note.get("notice"), language)
+        return f"{notice}\n{description}" if notice else description
+    if authored := localized_copy(note.get("summary"), language):
+        return authored
+    shared = lexicon_prose(row.get("summary"), language)
+    if shared and shared not in template_texts():
+        return shared
+    rule = currency_summary_rule(row)
+    return line(*rule, language) if rule else ""
+
+
+def currency_practice(row, language, notes=()):
+    """Runbook text, then a text the website wrote for this currency (shared practice, then its article),
+    then the standard text. The standard text never hides a written one. Without any, the card shows none."""
+    standard = template_line(currency_template(row), language)
+    return (authored_currency_practice(row, language) or shared_currency_practice(row, language)
+            or tuple(notes) or ((standard,) if standard else ()))
+
+
+def currency_copy(row, language, notes=()):
+    return currency_effect(row, language), currency_practice(row, language, notes)
+
+
+UNUSED_SUPPORT = (
+    "Diese Gemme steht in den Spieldaten, im Spiel ist sie aber nicht bestätigt. Plane erst mit ihr, wenn du sie im Spiel findest.",
+    "This gem is in the game data but not confirmed in the game. Only plan with it once you find it in the game.")
 
 
 def node_copy(row, facet, ident, language):
-    de, en, *practice = NODE_RULES[facet]
-    description = localized_copy(row.get("description"), language) or line(de, en, language)
+    """Effect and practice of a skill, support or passive. The effect is the game text, an Ascendancy node without
+    one names its class. The stats card below shows what a passive does, so practice only comes from a hand
+    text or a status, never from advice that would fit any node."""
+    description = localized_copy(row.get("description"), language)
+    if not description and row.get("preview"):
+        # Until the game client brings German texts, a preview entry shows its English game text.
+        description = (row.get("description") or {}).get("en", "")
+    owner = row.get("class") if facet in ("small", "notable") else ""
+    if owner and not description:
+        name = owner_name(owner, language)
+        description = line(*((f"Startpunkt der Aufstiegsklasse {name}.", f"The starting point of the {name} Ascendancy.")
+                             if root_ascendancy(ident) == owner else
+                             (f"Bedeutender Knoten der Aufstiegsklasse {name}.", f"A notable of the {name} Ascendancy.")
+                             if facet == "notable" else
+                             (f"Kleiner Knoten der Aufstiegsklasse {name}.", f"A small node of the {name} Ascendancy.")),
+                           language)
     note = lexicon_practice()["nodes"].get(ident, {})
     paragraphs = tuple(filter(None, (localized_copy(p, language) for p in note.get("article", ()))))
-    if paragraphs or facet == "skill":
-        return description, paragraphs
-    tip_de, tip_en = practice
-    if facet == "support" and "unused" in row.get("description", {}).get("en", "").casefold():
-        tip_de = "Die Spielbarkeit dieses Datensatzes ist offen. Plane damit erst, wenn der Client die Gemme und einen nutzbaren Effekt anzeigt."
-        tip_en = "Availability is unconfirmed. Plan around it only after the game client shows a usable gem and effect."
-    elif facet in ("small", "notable"):
-        effects = " ".join(row.get("stats", ())).casefold()
-        if " recently" in effects or " while " in effects or " if you " in effects:
-            tip_de = "Prüfe, wie oft die Bedingung in deiner Rotation tatsächlich erfüllt ist. Vergleiche den Knoten mit einem dauerhaft wirksamen Bonus, falls der Auslöser am Boss selten vorkommt."
-            tip_en = "Check how often your rotation really meets the condition. Compare the node with an always-on bonus if the trigger rarely happens on bosses."
-        elif "resistance" in effects:
-            tip_de = "Prüfe den tatsächlichen Widerstand vor und nach der Verteilung. Wenn ein Ringtausch den Wert bereits abdeckt, können die Punkte eine andere Lücke im Build schließen."
-            tip_en = "Check the actual resistance before and after allocation. If a ring swap covers it already, the points can solve another gap in the build."
-        elif any(word in effects for word in ("strength", "dexterity", "intelligence", "all attributes")):
-            tip_de = "Rechne die Anforderung deiner nächsten Gemmenstufe oder Ausrüstung mit ein. Prüfe nach einem Schmuckwechsel, ob du den Knoten dafür weiterhin brauchst."
-            tip_en = "Account for the requirements of your next gem level or gear upgrade. After changing jewellery, check whether you still need the node."
-    return description, (line(tip_de, tip_en, language),)
+    if not paragraphs and facet == "support" and "unused" in row.get("description", {}).get("en", "").casefold():
+        paragraphs = (line(*UNUSED_SUPPORT, language),)
+    return description, paragraphs
 
 
 def compact_league_copy(guide, language):
@@ -310,17 +462,18 @@ def _detailed_copy(entry, language):
         if guide := league_guides().get(row.get("id")):
             return summary, tuple(section["text"][language] for section in guide["sections"] if section["key"] == "scale")
         paragraphs = tuple(filter(None, (localized_copy(p, language) for p in row.get("article", ()))))
-        return summary, paragraphs or (line(
-            "Prüfe, wo dir der Begriff im Spiel begegnet. Der zugehörige Gegenstand, Skill oder Gebietsabschnitt liefert den konkreten Kontext.",
-            "Check where the term appears in game. The associated item, skill or area entry gives its concrete context.", language),)
+        # Without an article the sheet shows no practice card instead of a filler sentence.
+        return summary, paragraphs
     if group == "nodes":
         return node_copy(row, target["facet"], target["ident"], language)
     if group == "items":
         if target["facet"] == "currency":
-            summary, paragraphs = currency_copy(row, language)
             article = target.get("article", {})
-            notes = tuple(filter(None, (localized_copy(p, language) for p in article.get("article", ()))))
-            return summary, paragraphs if language in row.get("practice",{}) else (notes or paragraphs)
+            # A website text recorded in templateTexts is hidden (Fabi's review, 09.12.2026).
+            hidden = template_texts()
+            notes = tuple(filter(None, (localized_copy(p, language) for p in article.get("article", ())
+                                        if not any(text in hidden for text in p.values()))))
+            return currency_copy(row, language, notes)
         return item_copy(row, target["facet"], language)
     return modifier_copy(target, language)
 
@@ -329,7 +482,7 @@ def term_summary(row, language):
     if guide := league_guides().get(row.get("id")):
         return guide["summary"][language]
     if linked := currencies().get(row.get("currencyId")):
-        if active := lexicon_prose(linked.get("summary"),language) or lexicon_prose(linked.get("description"),language):
+        if active := currency_effect(linked, language):
             return active
     if tooltip := lexicon_prose(row.get("tooltipSummary"), language):
         return tooltip
@@ -337,73 +490,51 @@ def term_summary(row, language):
         actual = localized_copy(item.get("description"), language)
         if actual:
             return actual
-    return localized_copy(row.get("summary"), language) or line(
-        "Ein Begriff aus dem Buildschmiede-Lexikon.", "A term from the Buildschmiede Lexicon.", language)
+    return localized_copy(row.get("summary"), language)
+
+
+UNIQUE_VERSIONS = (
+    "Dieses Unique gibt es in mehreren Versionen. Prüfe beim Kauf die Werte am konkreten Angebot, denn der Katalog zeigt Werte aus allen Versionen. Ein starker Wert hier gehört vielleicht zu einer anderen Version.",
+    "This unique exists in several versions. When buying, check the stats on the actual listing, because the catalogue shows values from every version. A strong value here may belong to another version.")
+
+
+def _join(words, conjunction):
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + f" {conjunction} " + words[-1]
 
 
 def item_copy(row, facet, language):
-    kind = row.get("item", {}).get("type") or ""
-    base_de = GERMAN_ITEM_TYPES.get(kind, "")
-    if facet == "waystone":
-        summary = (f"Wegstein der Stufe {row['mapTier']} für den Kartenapparat.",
-                   f"Tier {row['mapTier']} Waystone for the Map Device.")
-        tip = (f"Die erfasste Basis-Gebietsstufe ist {row['areaLevel']}. Prüfe am Atlas-Knoten das endgültige Level und die Modifikatoren vor dem Start.",
-               f"The recorded base area level is {row['areaLevel']}. Check the final level and modifiers on the Atlas node before opening the map.")
-    elif facet == "tablet":
-        summary = ("Eine Tafel für den Einsatz am Kartenapparat.", "A tablet for use at the Map Device.")
-        tip = ("Prüfe beim Einlegen, welche Begegnung und welche Modifikatoren für die Karte angezeigt werden. Wähle eine Kombination, die dein Build sicher abschließen kann.",
-               "When inserting it, inspect the encounter and modifiers shown for the map. Choose a combination your build can reliably finish.")
-    elif facet == "unique":
-        note = lexicon_practice().get("items", {}).get(row["name"], {})
-        if authored := localized_copy(note.get("summary"), language):
-            return authored, tuple(filter(None, (localized_copy(paragraph, language)
-                                                 for paragraph in note.get("article", ()))))
-        summary = ("Ein einzigartiger Gegenstand mit eigenem Satz an Modifikatoren.",
-                   "A unique item with its own set of modifiers.")
-        tip = ("Vergleiche den besonderen Effekt und seine Auslöser mit deiner tatsächlichen Rotation. Prüfe beim Wechsel, welche Werte dein seltener Gegenstand bisher abgedeckt hat.",
-               "Compare the special effect and its triggers with your actual rotation. Before swapping, check which stats your rare item currently covers.")
-        if row.get("variants"):
-            tip = ("Vergleiche vor dem Kauf die Variante am konkreten Angebot. Ein starker Wert im Katalog kann zu einer anderen Version desselben Gegenstands gehören.",
-                   "Compare the actual listing before buying. A strong roll in the catalogue can belong to a different variant of the same item.")
-    else:
-        label = kind if language == "hybrid" else base_de
-        summary = (f"Diese Ausrüstungsbasis gehört zur Kategorie {label}." if label else "Diese Ausrüstungsbasis hat eigene Grundwerte und Anforderungen.",
-                   f"This equipment base belongs to the {kind} class." if kind else "This equipment base has its own base stats and requirements.")
-        if kind in ("Amulet", "Ring", "Belt", "Quiver", "Jewel"):
-            tip = ("Vergleiche den impliziten Wert mit einer anderen Basis im selben Slot. Wähle die Basis, deren Grundeffekt deine Ausrüstung ergänzt, bevor du explizite Affixe einplanst.",
-                   "Compare its implicit with another base in the same slot. Choose a base whose natural property complements your gear before planning explicit affixes.")
-        elif kind == "Flask" or kind == "Charm":
-            tip = ("Vergleiche Ladungen, Verbrauch und Dauer. Prüfe in einem langen Einzelzielkampf, wie oft das Ausrüstungsteil tatsächlich einsatzbereit ist.",
-                   "Compare charges, charge cost and duration. In a long single-target fight, check how often it is actually available.")
-        elif row.get("type") in ("body", "helmet", "boots", "gloves", "shield", "focus"):
-            tip = ("Vergleiche Grundverteidigung und Attributsanforderung vor dem Craft. Unter „Passende Affixe“ siehst du, welche Modifikatoren für diese Basis infrage kommen.",
-                   "Compare base defences and attribute requirements before crafting. Applicable affixes shows which modifiers are available on this base.")
-        else:
-            tip = ("Prüfe die Waffenanforderung des genutzten Skills und vergleiche Schaden oder Zauberwerte mit deiner aktuellen Basis. Die Grundwerte wirken sich auf mehrere mögliche Crafts aus.",
-                   "Check the weapon requirement of the skill you use and compare damage or caster stats with your current base. These base properties carry through to several possible crafts.")
-    return localized_copy(row.get("description"), language) or line(*summary, language), (line(*tip, language),)
+    """Overview and practice of an equipment base, unique, Waystone or Tablet: a hand text from
+    poe2_lexicon_practice.json (items, by English name), then the game text. Class, defences, implicit and
+    modifiers already stand on the card, so without a text there is no overview row. A Waystone names its area
+    level, a unique with several versions warns that the catalogue mixes their values."""
+    note = lexicon_practice().get("items", {}).get(row.get("name"), {})
+    summary = localized_copy(note.get("summary"), language) or localized_copy(row.get("description"), language)
+    paragraphs = tuple(filter(None, (localized_copy(paragraph, language) for paragraph in note.get("article", ()))))
+    if not summary and facet == "waystone" and row.get("areaLevel"):
+        summary = line(f"Die Karte aus diesem Wegstein hat die Gebietsstufe {row['areaLevel']}.",
+                       f"The map from this Waystone has area level {row['areaLevel']}.", language)
+    if not paragraphs and facet == "unique" and row.get("variants"):
+        paragraphs = (line(*UNIQUE_VERSIONS, language),)
+    return summary, paragraphs
 
 
 def modifier_copy(target, language):
-    rows = target["rows"]
-    if target["group"] == "pools":
-        minimum = min(row[1] for row in rows)
-        summary = (f"Dieser Eintrag aus der Modifikatorliste enthält {len(rows)} erfasste Variante(n) ab Gegenstandsstufe {minimum}.",
-                   f"This mod pool entry has {len(rows)} recorded variant(s) from item level {minimum}.")
-        practice = ("Prüfe die Gegenstandsstufe der gewünschten Variante. Das Rollgewicht hilft beim Vergleich innerhalb desselben Pools. Die Werte sind keine unmittelbaren Prozentchancen.",
-                    "Check the item level of the desired variant. Roll weights help compare entries in the same pool. These numbers are not direct percentages.")
-    else:
-        side = target["facet"]
-        levels = [row["level"] for row in rows if not is_unique_effect(row)]
-        if levels:
-            minimum = min(levels)
-            summary = ({"Prefix": "Präfix", "Suffix": "Suffix"}.get(side, "Modifikator") + f" mit erfassten Varianten ab Gegenstandsstufe {minimum}.",
-                       (side if side != "Other" else "Modifier") + f" with recorded variants from item level {minimum}.")
-        else:
-            summary = ("Effekte auf einzigartigen Gegenständen. Die Gegenstände haben jeweils eigene Anforderungen.",
-                       "Effects on unique items. Each item has its own requirements.")
-        practice = ("Prüfe am Ziel den passenden freien Platz und ob die Stufe für deinen gewünschten Wurf reicht. Zwei Zahlenzeilen können zu demselben Affix gehören.",
-                    "Check for the relevant open slot and whether the item level is high enough for the roll you want. Two stat lines can belong to one affix.") if side != "Other" else (
-                    "Prüfe den angegebenen Ursprung. Ein impliziter, einzigartiger oder Begegnungsmodifikator kann besondere Bedingungen haben und ist nicht automatisch ein normaler Crafting-Wurf.",
-                    "Check the listed source. An implicit, unique or encounter modifier can have special conditions and is not automatically available as an ordinary crafting roll.")
-    return line(*summary, language), (line(*practice, language),)
+    """A modifier's card shows every variant with item level, tier, roll weight and tags. A sentence that only
+    counted them would add nothing, so the card has no overview and no practice row."""
+    return "", ()
+
+
+def preview_summary(entry, language):
+    """The line a hover preview shows for a related entry: the effect or overview, else what the card shows first,
+    the stats of a passive or the modifiers of an item."""
+    summary = entry_copy(entry, language)[0]
+    if summary:
+        return summary
+    row = entry.target.get("row") or {}
+    if entry.target["group"] == "nodes":
+        return "\n".join(display_stats(row.get("stats", ()), language, german=row.get("statsDe", ()),
+                                        hybrid=row.get("statsHybrid", ())))
+    if entry.target["group"] == "items":
+        stats = (row.get("item", {}).get("implicit") or "", *row.get("stats", ()))
+        return "\n".join(display_stats(stats, language)[:3])
+    return ""

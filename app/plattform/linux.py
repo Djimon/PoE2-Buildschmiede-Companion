@@ -603,6 +603,13 @@ class LinuxOverlay:
         except OSError:
             return False
 
+    def requested_commands(self):
+        """Only Windows hands commands from the taskbar's jump list to the running Runbook."""
+        return ()
+
+    def set_jump_list(self, tasks, *, icon=None):
+        """Linux desktops have no jump list; the tray menu offers these actions."""
+
     # Windows and monitors ---------------------------------------------------------------
 
     def hwnd(self, window):
@@ -649,7 +656,10 @@ class LinuxOverlay:
 
     @staticmethod
     def _xid(window):
-        window.update_idletasks()
+        # Tk maps a new toplevel from an idle callback. Flush only then: the mirror and the click
+        # regions run on timers, and a flush there would also run layout callbacks.
+        if not window.winfo_ismapped():
+            window.update_idletasks()
         return int(window.wm_frame(), 16)
 
     def dpi_for_window(self, hwnd):
@@ -906,6 +916,12 @@ class LinuxOverlay:
     def style_dialog(self, window, *, palette=None):
         """Window decorations belong to the desktop on Linux."""
 
+    def style_popup(self, window, *, border=None):
+        """Popup corners belong to the compositor on Linux."""
+
+    def repaint_changed_only(self, window):
+        """X11 keeps a window's content on resize through bit gravity; nothing to change."""
+
     # Input --------------------------------------------------------------------------------
 
     def _shape(self, xid, kind, rectangles):
@@ -1001,7 +1017,7 @@ class LinuxOverlay:
             mirror = self.mirrors[key] = self._create_mirror()
             window.attributes("-alpha", MIRROR_HIDDEN_ALPHA / 255)
         self._mirror_opacity(mirror, alpha)
-        window.update_idletasks()
+        # No update_idletasks: BackgroundMirror calls this from an idle callback after queued redraws.
         geometry = window.winfo_rootx(), window.winfo_rooty(), window.winfo_width(), window.winfo_height()
         if geometry[2] < 2 or geometry[3] < 2:
             return False
@@ -1027,6 +1043,16 @@ class LinuxOverlay:
             alpha_index = 3 if source.byte_order == 0 else 0
         finally:
             IMAGE_DESTROY(image.contents.funcs[1])(image)
+        if not mirror["mapped"]:
+            self.x.map_raised(self.display, mirror["window"])
+            mirror["mapped"] = True
+            # X keeps no pixels of an unmapped window: draw only after mapping. Before, the first picture
+            # (and the one after hiding) went into the unmapped mirror and a still HUD stayed empty.
+            mirror["picture"] = None
+            # Set the click-through again once the surface exists: XWayland may ignore an input
+            # region set before mapping, then the mirror would swallow clicks now and then.
+            self.x.sync(self.display, 0)
+            self._shape(mirror["window"], SHAPE_INPUT, ())
         if pixels != mirror["picture"]:
             mirror["picture"] = pixels
             argb = color_key_to_alpha(pixels, alpha_index, translucent=translucent)
@@ -1041,13 +1067,6 @@ class LinuxOverlay:
             finally:
                 target.contents.data = None  # Python owns the pixels
                 IMAGE_DESTROY(target.contents.funcs[1])(target)
-        if not mirror["mapped"]:
-            self.x.map_raised(self.display, mirror["window"])
-            mirror["mapped"] = True
-            # Set the click-through again once the surface exists: XWayland may ignore an input
-            # region set before mapping, then the mirror would swallow clicks now and then.
-            self.x.sync(self.display, 0)
-            self._shape(mirror["window"], SHAPE_INPUT, ())
         self.x.flush(self.display)
         return True
 
@@ -1056,7 +1075,7 @@ class LinuxOverlay:
     # this icon: XFCE, MATE, Cinnamon and LXQt directly, KDE Plasma through xembedsniproxy and
     # GNOME with the AppIndicator extension.
 
-    def show_tray_icon(self, root, image, activate, menu):
+    def show_tray_icon(self, root, image, activate, menu, *, icon=None):
         """Dock an icon in the system tray. Left click calls activate(), right click menu(x_root, y_root).
 
         Waits for a tray to appear and docks again when the tray restarts.
@@ -1198,6 +1217,7 @@ class LinuxOverlay:
         if mirror is not None and mirror["mapped"]:
             self.x.unmap_window(self.display, mirror["window"])
             mirror["mapped"] = False
+            mirror["picture"] = None
             self.x.flush(self.display)
 
     def mirror_close(self, window, alpha=None):

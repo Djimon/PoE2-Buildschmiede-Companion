@@ -1,5 +1,6 @@
 {
-  "patch": "0.5.5",
+  "patch": "1.0",
+  "patchStatus": "announced",
   "categories": [
     {
       "id": "grafik",
@@ -47,11 +48,11 @@
         },
         {
           "label": {"de": "Hochskalierung", "en": "Upscale Mode"},
-          "keywords": ["DLSS", "FSR", "XeSS", "Upscaling", "GPU", "Quality", "Bildqualität"],
-          "recommendation": {"de": "RTX: DLSS Quality · AMD: FSR/XeSS Quality", "en": "RTX: DLSS Quality · AMD: FSR/XeSS Quality"},
+          "keywords": ["DLSS", "FSR", "XeSS", "FSR 4.1", "DLSS 4.5", "XeSS 3.0", "Upscaling", "GPU", "Quality", "Bildqualität"],
+          "recommendation": {"de": "RTX: DLSS Quality · AMD: FSR Quality · Intel: XeSS Quality", "en": "RTX: DLSS Quality · AMD: FSR Quality · Intel: XeSS Quality"},
           "recommendation_note": {
-            "de": "Die veraltete FSR-Version in PoE 2 ist weiterhin nutzbar. XeSS liefert oft ähnliche FPS bei besserer Bildqualität.",
-            "en": "The older FSR version in PoE 2 is still usable. XeSS often delivers similar FPS with better image quality."
+            "de": "Seit 1.0 nutzt PoE 2 auf AMD-Karten FSR 4.1 und auf anderen Karten FSR 3.1.6. DLSS ist auf 4.5 und XeSS auf 3.0 aktualisiert. Vergleiche FSR und XeSS bei Bedarf in derselben Szene.",
+            "en": "Since 1.0, PoE 2 uses FSR 4.1 on AMD cards and FSR 3.1.6 on other cards. DLSS is updated to 4.5 and XeSS to 3.0. If unsure, compare FSR and XeSS in the same scene."
           }
         }
       ]
@@ -104,6 +105,16 @@
             "hybrid": "Passe Landscape Transparency und Map Transparency so an, dass die Wege lesbar bleiben und du den Kampf gut siehst.",
             "en": "Adjust Landscape Transparency and Map Transparency until paths are readable and you can still see the fight clearly."
           }
+        },
+        {
+          "label": {"de": "Englische Gegenstandsnamen", "en": "English Item Names"},
+          "keywords": ["Englische Itemnamen", "Item-Namen", "Gegenstandsnamen", "English item names", "Sprache", "Language", "Handel", "Trade"],
+          "recommendation": {"de": "Aus", "hybrid": "Ein", "en": "Only for other client languages"},
+          "recommendation_note": {
+            "de": "Seit 1.0 kann ein deutscher Client die englischen Namen von Gegenständen anzeigen. Das hilft, wenn du englische Guides, Handelsseiten oder die Hybrid-Ansicht des Runbooks nutzt.",
+            "hybrid": "Seit 1.0 kann ein deutscher Client die englischen Item-Namen anzeigen. Das passt zur Hybrid-Ansicht des Runbooks und zu englischen Guides und Handelsseiten.",
+            "en": "Since 1.0, clients in other languages can show English item names. With the English client you do not need this option."
+          }
         }
       ]
     },
@@ -116,7 +127,11 @@
           "menu_de": ["Allgemein", "Eingabemethode"],
           "menu_en": ["General", "Input Method"],
           "keywords": ["Maus", "Tastatur", "WASD", "Controller", "Gamepad", "Click to Move", "Keyboard"],
-          "recommendation": {"de": "WASD mit Maus für den Einstieg", "en": "WASD with a mouse for new players"}
+          "recommendation": {"de": "WASD mit Maus für den Einstieg", "en": "WASD with a mouse for new players"},
+          "recommendation_note": {
+            "de": "Seit 1.0 lässt sich die Oberfläche für Maus und Tastatur oder Controller direkt im Spiel wechseln.",
+            "en": "Since 1.0, you can switch between the mouse-and-keyboard and controller interface in-game."
+          }
         }
       ]
     }

@@ -4,7 +4,7 @@ Das **Buildschmiede Runbook** ist ein Overlay für Path of Exile 2. Es erkennt d
 
 Du entscheidest, was du sehen willst. Reiter, Schnellzugriffe und viele Guide-Elemente lassen sich einzeln ein- und ausblenden. Dazu kommen Themes, einstellbare Größe und Transparenz sowie kompakte und ausführliche Ansichten. Die Guides gibt es auf Deutsch, auf Englisch und im Hybridmodus mit deutschen Erklärungen und englischen Spielbegriffen.
 
-Die aktuelle Beta **v.0.5** berücksichtigt für die Atlas-Quests **Patch 0.5.5h**. Das Runbook ist für PoE 2 **1.0** gedacht. Die neuen Inhalte pflegen wir schrittweise ein, sobald uns die Spieldaten vorliegen.
+Die aktuelle Version **v.1.0** nutzt die Spieldaten aus dem Spielclient von **PoE 2 1.0**, mit Akt 5 und 6, dem Passivbaum 1.0 und allen Aufstiegsklassen.
 
 [Online-Guides auf buildschmiede.de](https://buildschmiede.de/)
 
@@ -14,8 +14,9 @@ Die fertigen Pakete und ihre SHA-256-Prüfsummen findest du unter [**Releases**]
 
 | Paket | So startest du |
 | --- | --- |
-| **Windows 10/11 · Setup** | Die EXE installiert das Runbook für dein Benutzerkonto und bringt Python und Tcl/Tk mit. Das Beta-Setup ist unsigniert. Falls Windows beim Start warnt oder das Setup blockiert, kannst du das portable ZIP verwenden. |
+| **Windows 10/11 · Setup** | Die EXE installiert das Runbook für dein Benutzerkonto und bringt Python und Tcl/Tk mit. Das Setup ist unsigniert. Falls Windows beim Start warnt oder das Setup blockiert, kannst du das portable ZIP verwenden. |
 | **Windows 10/11 · Portabel** | ZIP vollständig entpacken, einmal `Voraussetzungen installieren.cmd` ausführen und danach `Buildschmiede Runbook starten.cmd` öffnen. Das erste Skript prüft Python und Tcl/Tk und richtet sie bei Bedarf ein. |
+| **Linux · AppImage** | Die Datei ausführbar machen (`chmod +x`) und starten. Python und Tcl/Tk sind enthalten. Beim ersten Start fragt sie, ob sie ins Anwendungsmenü soll. Updates installiert sie nach Rückfrage selbst. |
 | **Linux · X11 oder XWayland** | Archiv entpacken, Python 3.10+ mit Tkinter bereitstellen und `sh Buildschmiede-Runbook-starten.sh` ausführen. `sh Desktop-Eintrag-anlegen.sh` legt optional einen Menüeintrag an. |
 
 Der Windows-Client lief auf unserem Testsystem bisher stabil. Eine frühere R18-Version lief unter CachyOS. Für die aktuelle Linux-Beta stehen breitere Tests zu Stabilität und Funktionsumfang noch aus.

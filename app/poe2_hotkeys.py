@@ -17,11 +17,14 @@ HIDEOUT_COMMAND = "/hideout"
 ITEM_CHECK_ACTION = 13
 # Internal: "Item prüfen" was pressed in game, which copies the item under the mouse (Ctrl+C) along.
 ITEM_COPY_ACTION = 20
+# Opens the search and lets the player type right away, even while the HUD is locked.
+SEARCH_FOCUS_ACTION = 21
 HUD_HOTKEYS = {1: ("HUD anzeigen / verbergen", "F8"), 2: ("HUD bearbeiten", "F9"),
                3: ("Overlay beenden", "F10"), 4: ("Bedienung zurückholen", "Strg+Umschalt+F9"),
                5: ("Start / Pause / Weiter", ""), 6: ("Timer zurücksetzen", ""),
                7: ("Boss-Zeit Start / Stopp", ""), 8: ("Optionen öffnen", ""),
                9: ("HUD-Inhalte ein- / ausblenden", ""), 10: ("Nachschlagen öffnen", ""),
+               SEARCH_FOCUS_ACTION: ("In die Suche springen", "Strg+Umschalt+F"),
                11: ("Kompakt / Ausführlich umschalten", ""),
                12: ("Maus bei gesperrtem HUD durchlassen", ""),
                ITEM_CHECK_ACTION: ("Item prüfen öffnen", ""), 14: ("Marktpreise öffnen", ""),

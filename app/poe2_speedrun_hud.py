@@ -3,7 +3,6 @@
 import logging
 import time
 import tkinter as tk
-from tkinter import messagebox
 
 from poe2_overlay_controls import ClickTargets, InputRegion
 from poe2_overlay_theme_art import status_color
@@ -163,15 +162,15 @@ class SpeedrunHUD:
     def _show_help(self):
         english = self.app.language == "en"
         explanation = (
-            "Automatic splits use the area events identified in Client.txt. Acts 5 and 6 are ready "
-            "for the campaign change. Their 1.0 area mappings still need verification with live logs "
-            "once the patch is available. Without a game log, you can use the timer as a stopwatch."
+            "Automatic splits use the area events identified in Client.txt. The areas of Acts 5 and 6 "
+            "come from the 1.0 game client; a run with a live log has not confirmed them yet. "
+            "Without a game log, you can use the timer as a stopwatch."
             if english else
-            "Die automatischen Splits verwenden die erkannten Gebietswechsel aus Client.txt. Akt 5 und 6 "
-            "sind für den Kampagnenwechsel vorgesehen. Ihre Gebietszuordnung muss mit echten Logs "
-            "geprüft werden, sobald 1.0 verfügbar ist. Ohne Spiel-Log kannst du die Stoppuhr verwenden."
+            "Die automatischen Splits verwenden die erkannten Gebietswechsel aus Client.txt. Die Gebiete "
+            "von Akt 5 und 6 stammen aus dem 1.0-Spielclient, ein Lauf mit echtem Log hat sie noch nicht "
+            "bestätigt. Ohne Spiel-Log kannst du die Stoppuhr verwenden."
         )
-        messagebox.showinfo("Speedrun Timer" if english else "Speedrun-Timer", explanation, parent=self.window)
+        self.app.inform("Speedrun Timer" if english else "Speedrun-Timer", explanation, parent=self.window)
 
     @property
     def lookup_dialog(self):

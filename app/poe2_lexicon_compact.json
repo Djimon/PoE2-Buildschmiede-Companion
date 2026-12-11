@@ -139,9 +139,9 @@
       },
       "sections": {
         "play": {
-          "de": "Öffne die Nebelroute mit einem Großen Spiegel. Bei maximaler Deliriumstärke kann ein Simulakrum erscheinen.",
-          "hybrid": "Öffne die Fog-Route mit einem Grand Mirror. Bei 100 % Deliriousness kann ein Simulacrum erscheinen.",
-          "en": "Open the fog route with a Grand Mirror. At 100% Deliriousness, a Simulacrum can appear."
+          "de": "Öffne die Nebelroute mit einem Großen Spiegel. Ein Simulakrum setzt du auf ein Gebiet mit mindestens 100 % Delirium.",
+          "hybrid": "Öffne die Fog-Route mit einem Grand Mirror. Ein Simulacrum setzt du auf ein Gebiet mit mindestens 100 % Deliriousness.",
+          "en": "Open the fog route with a Grand Mirror. A Simulacrum goes on an area with at least 100% Deliriousness."
         },
         "rewards": {
           "de": "Für Wirkungsvollen Flüssigen Groll brauchst du einen Großen Spiegel, den passenden Atlas-Knoten und einzigartige Konstrukte.",

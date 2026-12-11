@@ -87,11 +87,12 @@ class OverlayLayout:
     def content_px(self, length):
         return self.px(length * self.content_scale)
 
-    def font(self, family, points, weight="normal"):
-        key = (family, points, weight)
+    def font(self, family, points, weight="normal", underline=False):
+        key = (family, points, weight) if not underline else (family, points, weight, True)
         if key not in self.fonts:
             self.fonts[key] = tkfont.Font(
                 root=self.window, family=family, size=self._font_pixels(points), weight=weight,
+                underline=underline,
             )
         return self.fonts[key]
 
@@ -109,7 +110,7 @@ class OverlayLayout:
         return True
 
     def _resize_fonts(self):
-        for (_, points, _), font in self.fonts.items():
+        for (_, points, *_), font in self.fonts.items():
             font.configure(size=self._font_pixels(points))
 
     def restore(self):

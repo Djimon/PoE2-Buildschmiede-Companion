@@ -70,6 +70,15 @@ def guide_facts(build, language):
     return facts
 
 
+def localized_text(row, key, language):
+    """A guide text in the reader's language, with the Web-Planer's language variants (key + "I18n")."""
+    variants = row.get(key + "I18n")
+    value = variants.get(language) if isinstance(variants, dict) else None
+    if value is None and language in ("de", "hybrid") and isinstance(variants, dict):
+        value = variants.get("hybrid" if language == "de" else "de")
+    return plain_guide_text(row.get(key) if value is None else value)
+
+
 def website_export(build, language):
     """Add the reader fields understood by Build Editor 1.7.4 to an export copy."""
     result = dict(build)

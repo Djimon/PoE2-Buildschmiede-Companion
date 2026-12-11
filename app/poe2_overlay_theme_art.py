@@ -46,6 +46,14 @@ def status_color(theme, color):
     return RED_GREEN_STATUS.get(color, color) if getattr(theme, "red_green_aid", False) else color
 
 
+def theme_family(app, *, heading=False):
+    """The theme's font, as the options window uses it. Without theme fonts the Runbook's neutral sans-serif font."""
+    theme_font = getattr(app, "theme_font", None)
+    if theme_font is not None:
+        return theme_font(heading=heading)
+    return getattr(app, "neutral_family", None) or app.ui_family
+
+
 def _paint_star(canvas, x, y, radius, color, tag):
     notch = radius * .26
     canvas.create_polygon(x, y-radius, x+notch, y-notch, x+radius, y, x+notch, y+notch,

@@ -38,7 +38,7 @@ CATEGORY_SECTIONS = (
     (("Zweihandwaffen", "Two-handed weapons"),
      ("twohand-axe", "twohand-sword", "twohand-mace", "bow", "crossbow", "staff", "warstaff", "talisman", "traptool", "twohand")),
     (("Schmuck & Zubehör", "Jewellery & accessories"),
-     ("belt", "amulet", "ring", "charms", "jewels", "life-flasks", "mana-flasks", "jewellery", "flasks")),
+     ("belt", "amulet", "ring", "charms", "jewels", "coins", "life-flasks", "mana-flasks", "jewellery", "flasks")),
     (("Endgame & Mechaniken", "Endgame & mechanics"),
      ("waystones", "tablets", "relics", "corruption", "strongboxes", "shrines", "burning-monolith", "trial-sekhemas", "trial-chaos")),
     (("Liga-Mechaniken", "League mechanics"),

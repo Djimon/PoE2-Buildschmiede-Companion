@@ -223,6 +223,11 @@ class _CraftingView:
 
     def draw(self):
         self.message(self.text(*TITLE), tone="gold", points=14)
+        opener = getattr(self.window.app, "open_crafting_window", None)
+        if opener is not None:
+            # The full workbench with weights, materials and suggestions opens in its own window.
+            self.button(self.text("Crafting-Werkbank öffnen", "Open crafting workbench"), opener, icon="tools",
+                        prominent=True)
         groups = item_types()
         if not groups:
             self.message(self.text("Die Mod-Daten sind nicht verfügbar.", "Modifier data is unavailable."))

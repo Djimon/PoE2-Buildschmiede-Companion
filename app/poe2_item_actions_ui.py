@@ -1,9 +1,10 @@
 """Clipboard and price-check controls shared by the item cards."""
 
+import math
 import tkinter as tk
 from collections import Counter
-from copy import deepcopy
 from dataclasses import dataclass
+from functools import lru_cache
 from queue import Empty, SimpleQueue
 from threading import Thread
 from tkinter import ttk
@@ -11,17 +12,72 @@ from types import SimpleNamespace
 import webbrowser
 
 from poe2_build_art import build_icon
+from poe2_build_import_interface_controls import (PlanLooks, PlanMenu, RoundCard, SteadyLayout, Switch, ground_of,
+                                                  photo, surface_grid)
+from poe2_build_import_interface_workspace import plan_palette
 from poe2_build_interchange import _pob_item
 from poe2_build_items import RARITY_HEADER, _display_line, item_card, rarity_color, render_item_card
 from poe2_hud_icons import hud_icon
 from poe2_item_actions import (AFFIX_LIMITS, TradeFilter, TradeOfferError, fetch_trade_offers, item_clipboard_text,
-                               market_affix_choices, market_affix_details, market_item_states, market_search_payload,
+                               market_affix_choices, market_affix_details, market_search_payload,
                                market_trade_bases, market_trade_bounds, market_trade_filters, market_trade_unmatched,
                                market_level_bounds, market_trade_url,
                                item_levels, trade_item, trade_league_name, trade_leagues)
 from poe2_market import market_unit_art
 from poe2_overlay_controls import AutoHideScrollbar, FlowRow
-from poe2_overlay_theme_art import mix_color
+from poe2_overlay_theme_art import mix_color, theme_family
+
+SAMPLES = tuple((step + .5) / 4 for step in range(4))
+
+
+def _plan_theme(theme):
+    """The HUD theme with the surfaces the planner's palette reads; older themes lack some of them."""
+    field = getattr(theme, "field_color", theme.control)
+    return SimpleNamespace(panel=theme.panel, desktop_panel=getattr(theme, "desktop_panel", ""), control=theme.control,
+                           field_color=field, edge=getattr(theme, "edge", field),
+                           active=getattr(theme, "active", theme.control), text=theme.text, accent=theme.accent)
+
+
+def _family(app, *, heading=False):
+    """The theme's font, as in the Blueprint planner; without a Runbook the neutral sans-serif font."""
+    try:
+        return theme_family(app, heading=heading) or "Segoe UI"
+    except AttributeError:
+        return "Segoe UI"
+
+
+def _distance(x, y, start, end):
+    (ax, ay), (bx, by) = start, end
+    dx, dy = bx - ax, by - ay
+    t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+    return math.hypot(x - ax - t * dx, y - ay - t * dy)
+
+
+@lru_cache(maxsize=None)
+def _tick_cover(size):
+    """How much of each pixel the tick of a checked box covers."""
+    first, middle, last = ((x * size, y * size) for x, y in ((.27, .52), (.44, .69), (.75, .32)))
+    half = max(.75, size * .08)
+    return tuple(tuple(sum(min(_distance(x + dx, y + dy, first, middle), _distance(x + dx, y + dy, middle, last)) <= half
+                           for dx in SAMPLES for dy in SAMPLES) / 16 for x in range(size)) for y in range(size))
+
+
+def _box_photo(master, size, radius, fill, edge, ground, *, tick=None, gap=0):
+    """A rounded check box, ticked in the given colour, with room for its caption on the right."""
+    grid = surface_grid(size, size, radius, fill, edge, ground)
+    if tick:
+        grid = tuple(tuple(mix_color(color, tick, hit) if hit else color for color, hit in zip(row, hits))
+                     for row, hits in zip(grid, _tick_cover(size)))
+    if gap:
+        grid = tuple(row + (ground,) * gap for row in grid)
+    return photo(master, grid)
+
+
+class _LeagueMenu(PlanMenu):
+    """The league menu in the planner's look; closing it like a tk.Menu."""
+
+    def destroy(self):
+        self.unpost()
 
 
 def open_trade_dialog(parent, theme, language, px, app=None, *, listing=None, card=None, existing=None,
@@ -42,7 +98,8 @@ def open_trade_dialog(parent, theme, language, px, app=None, *, listing=None, ca
     return dialog.window
 
 
-def render_item_actions(parent, gear, theme, language, px, app=None, *, card=None):
+def render_item_actions(parent, gear, theme, language, px, app=None, *, card=None, footer=False):
+    """Copy and trade for an item. footer=True draws them as the website card's footer: small coloured words."""
     def text(de, en):
         return en if language == "en" else de
 
@@ -51,11 +108,23 @@ def render_item_actions(parent, gear, theme, language, px, app=None, *, card=Non
     if not clipboard_text and listing is None:
         return None
 
-    actions = FlowRow(parent, bg=theme.control, gap=px(4))
+    if footer:
+        from poe2_item_frame import ACTION_COLORS, CARD
+
+        ground = CARD["footer"]
+        actions = FlowRow(parent, bg=ground, gap=px(1))
+    else:
+        actions = FlowRow(parent, bg=theme.control, gap=px(4))
     field = getattr(theme, "field_color", theme.control)
     active = getattr(theme, "active", theme.control)
 
-    def button(label, command):
+    def button(label, command, role="copy"):
+        if footer:
+            ink = ACTION_COLORS[role]
+            return tk.Button(actions, text=label, command=command, bg=ground, fg=ink, bd=0, pady=px(4),
+                             activebackground=CARD["hover"], activeforeground=ink, relief="flat",
+                             highlightthickness=0, cursor="hand2", padx=px(8),
+                             font=(getattr(app, "neutral_family", None) or "TkDefaultFont", -px(12), "bold"))
         return tk.Button(actions, text=label, command=command, bg=field, fg=theme.text, bd=0, pady=px(3),
                          activebackground=active, activeforeground=theme.text, relief="flat",
                          highlightthickness=1, highlightbackground=theme.control, highlightcolor=theme.accent,
@@ -92,7 +161,7 @@ def render_item_actions(parent, gear, theme, language, px, app=None, *, card=Non
             actions.trade_dialog = open_trade_dialog(parent, theme, language, px, app, listing=listing, card=card,
                                                      existing=getattr(actions, "trade_dialog", None))
 
-        button(text("Handel …", "Trade …"), open_dialog)
+        button(text("Handel …", "Trade …"), open_dialog, "trade")
     actions.reflow()
     return actions
 
@@ -149,18 +218,20 @@ class TradeDialog:
     CORRUPTED = "#e04848"
     # Tier column for rows the affix database does not rank.
     TIERS = {"implicit": ("Impl.", "Impl."), "corrupted": ("Verd.", "Corr."), "sanctified": ("Heil.", "Sanct.")}
-    # The website's listing service accepts only these seller states so far.
-    WEBSITE_STATUSES = ("any", "online")
 
     def __init__(self, parent, listing, theme, language, px, app, card, *, guide=None):
         self.listing, self.card = listing, card
         self.theme, self.language, self.px, self.app = theme, language, px, app
-        self.field = getattr(theme, "field_color", theme.control)
-        self.active = getattr(theme, "active", theme.control)
-        self.edge = getattr(theme, "edge", self.field)
-        self.panel = getattr(theme, "panel", theme.control)
-        self.family = "Segoe UI"
-        self.previous_league = trade_league_name(getattr(app, "prefs", {}).get("item_trade_league"))
+        # The Blueprint planner's look: its palette, rounded controls and the theme's font.
+        self.colors = colors = plan_palette(_plan_theme(theme))
+        self.field, self.active, self.edge = colors.field, colors.tones["selected"][0], colors.line
+        # Everything sits on cards; the window itself shows the planner's page colour.
+        self.panel, self.shell = colors.card, colors.shell
+        self.family, self.heading_family = _family(app), _family(app, heading=True)
+        prefs = getattr(app, "prefs", {})
+        self.previous_league = trade_league_name(prefs.get("item_trade_league"))
+        # The first league of GGG's list when the league was saved; a new season puts its own league first.
+        self.previous_season = trade_league_name(prefs.get("item_trade_season"))
         self.league_job = None
         self.request_job = None
         self.fit_job = None
@@ -170,7 +241,6 @@ class TradeDialog:
         self.preview = None
         self.preview_card = None
         self.filter_rows = []
-        self.website_any_status = False
         self.show_empty = tk.BooleanVar(parent, value=bool(getattr(app, "prefs", {}).get("item_check_empty_affixes")))
 
         owner = parent.winfo_toplevel()
@@ -185,36 +255,41 @@ class TradeDialog:
             window.attributes("-topmost", True)
         window.bind("<Escape>", lambda _: window.destroy())
         window.bind("<Destroy>", self._on_destroy, add="+")
-        window.configure(bg=self.panel, highlightthickness=1, highlightbackground=self.edge)
+        window.configure(bg=colors.shell)
+        self.looks = PlanLooks.of(window, colors, self.family, max(1.0, px(100) / 100),
+                                  heading_family=self.heading_family, native=getattr(app, "native", None))
         self._styles()
 
         self.available, pending = trade_leagues.snapshot(refresh=bool(getattr(app, "website_enabled", True)))
+        season_league = None if pending else self._retire_previous_league()
         item_league = trade_league_name(listing.league) if listing else None
-        default = item_league or self.previous_league or (self.available or ("Standard",))[0]
+        default = item_league or self.previous_league or season_league or (self.available or ("Standard",))[0]
         self.league = tk.StringVar(window, value=default)
         self.league_draft = tk.StringVar(window)
 
-        tk.Frame(window, bg=theme.accent, height=max(1, px(1))).pack(fill="x")
-        header = tk.Frame(window, bg=theme.control, padx=px(14), pady=px(8))
+        content = self.content = tk.Frame(window, bg=colors.shell)
+        header = tk.Frame(content, bg=colors.bar, padx=px(16), pady=px(9))
         header.pack(fill="x")
-        self._rule(window)
-        self._label(header, self.text("Item prüfen", "Check item"), bold=True, points=11).pack(side="left")
+        tk.Frame(content, bg=self.looks.edge_soft(colors.bar), height=max(1, px(1))).pack(fill="x")
+        title = self._label(header, self.text("Item prüfen", "Check item"), bold=True, points=12)
+        title.configure(font=(self.heading_family, 12, "bold"))
+        title.pack(side="left")
         self._league_link(header)
         self.change_item = self._button(header, self.text("Item wechseln", "Change item"), self._toggle_import)
 
-        self.actions = tk.Frame(window, bg=theme.control)
-        viewport = self.viewport = tk.Frame(window, bg=self.panel)
+        self.actions = tk.Frame(content, bg=colors.bar)
+        viewport = self.viewport = tk.Frame(content, bg=colors.shell)
         viewport.pack(fill="both", expand=True)
         viewport.columnconfigure(0, weight=1)
         viewport.rowconfigure(0, weight=1)
-        self.canvas = tk.Canvas(viewport, bg=self.panel, width=1, height=1, bd=0, highlightthickness=0,
+        self.canvas = tk.Canvas(viewport, bg=colors.shell, width=1, height=1, bd=0, highlightthickness=0,
                                 yscrollincrement=px(18))
         self.canvas.grid(sticky="nsew")
         scroll = AutoHideScrollbar(viewport, orient="vertical", command=self.canvas.yview,
-                                   style="Trade.Vertical.TScrollbar")
+                                   style=self.looks.scrollbar(colors.shell))
         scroll.grid(row=0, column=1, sticky="ns")
         self.canvas.configure(yscrollcommand=scroll.set)
-        self.body = tk.Frame(self.canvas, bg=self.panel, padx=px(14), pady=px(10))
+        self.body = tk.Frame(self.canvas, bg=colors.shell, padx=px(12), pady=px(12))
         self.contents = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
         self.body.bind("<Configure>", self._body_configured)
         self.canvas.bind("<Configure>", lambda event: self.canvas.itemconfigure(self.contents, width=event.width))
@@ -225,8 +300,10 @@ class TradeDialog:
         window.bind("<KeyPress-Alt_R>", self._inspect_hovered, add="+")
 
         self._item_import()
-        self.form = tk.Frame(self.body, bg=self.panel)
+        self.form = tk.Frame(self.body, bg=colors.shell)
         self.form.pack(fill="x")
+        # Dragging or resizing with the mouse lays the content out once on release.
+        self.steady = SteadyLayout(window, content, getattr(app, "native", None))
         if listing:
             self._render_item()
             focus = self.search_button
@@ -246,29 +323,85 @@ class TradeDialog:
         return en if self.language == "en" else de
 
     def _styles(self):
-        theme, px = self.theme, self.px
-        style = ttk.Style(self.window)
-        bevel = dict(bordercolor=self.edge, lightcolor=self.field, darkcolor=self.field)
-        style.configure("Trade.TCombobox", fieldbackground=self.field, background=self.field, foreground=theme.text,
-                        arrowcolor=theme.text, insertcolor=theme.text, selectbackground=self.active,
-                        selectforeground=theme.text, padding=(px(7), px(4)), **bevel)
-        style.map("Trade.TCombobox", fieldbackground=[("readonly", self.field), ("focus", self.field)],
-                  foreground=[("readonly", theme.text)], bordercolor=[("focus", theme.accent)])
-        style.configure("Trade.TButton", background=self.field, foreground=theme.text, **bevel,
-                        focuscolor=theme.accent, focusthickness=1, padding=(px(9), px(6)),
-                        font=(self.family, 9, "bold"))
-        style.map("Trade.TButton", background=[("pressed", self.active), ("active", self.active)],
-                  foreground=[("disabled", getattr(theme, "muted", "#929292"))])
-        accent_ink = getattr(theme, "selection_text", "#111214")
-        style.configure("Primary.Trade.TButton", background=theme.accent, foreground=accent_ink,
-                        bordercolor=theme.accent, lightcolor=theme.accent, darkcolor=theme.accent,
-                        focuscolor=accent_ink)
-        style.map("Primary.Trade.TButton", background=[("disabled", self.field),
-                  ("active", mix_color(theme.accent, theme.text, 0.18))],
-                  foreground=[("disabled", "#929292"), ("!disabled", accent_ink)])
-        style.configure("Outline.Trade.TButton", foreground=theme.accent, bordercolor=theme.accent)
-        style.configure("Trade.Vertical.TScrollbar", troughcolor=self.panel, background=self.field,
-                        arrowcolor=theme.accent, gripcount=0, **bevel)
+        """Footer buttons under their own names; everything else takes the planner's styles."""
+        bar = self.colors.bar
+        self._alias("Primary.Trade.TButton", self.looks.button("primary", bar, size=10))
+        self._alias("Outline.Trade.TButton", self.looks.button("manage", bar, size=10))
+        self.styles = self.looks.__dict__.setdefault("_trade_styles", {})
+
+    def _alias(self, alias, source):
+        style = self.looks.style
+        style.layout(alias, style.layout(source))
+        style.configure(alias, **style.configure(source))
+        for option, states in style.map(source).items():
+            style.map(alias, **{option: states})
+        return alias
+
+    def _named(self, key, kind):
+        name = self.styles.get(key)
+        return name, name is None and self.styles.setdefault(key, f"{self.looks.prefix}Trade{len(self.styles)}.{kind}")
+
+    def _check(self, ground, color=None, *, points=10, bold=False, gap=True):
+        """A check button with a rounded box that ticks in the accent colour."""
+        colors, px = self.colors, self.px
+        known, name = self._named(("check", ground, color, points, bold, gap), "TCheckbutton")
+        if known:
+            return known
+        style, root = self.looks.style, self.looks.root
+        size, radius, room = max(12, px(16)), max(3, px(4)), px(8) if gap else 0
+        edge = mix_color(colors.line, colors.field, .35)
+        hover = mix_color(edge, colors.accent, .55)
+        ink = colors.tones["primary"][2]
+        images = self.styles.setdefault("images", [])
+        empty = _box_photo(root, size, radius, colors.field, edge, ground, gap=room)
+        lit = _box_photo(root, size, radius, colors.field, hover, ground, gap=room)
+        ticked = _box_photo(root, size, radius, colors.accent, colors.accent, ground, tick=ink, gap=room)
+        ticked_lit = _box_photo(root, size, radius, mix_color(colors.accent, "#ffffff", .14),
+                                mix_color(colors.accent, "#ffffff", .14), ground, tick=ink, gap=room)
+        quiet = _box_photo(root, size, radius, mix_color(colors.field, ground, .5), mix_color(edge, ground, .5),
+                           ground, gap=room)
+        quiet_ticked = _box_photo(root, size, radius, mix_color(colors.accent, ground, .55),
+                                  mix_color(colors.accent, ground, .55), ground, tick=mix_color(ink, ground, .3),
+                                  gap=room)
+        images.extend((empty, lit, ticked, ticked_lit, quiet, quiet_ticked))
+        base = name.rsplit(".", 1)[0]
+        style.element_create(f"{base}.box", "image", empty, ("disabled", "selected", quiet_ticked),
+                             ("disabled", quiet), ("selected", "active", ticked_lit), ("selected", ticked),
+                             ("active", lit), sticky="")
+        flat, border = self.looks.image(ground, ground, ground, radius=0)
+        style.element_create(f"{base}.ground", "image", flat, border=border, sticky="nsew", width=2, height=2)
+        style.layout(name, [(f"{base}.ground", {"sticky": "nsew", "children": [
+            ("Checkbutton.padding", {"sticky": "nsew", "children": [
+                (f"{base}.box", {"side": "left", "sticky": ""}),
+                ("Checkbutton.label", {"side": "left", "sticky": "nsew"})]})]})])
+        color = color or colors.text
+        style.configure(name, background=ground, foreground=color, padding=(0, px(2)),
+                        font=(self.family, points, "bold" if bold else "normal"))
+        style.map(name, foreground=[("disabled", colors.disabled), ("!disabled", color)],
+                  background=[("!disabled", ground)])
+        return name
+
+    def _link(self, ground, color=None, *, points=10, bold=True):
+        """Text that acts as a button: folding bars and listing titles."""
+        colors = self.colors
+        known, name = self._named(("link", ground, color, points, bold), "TButton")
+        if known:
+            return known
+        style = self.looks.style
+        flat, border = self.looks.image(ground, ground, ground, radius=0)
+        base = name.rsplit(".", 1)[0]
+        style.element_create(f"{base}.ground", "image", flat, border=border, sticky="nsew", width=2, height=2)
+        style.layout(name, [(f"{base}.ground", {"sticky": "nsew", "children": [
+            ("Button.padding", {"sticky": "nsew", "children": [("Button.label", {"sticky": "nsew"})]})]})])
+        color = color or colors.text
+        style.configure(name, background=ground, foreground=color, padding=0, anchor="w", relief="flat",
+                        borderwidth=0, font=(self.family, points, "bold" if bold else "normal"))
+        style.map(name, foreground=[("disabled", colors.disabled), ("active", colors.accent), ("!disabled", color)],
+                  background=[("!disabled", ground)])
+        return name
+
+    def _caret(self, color=None):
+        return self.looks.glyph("caret", color or self.colors.text)
 
     def _label(self, parent, value="", *, color=None, points=10, bold=False):
         return tk.Label(parent, text=value, anchor="w", justify="left", bg=parent.cget("bg"),
@@ -282,31 +415,47 @@ class TradeDialog:
                 widget.configure(wraplength=width)
         widget.bind("<Configure>", resize)
 
-    def _button(self, parent, title, action, *, role=""):
-        style = f"{role}.Trade.TButton" if role else "Trade.TButton"
-        return ttk.Button(parent, text=title, command=action, style=style)
+    def _button(self, parent, title, action, *, role="", tone=None, points=9):
+        """A rounded button of the planner: plain on the bars, a field-coloured one on cards."""
+        ground = ground_of(parent)
+        if tone is None:
+            tone = {"Primary": "primary", "Outline": "manage"}.get(role) or (
+                "plain" if ground in (self.colors.bar, self.colors.shell) else "card")
+        return ttk.Button(parent, text=title, command=action, cursor="hand2",
+                          style=self.looks.button(tone, ground, size=points),
+                          padding=(self.px(10), self.px(3)))
+
+    def _card(self, parent, *, pady=(0, 10)):
+        """A section of the dialog: a rounded card on the page colour."""
+        card = RoundCard(parent, self.looks, fill=self.colors.card, ground=self.colors.shell, padx=16, pady=13)
+        card.pack(fill="x", pady=tuple(self.px(value) for value in pady))
+        return card
 
     def _rule(self, parent, *, pady=0):
-        tk.Frame(parent, bg=self.edge, height=max(1, self.px(1))).pack(fill="x", pady=pady)
+        tk.Frame(parent, bg=self.looks.edge_soft(ground_of(parent)), height=max(1, self.px(1))).pack(fill="x", pady=pady)
 
     def _combo(self, parent, values, *, variable=None, width=10, readonly=True):
         field = ttk.Combobox(parent, textvariable=variable, values=values, width=width,
-                             state="readonly" if readonly else "normal", style="Trade.TCombobox",
+                             state="readonly" if readonly else "normal", style=self.looks.combobox(ground_of(parent)),
                              font=(self.family, 10))
-        dropdown = field.tk.call("ttk::combobox::PopdownWindow", field)
-        field.tk.call(dropdown + ".f.l", "configure", "-background", self.field, "-foreground", self.theme.text,
-                      "-selectbackground", self.active, "-selectforeground", self.theme.text,
-                      "-highlightthickness", 0, "-borderwidth", 0)
+        if readonly:
+            # Choices open the planner's own menu.
+            self.looks.dropdown(field)
+        else:
+            # Typed suggestions stay; the arrow lists every choice in the dialog's colours.
+            colors = self.colors
+            dropdown = field.tk.call("ttk::combobox::PopdownWindow", field)
+            field.tk.call(dropdown + ".f.l", "configure", "-background", colors.card, "-foreground", colors.text,
+                          "-selectbackground", self.active, "-selectforeground", colors.accent,
+                          "-highlightthickness", 0, "-borderwidth", 0, "-font", (self.family, 10))
         return field
 
     def _entry(self, parent, variable, *, width=8):
-        return tk.Entry(parent, textvariable=variable, width=width, bg=self.field, fg=self.theme.text,
-                        insertbackground=self.theme.text, disabledbackground=self.field, relief="flat", bd=4,
-                        font=(self.family, 10), highlightthickness=1, highlightbackground=self.edge,
-                        highlightcolor=self.theme.accent)
+        return ttk.Entry(parent, textvariable=variable, width=width, style=self.looks.entry(ground_of(parent)),
+                         font=(self.family, 10))
 
     def _field(self, label, widget):
-        self._label(widget.master, label).pack(anchor="w")
+        self._label(widget.master, label, color=self.colors.muted, points=9).pack(anchor="w")
         widget.pack(fill="x", pady=(self.px(3), 0))
 
     def _league_link(self, header):
@@ -333,14 +482,18 @@ class TradeDialog:
         self.league_link.configure(text=self.league.get() or self.text("Liga wählen", "Choose league"))
 
     def _league_menu(self):
-        theme = self.theme
-        menu = tk.Menu(self.window, tearoff=False, bg=self.field, fg=theme.text, activebackground=self.active,
-                       activeforeground=theme.text, selectcolor=theme.accent, bd=0, font=(self.family, 10))
-        for name in self._league_choices():
-            menu.add_radiobutton(label=name, value=name, variable=self.league, command=self._league_changed)
+        menu = _LeagueMenu(self.window, self.looks, max_rows=12)
+        choices = self._league_choices()
+        for name in choices:
+            menu.add_command(label=name, command=lambda name=name: self._pick_league(name))
+        menu.current = choices.index(self.league.get()) if self.league.get() in choices else None
         menu.add_separator()
         menu.add_command(label=self.text("Andere Liga eingeben …", "Enter another league …"), command=self._edit_league)
         return menu
+
+    def _pick_league(self, name):
+        self.league.set(name)
+        self._league_changed()
 
     def _choose_league(self, _=None):
         menu = self._league_menu()
@@ -375,18 +528,21 @@ class TradeDialog:
             self._invalidate_results()
 
     def _item_import(self):
-        px = self.px
-        self.importbox = tk.Frame(self.body, bg=self.panel)
-        self._label(self.importbox, self.text("Gegenstand aus dem Spiel", "Item from game")).pack(anchor="w")
-        self.paste = tk.Text(self.importbox, bg=self.field, fg=self.theme.text, insertbackground=self.theme.text,
-                             height=3, width=1, wrap="word", highlightthickness=1,
-                             highlightbackground=self.edge, highlightcolor=self.theme.accent,
-                             font=(self.family, 9), padx=px(5), pady=px(4))
-        self.paste.pack(fill="x", pady=(px(3), 0))
-        self._button(self.importbox, self.text("Aus Zwischenablage einfügen", "Paste from clipboard"),
-                     self._paste_item).pack(anchor="w", pady=(px(4), 0))
-        self.import_message = self._label(self.importbox, points=9)
-        self.import_message.pack(fill="x", pady=(px(3), 0))
+        px, colors = self.px, self.colors
+        self.importbox = RoundCard(self.body, self.looks, fill=colors.card, ground=colors.shell, padx=16, pady=13)
+        box = self.importbox.body
+        self._label(box, self.text("Gegenstand aus dem Spiel", "Item from game"), bold=True).pack(anchor="w")
+        well = RoundCard(box, self.looks, fill=colors.field, ground=colors.card, padx=8, pady=6)
+        well.pack(fill="x", pady=(px(6), 0))
+        self.paste = tk.Text(well.body, bg=colors.field, fg=colors.text, insertbackground=colors.text,
+                             height=3, width=1, wrap="word", highlightthickness=0, bd=0, relief="flat",
+                             selectbackground=mix_color(colors.field, colors.accent, .35),
+                             selectforeground=colors.text, font=(self.family, 9), padx=0, pady=0)
+        self.paste.pack(fill="x")
+        self._button(box, self.text("Aus Zwischenablage einfügen", "Paste from clipboard"),
+                     self._paste_item).pack(anchor="w", pady=(px(8), 0))
+        self.import_message = self._label(box, color=colors.muted, points=9)
+        self.import_message.pack(fill="x", pady=(px(6), 0))
         self._wrap(self.import_message)
         self.paste.bind("<<Modified>>", self._accept_item)
         self.paste.bind("<<Paste>>", self._paste_item)
@@ -410,7 +566,7 @@ class TradeDialog:
                                                        "Copy the item in game and paste it here."))
         self.paste.delete("1.0", "end")
         self.paste.edit_modified(False)
-        self.importbox.pack(fill="x", before=self.form, pady=(0, self.px(8)))
+        self.importbox.pack(fill="x", before=self.form, pady=(0, self.px(10)))
         self.paste.focus_set()
 
     def _accept_item(self, _):
@@ -473,13 +629,14 @@ class TradeDialog:
         self.price_minimum = tk.StringVar(self.window)
         self.price_maximum = tk.StringVar(self.window)
         self.price_order = tk.StringVar(self.window, value=self.text("Günstigste zuerst", "Cheapest first"))
-        self._item_header(self.form)
-        self._scope(self.form)
-        self._levels(self.form)
-        self._filters(self.form)
-        self._offer_panel(self.form)
+        item = self._card(self.form)
+        self._item_header(item.body)
+        self._filters(item.body)
+        self._more_filters(self._card(self.form).body)
+        self._offer_panel(self._card(self.form, pady=(0, 0)).body)
         self._footer()
         self._refresh_filters()
+        self._summarize_more_filters()
         self.tolerance.trace_add("write", self._update_tolerance)
         for variable in (self.price_minimum, self.price_maximum, self.price_order, self.availability, self.listed):
             variable.trace_add("write", self._query_changed)
@@ -513,26 +670,21 @@ class TradeDialog:
         upper.columnconfigure(1, weight=1)
         card = self.card
         if card and card.icon and (art := build_icon(upper, card.icon, px(46))):
-            picture = tk.Label(upper, bg=self.field, image=art, bd=0,
-                               highlightbackground=self.edge, highlightthickness=1)
+            picture = tk.Label(upper, bg=self.field, image=art, bd=0, padx=px(3), pady=px(3),
+                               highlightbackground=self.looks.edge_soft(self.field), highlightthickness=1)
             picture.image = art
             picture.grid(row=0, column=0, rowspan=2, padx=(0, px(9)))
         title = card.base if card and card.base else self.listing.base
         if self.listing.unique and card and card.title and card.title != title:
             title = f"{card.title} · {title}"
         heading = self.title_label = self._label(upper, title, points=16)
-        heading.configure(fg=self._title_color())
+        heading.configure(fg=self._title_color(), font=(self.heading_family, 16, "bold"))
         heading.grid(row=0, column=1, sticky="ew")
         self._wrap(heading)
-        self._item_states(upper)
-        self.base_field = None
-        if len(self.base_values) > 1:
-            cell = tk.Frame(upper, bg=self.panel)
-            cell.grid(row=0, column=2, sticky="e", padx=(px(12), 0))
-            self.base_field = self._combo(cell, tuple(label for _, label in self.base_values), width=19)
-            self.base_field.current(0)
-            self._field(self.text("Basis", "Base"), self.base_field)
-            self.base_field.bind("<<ComboboxSelected>>", self._query_changed)
+        # The tolerance applies to every selected modifier; it sits beside the name as in the website's price check.
+        cell = tk.Frame(upper, bg=self.panel)
+        cell.grid(row=0, column=2, sticky="e", padx=(px(12), 0))
+        self._field(self.text("Toleranz ± %", "Tolerance ± %"), self._entry(cell, self.tolerance, width=6))
 
     def _item_states(self, parent):
         """Corrupted or sanctified, only when the item says so; checked, the search keeps to the same state."""
@@ -541,27 +693,90 @@ class TradeDialog:
         if not self.listing.states:
             return
         badges = tk.Frame(parent, bg=self.panel)
-        badges.grid(row=1, column=1, sticky="w")
+        badges.pack(fill="x", pady=(px(2), 0))
         for key, german, english in self.STATES:
             if key not in self.listing.states:
                 continue
             color = theme.accent if key == "sanctified" else self.CORRUPTED
             checked = self.state_filters[key] = tk.BooleanVar(self.window, value=True)
-            tk.Checkbutton(badges, text=self.text(german, english), variable=checked, command=self._query_changed,
-                           bg=self.panel, fg=color, activebackground=self.panel, activeforeground=color,
-                           selectcolor=self.field, font=(self.family, 9, "bold"), highlightthickness=0, bd=0,
-                           padx=0, pady=0, cursor="hand2").pack(side="left", padx=(0, px(12)))
+            ttk.Checkbutton(badges, text=self.text(german, english), variable=checked, command=self._query_changed,
+                            style=self._check(self.panel, color, points=9, bold=True), cursor="hand2",
+                            takefocus=False).pack(side="left", padx=(0, px(14)))
+
+    def _more_filters(self, parent):
+        """Base, rarity, status, listing age, levels and item state stay folded, as in the website's price check."""
+        px = self.px
+        bar = tk.Frame(parent, bg=self.panel)
+        bar.pack(fill="x")
+        self.more_toggle = ttk.Button(bar, command=self._toggle_more_filters, style=self._link(self.panel),
+                                      cursor="hand2", takefocus=False)
+        self.more_toggle.pack(side="left")
+        self.more_summary = self._label(bar, color=self.colors.muted, points=9)
+        self.more_summary.pack(side="left", fill="x", expand=True, padx=(px(10), 0))
+        self._wrap(self.more_summary)
+        box = self.more_box = tk.Frame(parent, bg=self.panel)
+        self.more_bar = bar
+        self.base_field = None
+        if len(self.base_values) > 1:
+            cell = tk.Frame(box, bg=self.panel)
+            cell.pack(fill="x", pady=(px(10), 0))
+            self.base_field = self._combo(cell, tuple(label for _, label in self.base_values), width=19)
+            self.base_field.current(0)
+            self._field(self.text("Basis", "Base"), self.base_field)
+            self.base_field.bind("<<ComboboxSelected>>", self._query_changed)
+        self._scope(box)
+        self._levels(box)
+        self._item_states(box)
+        self.initial_rarity = self.rarity.get()
+        self._show_more_filters(bool(getattr(self.app, "prefs", {}).get("item_check_more_filters")))
+
+    def _show_more_filters(self, shown):
+        self.more_shown = shown
+        caption = self.text("Weitere Filter", "More filters")
+        self.more_toggle.configure(text=f"{caption}  {'▾' if shown else '▸'}")
+        if shown:
+            self.more_box.pack(fill="x", after=self.more_bar)
+        else:
+            self.more_box.pack_forget()
+        self._summarize_more_filters()
+
+    def _toggle_more_filters(self):
+        self._show_more_filters(not self.more_shown)
+        if hasattr(self.app, "save_preferences"):
+            self.app.save_preferences(item_check_more_filters=self.more_shown)
+
+    def _summarize_more_filters(self):
+        """While folded, the bar names the filters that still narrow the search."""
+        summary = getattr(self, "more_summary", None)
+        if summary is None:
+            return
+        parts = []
+        if self.base_field and self.base_field.current() > 0:
+            parts.append(self.base_field.get())
+        if not self.listing.unique and self.rarity.get() != self.initial_rarity:
+            parts.append(self.rarity.get())
+        if self._choice_key(self.STATUSES, self.availability) != self.STATUSES[0][0]:
+            parts.append(self.availability.get())
+        if self._choice_key(self.LISTED, self.listed):
+            parts.append(self.listed.get())
+        for key, german, english in self.LEVELS:
+            checked, lower, upper = self.level_filters[key]
+            if checked.get():
+                bounds = f"{lower.get().strip() or '…'}–{upper.get().strip() or '…'}"
+                parts.append(f"{self.text(german, english)} {bounds}")
+        parts.extend(self.text(german, english) for key, german, english in self.STATES
+                     if key in self.state_filters and self.state_filters[key].get())
+        summary.configure(text="" if self.more_shown else " · ".join(parts))
 
     def _scope(self, parent):
         px = self.px
         scope = tk.Frame(parent, bg=self.panel)
-        scope.pack(fill="x", pady=(0, px(7)))
+        scope.pack(fill="x", pady=(px(10), px(10)))
         for column, label in enumerate((self.text("Seltenheit", "Rarity"), "Status",
-                                        self.text("Toleranz ± %", "Tolerance ± %"))):
-            if column < 2:
-                scope.columnconfigure(column, weight=1, uniform="scope")
+                                        self.text("Gelistet", "Listed"))):
+            scope.columnconfigure(column, weight=1, uniform="scope")
             cell = tk.Frame(scope, bg=self.panel)
-            cell.grid(row=0, column=column, sticky="new", padx=(0 if column == 0 else px(7), 0))
+            cell.grid(row=0, column=column, sticky="new", padx=(0 if column == 0 else px(10), 0))
             if column == 0:
                 if self.listing.unique:
                     # A unique is searched by its name; its rarity stays as it is.
@@ -574,9 +789,10 @@ class TradeDialog:
                                                              variable=self.rarity, width=12)
             elif column == 1:
                 widget = self._combo(cell, tuple(map(self._choice_label, self.STATUSES)),
-                                     variable=self.availability, width=26)
+                                     variable=self.availability, width=16)
             else:
-                widget = self._entry(cell, self.tolerance, width=8)
+                widget = self._combo(cell, tuple(map(self._choice_label, self.LISTED)), variable=self.listed,
+                                     width=16)
             self._field(label, widget)
 
     LEVELS = (("item_level", "Gegenstandsstufe", "Item level"),
@@ -584,22 +800,21 @@ class TradeDialog:
 
     def _levels(self, parent):
         """Detected item and equip levels; each range filters the search once it is turned on or edited."""
-        theme, px = self.theme, self.px
+        px = self.px
         box = tk.Frame(parent, bg=self.panel)
-        box.pack(fill="x", pady=(0, px(7)))
+        box.pack(fill="x", pady=(0, px(8)))
         detected = {"item_level": self.listing.item_level, "required_level": self.listing.required_level}
         self.level_filters = {}
         for column, (key, german, english) in enumerate(self.LEVELS):
             box.columnconfigure(column, weight=1, uniform="levels")
             tile = tk.Frame(box, bg=self.panel)
-            tile.grid(row=0, column=column, sticky="new", padx=(0 if column == 0 else px(7), 0))
+            tile.grid(row=0, column=column, sticky="new", padx=(0 if column == 0 else px(10), 0))
             value = detected[key]
             caption = self.text(german, english) + (f" ({self.text('Item', 'item')}: {value})" if value else "")
             checked = tk.BooleanVar(self.window, value=False)
-            tk.Checkbutton(tile, text=caption, variable=checked, command=self._query_changed, bg=self.panel,
-                           fg=theme.text, font=(self.family, 10), activebackground=self.panel,
-                           activeforeground=theme.text, selectcolor=self.field, highlightthickness=0, bd=0,
-                           anchor="w", padx=0, pady=px(3), cursor="hand2").pack(fill="x")
+            ttk.Checkbutton(tile, text=caption, variable=checked, command=self._query_changed,
+                            style=self._check(self.panel), cursor="hand2",
+                            takefocus=False).pack(fill="x", pady=(0, px(3)))
             # Comparable listings: at least this item level, equippable no later than this item.
             lower = tk.StringVar(self.window, value=str(value) if value and key == "item_level" else "")
             upper = tk.StringVar(self.window, value=str(value) if value and key == "required_level" else "")
@@ -632,14 +847,27 @@ class TradeDialog:
         names = [name for value in saved if (name := trade_league_name(value))]
         return tuple(dict.fromkeys((*self.available, *names)))
 
+    def _retire_previous_league(self):
+        """The saved league gives way to the new season's league once GGG's live list is in: when the saved
+        league has ended, or a new league leads the list since it was saved. Hardcore stays Hardcore."""
+        previous, available = self.previous_league, self.available
+        if not previous or not available or not trade_leagues.live:
+            return None
+        if previous in available and self.previous_season in ("", available[0]):
+            return None
+        self.previous_league = None
+        hardcore = tuple(name for name in available if name.casefold().startswith(("hc ", "hardcore")))
+        return hardcore[0] if hardcore and previous.casefold().startswith(("hc ", "hardcore")) else available[0]
+
     def _update_league_choices(self):
         self.available, pending = trade_leagues.snapshot()
         self.league_job = self.window.after(150, self._update_league_choices) if pending else None
         if pending:
             return
+        season_league = self._retire_previous_league()
         item_league = self.listing.league if self.listing else None
         if not self.previous_league and not item_league and not self.league_touched and self.available:
-            self.league.set(self.available[0])
+            self.league.set(season_league or self.available[0])
             if self.listing:
                 self._invalidate_results()
 
@@ -647,16 +875,13 @@ class TradeDialog:
     def _filters(self, parent):
         px, theme = self.px, self.theme
         rows = market_trade_filters(self.listing)
-        self._rule(parent, pady=(px(4), px(7)))
+        self._rule(parent, pady=(px(10), px(10)))
         heading = tk.Frame(parent, bg=self.panel)
         heading.pack(fill="x")
         self._label(heading, self.text("Modifikatoren", "Modifiers"), bold=True).pack(side="left")
         if not self.listing.unique:
-            tk.Checkbutton(heading, text=self.text("Leere Affixe einblenden", "Show empty affixes"),
-                           variable=self.show_empty, command=self._toggle_empty, bg=self.panel, fg=theme.text,
-                           font=(self.family, 9), activebackground=self.panel, activeforeground=theme.text,
-                           selectcolor=self.field, highlightthickness=0, bd=0, padx=0, pady=0,
-                           cursor="hand2").pack(side="right")
+            Switch(heading, self.looks, self.text("Leere Affixe einblenden", "Show empty affixes"), self.show_empty,
+                   self._toggle_empty).pack(side="right")
         self.mod_box = tk.Frame(parent, bg=self.panel)
         self.mod_box.pack(fill="x", pady=(px(3), 0))
         self.affix_details = market_affix_details(self.listing)
@@ -665,9 +890,9 @@ class TradeDialog:
             section = tk.Frame(self.mod_box, bg=self.panel)
             if key != "implicit":
                 # The implicit stands right below the heading; the other groups open with a labelled divider.
-                self._rule(section, pady=(px(5), px(4)))
-                self._label(section, self.text(german, english), bold=True, points=8,
-                            color=getattr(theme, "muted", "#929292")).pack(anchor="w", pady=(0, px(1)))
+                self._rule(section, pady=(px(7), px(5)))
+                self._label(section, self.text(german, english).upper(), bold=True, points=8,
+                            color=self.colors.muted).pack(anchor="w", pady=(0, px(2)))
             section.rows = tk.Frame(section, bg=self.panel)
             section.rows.pack(fill="x")
             section.empty = tk.Frame(section, bg=self.panel)
@@ -680,11 +905,13 @@ class TradeDialog:
         count = market_trade_unmatched(self.listing)
         if count:
             unknown = tk.Frame(parent, bg=self.panel)
-            unknown.pack(fill="x", pady=(px(5), 0))
+            unknown.pack(fill="x", pady=(px(8), 0))
             content = tk.Frame(unknown, bg=self.panel)
-            self._button(unknown, self.text(f"Ohne eindeutigen Handelsfilter ({count}) ▾",
-                                            f"No verified trade filter ({count}) ▾"),
-                         lambda: content.pack_forget() if content.winfo_manager() else content.pack(fill="x")).pack(anchor="w")
+            toggle = self._button(unknown, self.text(f"Ohne eindeutigen Handelsfilter ({count})",
+                                                     f"No verified trade filter ({count})"),
+                                  lambda: content.pack_forget() if content.winfo_manager() else content.pack(fill="x"))
+            toggle.configure(image=self._caret(), compound="right")
+            toggle.pack(anchor="w")
             matched = Counter(row.text for row in rows)
             for _, line in self.listing.market_modifiers or ():
                 if matched[line]:
@@ -698,7 +925,7 @@ class TradeDialog:
         return self.affix_details.get(row.id, ("other", ""))[0]
 
     def _tier_text(self, tier):
-        muted = getattr(self.theme, "muted", "#929292")
+        muted = self.colors.muted
         if type(tier) is int:
             return f"T{tier}", self.theme.text
         if tier in self.TIERS:
@@ -711,12 +938,10 @@ class TradeDialog:
         px = self.px
         tile.columnconfigure(1, minsize=px(42))
         tile.columnconfigure(2, weight=1)
-        toggle = tk.Checkbutton(tile, variable=checked, command=self._query_changed, bg=self.panel,
-                                fg=self.theme.text, activebackground=self.panel, activeforeground=self.theme.text,
-                                selectcolor=self.field, highlightthickness=0, bd=0, padx=0, pady=px(3),
-                                cursor="hand2" if checked else "",
-                                state="normal" if checked else "disabled")
-        toggle.grid(row=0, column=0, sticky="w")
+        toggle = ttk.Checkbutton(tile, variable=checked, command=self._query_changed,
+                                 style=self._check(self.panel, gap=False), cursor="hand2" if checked else "",
+                                 state="normal" if checked else "disabled", takefocus=False)
+        toggle.grid(row=0, column=0, sticky="w", pady=px(3))
         text, color = self._tier_text(tier)
         tk.Label(tile, text=text, anchor="w", bg=self.panel, fg=color, bd=0, padx=0, pady=0,
                  font=(self.family, 9, "bold")).grid(row=0, column=1, sticky="w", padx=(px(5), px(4)))
@@ -754,7 +979,7 @@ class TradeDialog:
 
     def _empty_slot(self, parent, side, choices):
         px, theme = self.px, self.theme
-        muted = getattr(theme, "muted", "#929292")
+        muted = self.colors.muted
         holder = tk.Frame(parent, bg=self.panel)
         holder.pack(fill="x")
         tile = tk.Frame(holder, bg=self.panel)
@@ -769,7 +994,8 @@ class TradeDialog:
         field.configure(foreground=muted)
         field.grid(row=0, column=3, columnspan=3, sticky="e")
         # Suggestions while typing; the arrow still lists every modifier of this side.
-        hints = holder.hints = tk.Frame(tile, bg=self.field, highlightthickness=1, highlightbackground=self.edge)
+        hints = holder.hints = tk.Frame(tile, bg=self.field, highlightthickness=1,
+                                        highlightbackground=self.looks.edge_soft(self.field))
         shown = SimpleNamespace(rows=(), index=0)
 
         def matching(text):
@@ -880,24 +1106,26 @@ class TradeDialog:
         caption.grid(row=0, column=2, sticky="ew")
         caption.bind("<Button-1>", lambda _: toggle.invoke())
         self._wrap(caption)
-        bounds = tk.Frame(tile, bg=theme.control, padx=px(6), pady=px(6))
+        bounds = RoundCard(tile, self.looks, fill=self.colors.rail, ground=self.panel, padx=10, pady=9)
         lo, hi, override = (tk.StringVar(self.window) for _ in range(3))
         adjust = self._button(tile, "", lambda: self._toggle_bounds(bounds))
-        adjust.configure(width=0)
+        adjust.configure(width=0, image=self._caret(), compound="right", padding=(px(8), px(2)))
         adjust.grid(row=0, column=3, sticky="e", padx=(px(6), 0))
         controls = _ModifierControls(row, checked, lo, hi, override, adjust, [], side=side, added=added, holder=holder)
         self.filter_rows.append(controls)
         if added:
             # Added from the affix database: no roll of this item to lock, but it can go again.
-            self._button(tile, "✕", lambda: self._remove_affix(controls)).grid(row=0, column=5, sticky="e",
-                                                                              padx=(px(4), 0))
+            remove = self._button(tile, "", lambda: self._remove_affix(controls))
+            remove.image = hud_icon(remove, "close", px(12), self.colors.text)
+            remove.configure(image=remove.image, padding=(px(6), px(4)))
+            remove.grid(row=0, column=5, sticky="e", padx=(px(4), 0))
         self._set_bounds(controls)
         if "|" not in row.id:
             for label, variable in (("Min", lo), ("Max", hi), ("± %", override)):
                 if variable is override and not (lo.get() or hi.get()):
                     continue
-                cell = tk.Frame(bounds, bg=theme.control)
-                cell.pack(side="left", anchor="s", padx=(0, px(6)))
+                cell = tk.Frame(bounds.body, bg=self.colors.rail)
+                cell.pack(side="left", anchor="s", padx=(0, px(8)))
                 entry = self._entry(cell, variable, width=7)
                 self._field(label, entry)
                 controls.inputs.append(entry)
@@ -905,11 +1133,13 @@ class TradeDialog:
             if exact_low is not None and exact_low == exact_high:
                 controls.roll = exact_low
                 controls.lock = self._button(tile, "", lambda: self._toggle_lock(controls))
+                controls.lock.configure(padding=(px(8), px(2)))
                 controls.lock.grid(row=0, column=4, sticky="e", padx=(px(4), 0))
-            reset = self._button(bounds, self.text("Standard", "Default"), lambda: controls.tolerance.set(""))
+            reset = self._button(bounds.body, self.text("Standard", "Default"), lambda: controls.tolerance.set(""))
             reset.pack(side="left", anchor="s")
             controls.inputs.append(reset)
-        only = self._button(bounds, self.text("Nur diesen Mod", "Only this modifier"), lambda: self._only_filter(checked))
+        only = self._button(bounds.body, self.text("Nur diesen Mod", "Only this modifier"),
+                            lambda: self._only_filter(checked))
         only.pack(side="left", anchor="s", padx=(px(6), 0))
         override.trace_add("write", lambda *_: self._update_row_tolerance(controls))
         for value in (lo, hi):
@@ -920,7 +1150,7 @@ class TradeDialog:
             self.open_bounds.grid_remove()
         self.open_bounds = None if bounds is self.open_bounds else bounds
         if self.open_bounds:
-            self.open_bounds.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(self.px(4), 0))
+            self.open_bounds.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(self.px(5), self.px(4)))
 
     def _only_filter(self, chosen):
         for controls in self.filter_rows:
@@ -990,7 +1220,7 @@ class TradeDialog:
         for controls in self.filter_rows:
             lower, upper = controls.minimum.get(), controls.maximum.get()
             value = lower if lower == upper else f"{lower or '…'}–{upper or '…'}"
-            controls.details.configure(text=(value or self.text("Optionen", "Options")) + "  ▾")
+            controls.details.configure(text=value or self.text("Optionen", "Options"))
             locked = controls.saved_bounds is not None
             checked = controls.checked.get()
             if lock := controls.lock:
@@ -1000,7 +1230,7 @@ class TradeDialog:
                     lock.symbol = symbol
                     lock.image = hud_icon(lock, symbol, self.px(14), self.theme.accent if locked else self.theme.text)
                 lock.configure(text=caption, image=lock.image, compound="left", width=8,
-                               style="Outline.Trade.TButton" if locked else "Trade.TButton",
+                               style=self.looks.button("selected" if locked else "card", self.panel, size=9),
                                state="normal" if checked else "disabled")
             for entry in controls.inputs:
                 entry.configure(state="normal" if checked and not locked else "disabled")
@@ -1010,49 +1240,46 @@ class TradeDialog:
 
     def _offer_panel(self, parent):
         px = self.px
-        self._rule(parent, pady=(px(12), px(9)))
         self._label(parent, self.text("Passende Angebote", "Matching listings"), bold=True).pack(anchor="w")
         controls = tk.Frame(parent, bg=self.panel)
-        controls.pack(fill="x", pady=(px(7), 0))
+        controls.pack(fill="x", pady=(px(9), 0))
         units = tk.Frame(controls, bg=self.panel)
-        units.pack(side="left")
+        units.pack(side="left", fill="y")
         self.unit_buttons = {}
-        for ident, unit, german in (("", "", ""), *self.CURRENCIES):
-            art = build_icon(units, market_unit_art(unit), px(24)) if ident else None
+        kinds = (("", "", ""), *self.CURRENCIES)
+        for position, (ident, unit, german) in enumerate(kinds):
+            art = build_icon(units, market_unit_art(unit), px(22)) if ident else None
             title = self.text(german, unit) if ident else self.text("Alle", "All")
-            button = tk.Button(units, text=title, image=art or "", compound="none",
-                               command=lambda ident=ident: self._pick_currency(ident), bg=self.field,
-                               fg=self.theme.text, activebackground=self.active, activeforeground=self.theme.text,
-                               bd=0, relief="flat", highlightthickness=1, highlightbackground=self.edge,
-                               highlightcolor=self.theme.accent, padx=px(5), pady=px(4), cursor="hand2",
-                               font=(self.family, 9))
-            button.image = art
-            if art:
-                button.configure(width=px(35), height=px(28), padx=px(3), pady=px(3))
-            button.pack(side="left", padx=(0, px(4)))
+            segment = "start" if position == 0 else "end" if position == len(kinds) - 1 else "middle"
+            button = ttk.Button(units, text=title, image=art or "", compound="image" if art else "text",
+                                command=lambda ident=ident: self._pick_currency(ident), cursor="hand2",
+                                takefocus=False, style=self._unit_style(not ident, segment),
+                                padding=(px(9), px(3)) if art else (px(12), px(3)))
+            button.image, button.segment = art, segment
+            button.pack(side="left", fill="y")
             self.unit_buttons[ident] = button
-        self.unit_buttons[""].configure(bg=self.active, highlightbackground=self.theme.accent)
         self._combo(controls, (self.text("Günstigste zuerst", "Cheapest first"),
                                self.text("Teuerste zuerst", "Most expensive first")),
                     variable=self.price_order, width=17).pack(side="right")
-        self._combo(controls, tuple(map(self._choice_label, self.LISTED)), variable=self.listed,
-                    width=24).pack(side="right", padx=(px(8), px(7)))
 
         self.limits = tk.Frame(parent, bg=self.panel)
         for label, variable in ((self.text("Min. Preis", "Min. price"), self.price_minimum),
                                 (self.text("Max. Preis", "Max. price"), self.price_maximum)):
             cell = tk.Frame(self.limits, bg=self.panel)
-            cell.pack(side="left", padx=(0, px(7)))
+            cell.pack(side="left", padx=(0, px(10)))
             self._field(label, self._entry(cell, variable))
         status_area = self.status_area = tk.Frame(parent, bg=self.panel)
-        status_area.pack(fill="x", pady=(px(6), 0))
+        status_area.pack(fill="x", pady=(px(10), 0))
         self.results = tk.Frame(status_area, bg=self.panel)
         self.results.pack(fill="x")
-        self.message = self._label(status_area, self._initial_message())
+        self.message = self._label(status_area, self._initial_message(), color=self.colors.muted)
         self.message.pack(fill="x")
         self._wrap(self.message)
         self.more = self._button(status_area, self.text("Weitere Angebote anzeigen", "Show more listings"),
                                  lambda: self._search_offers(self.next_cursor))
+
+    def _unit_style(self, chosen, segment):
+        return self.looks.button("selected" if chosen else "card", self.panel, size=9, segment=segment)
 
     def _initial_message(self):
         return self.text("Starte die Suche, um Angebote zu laden.", "Start a search to load listings.")
@@ -1062,10 +1289,9 @@ class TradeDialog:
             return
         self.currency = ident
         for key, button in self.unit_buttons.items():
-            button.configure(bg=self.active if key == ident else self.field,
-                             highlightbackground=self.theme.accent if key == ident else self.edge)
+            button.configure(style=self._unit_style(key == ident, button.segment))
         if ident:
-            self.limits.pack(fill="x", before=self.status_area, pady=(self.px(4), 0))
+            self.limits.pack(fill="x", before=self.status_area, pady=(self.px(8), 0))
         else:
             self.limits.pack_forget()
         self.price_minimum.set("")
@@ -1075,21 +1301,24 @@ class TradeDialog:
     def _footer(self):
         px = self.px
         self.actions.pack(side="bottom", fill="x", before=self.viewport)
-        self._rule(self.actions)
-        footer = tk.Frame(self.actions, bg=self.theme.control, padx=px(14), pady=px(7))
+        tk.Frame(self.actions, bg=self.looks.edge_soft(self.colors.bar), height=max(1, px(1))).pack(fill="x")
+        footer = tk.Frame(self.actions, bg=self.colors.bar, padx=px(16), pady=px(9))
         footer.pack(fill="x")
-        self.search_button = self._button(footer, self.text("Angebote suchen", "Search listings"),
-                                          self._search_offers, role="Primary")
+        padding = (px(14), px(5))
+        self.search_button = ttk.Button(footer, text=self.text("Angebote suchen", "Search listings"),
+                                        command=self._search_offers, style="Primary.Trade.TButton", cursor="hand2",
+                                        padding=padding)
         self.search_button.pack(side="right")
         if self.request_job is not None:
             self.search_button.configure(state="disabled")
-        self._button(footer, self.text("PoE2 Trade öffnen ↗", "Open PoE2 Trade ↗"),
-                     self._open_trade, role="Outline").pack(side="right", padx=(px(6), px(6)))
-        self.count = self._label(footer)
+        ttk.Button(footer, text=self.text("PoE2 Trade öffnen ↗", "Open PoE2 Trade ↗"), command=self._open_trade,
+                   style="Outline.Trade.TButton", cursor="hand2", padding=padding).pack(side="right", padx=(0, px(8)))
+        self.count = self._label(footer, color=self.colors.muted)
         self.count.pack(side="left")
 
     def _query_changed(self, *_):
         self._refresh_filters()
+        self._summarize_more_filters()
         self._invalidate_results()
 
     def _invalidate_results(self):
@@ -1157,13 +1386,14 @@ class TradeDialog:
             return
         if not self._open_browser(uri):
             return
-        if hasattr(self.app, "save_preferences") and self.previous_league != league:
+        season = self.available[0] if trade_leagues.live and self.available else self.previous_season
+        if hasattr(self.app, "save_preferences") and (self.previous_league, self.previous_season) != (league, season):
             try:
-                self.app.save_preferences(item_trade_league=league)
+                self.app.save_preferences(item_trade_league=league, **({"item_trade_season": season} if season else {}))
             except OSError:
                 self._status(self.text("Die Liga konnte nicht gespeichert werden.", "Could not save the league."))
             else:
-                self.previous_league = league
+                self.previous_league, self.previous_season = league, season
 
     def _open_browser(self, uri):
         try:
@@ -1194,26 +1424,15 @@ class TradeDialog:
         self.more.configure(state="disabled")
         self.search_button.configure(state="disabled")
         self._status(self.text("Angebote werden gesucht …", "Searching listings …"))
-        status = query["query"]["status"]["option"]
-        # The website's listing service knows only some seller states; its answer then shows any seller.
-        relaxed = deepcopy(query)
-        relaxed["query"]["status"] = {"option": "any"}
 
         def load():
+            # GGG's Trade API, asked from this computer; the website takes no part in it.
             try:
-                if self.website_any_status and status not in self.WEBSITE_STATUSES:
-                    outcome.put(((fetch_trade_offers(league, relaxed, cursor=cursor), True), None))
-                    return
-                try:
-                    outcome.put(((fetch_trade_offers(league, query, cursor=cursor), False), None))
-                except TradeOfferError as error:
-                    if error.code != "query" or status in self.WEBSITE_STATUSES:
-                        raise
-                    outcome.put(((fetch_trade_offers(league, relaxed, cursor=cursor), True), None))
+                outcome.put((fetch_trade_offers(league, query, cursor=cursor), None))
             except TradeOfferError as error:
-                outcome.put((None, error.code))
+                outcome.put((None, error))
             except (OSError, ValueError):
-                outcome.put((None, "source_unavailable"))
+                outcome.put((None, TradeOfferError("source_unavailable")))
 
         def poll():
             try:
@@ -1227,82 +1446,47 @@ class TradeDialog:
             if generation != self.generation:
                 return
             if error:
-                self._offer_error(error)
+                self._offer_error(error.code, error.retry_after)
                 return
-            page, relaxed_status = result
-            self.website_any_status = self.website_any_status or relaxed_status
-            outside, rarity, state = self._publish_offers(page, self._offer_levels(query), self._offer_rarity(query),
-                                                          self._offer_states(query))
+            page = result
+            outside = self._publish_offers(page, self._offer_levels(query))
             self.next_cursor = page.next_cursor if page.next_cursor != cursor else None
             if self.next_cursor:
                 self.more.pack(fill="x", pady=(self.px(5), 0))
             else:
                 self.more.pack_forget()
             notes = []
-            if outside and rarity:
-                notes.append(self.text(f"{outside + rarity} Angebote passen nicht zu den gewählten Stufen oder der "
-                                       "Seltenheit und sind ausgeblendet.",
-                                       f"{outside + rarity} listings do not match the chosen levels or rarity "
-                                       "and are hidden."))
-            elif outside:
+            if outside:
                 notes.append(self.text(f"{outside} Angebote liegen außerhalb der gewählten Stufen und sind ausgeblendet.",
                                        f"{outside} listings fall outside the chosen levels and are hidden."))
-            elif rarity:
-                notes.append(self.text(f"{rarity} Angebote haben eine andere Seltenheit und sind ausgeblendet.",
-                                       f"{rarity} listings have another rarity and are hidden."))
-            if state:
-                notes.append(self.text(f"{state} Angebote haben einen anderen Zustand und sind ausgeblendet.",
-                                       f"{state} listings are in another state and are hidden."))
             if not notes and not self.results.winfo_children():
                 notes.append(self.text("Die Angebote enthalten keinen lesbaren Itemtext.",
                                        "The listings contain no readable item text.") if page.offers else
                              self.text("Keine Angebote für diese Filter.", "No listings match these filters."))
-            if note := self._website_note(relaxed_status, query):
-                notes.append(note)
             self._status(" ".join(notes))
 
         Thread(target=load, daemon=True, name="item-market-offers").start()
         self.request_job = self.window.after(80, poll)
 
-    def _offer_error(self, code):
+    def _offer_error(self, code, wait=None):
         if code == "expired":
             self.next_cursor = None
             self.more.pack_forget()
+        if code == "busy" and wait:
+            busy = self.text(f"GGG lässt gerade keine weitere Suche zu. Versuche es in {wait} s erneut.",
+                             f"GGG allows no further search right now. Try again in {wait} s.")
+        else:
+            busy = self.text("GGG lässt gerade keine weitere Suche zu. Versuche es gleich erneut.",
+                             "GGG allows no further search right now. Please try again shortly.")
         messages = {
-            "disabled": self.text("Live-Angebote sind auf der Website noch nicht freigeschaltet.",
-                                  "Live listings are not enabled on the website."),
-            "busy": self.text("Die Handelsquelle ist ausgelastet. Versuche es gleich erneut.",
-                              "The trade source is busy. Please try again shortly."),
+            "busy": busy,
             "expired": self.text("Die Suche ist abgelaufen. Starte sie erneut.",
                                  "This search expired. Start a new search."),
-            "query": self.text("Die Handelsquelle konnte diese Filter nicht verarbeiten.",
-                               "The trade source could not process these filters."),
-            "source_access": self.text("Die Handelsquelle ist für die Website aktuell nicht erreichbar.",
-                                       "The website cannot currently access the trade source."),
+            "query": self.text("Die Trade-Seite konnte diese Filter nicht verarbeiten.",
+                               "The trade site could not process these filters."),
         }
         self._status(messages.get(code, self.text("Angebote konnten nicht geladen werden.",
                                                   "Could not load listings.")))
-
-    def _website_note(self, relaxed_status, query):
-        """Name the filters the website's listing service ignores; the Trade link keeps all of them."""
-        ignored = []
-        if relaxed_status:
-            ignored.append(f"„{self.availability.get()}“" if self.language != "en" else f"“{self.availability.get()}”")
-        if query["query"].get("filters", {}).get("trade_filters", {}).get("filters", {}).get("indexed"):
-            ignored.append(self.text("das Listungsalter", "the listing age"))
-        if not ignored:
-            return ""
-        return self.text(f"Die Website filtert {' und '.join(ignored)} noch nicht. „PoE2 Trade öffnen“ sucht genau.",
-                         f"The website does not filter {' and '.join(ignored)} yet. “Open PoE2 Trade” searches exactly.")
-
-    @staticmethod
-    def _offer_rarity(query):
-        filters = query["query"].get("filters", {}).get("type_filters", {}).get("filters", {})
-        return filters.get("rarity", {}).get("option", "")
-
-    @staticmethod
-    def _offer_states(query):
-        return tuple(query["query"].get("filters", {}).get("misc_filters", {}).get("filters", {}))
 
     @staticmethod
     def _offer_levels(query):
@@ -1311,12 +1495,10 @@ class TradeDialog:
         return (filters.get("type_filters", {}).get("filters", {}).get("ilvl", {}),
                 filters.get("req_filters", {}).get("filters", {}).get("lvl", {}))
 
-    def _publish_offers(self, page, levels=({}, {}), rarity="", states=()):
-        """Show new listings; returns how many fall outside the levels, have another rarity or another state."""
+    def _publish_offers(self, page, levels=({}, {})):
+        """Show new listings; returns how many fall outside the levels."""
         px = self.px
         hidden = 0
-        other_rarity = 0
-        other_state = 0
         for offer in page.offers:
             if offer.id in self.seen_offers:
                 continue
@@ -1334,43 +1516,34 @@ class TradeDialog:
             if offer.sockets:
                 gear["socketed"] = [{"name": name} if name else None for name in offer.sockets]
             card = item_card(gear, self.language)
-            # The website ignores the rarity filter, so it is applied to the listed items here.
-            if rarity and (card.rarity in ("unique", "relic") if rarity == "nonunique" else card.rarity != rarity):
-                other_rarity += 1
-                continue
-            if states:
-                # The website ignores the state filters as well; twice corrupted listings are corrupted, too.
-                found = set(market_item_states(offer.text))
-                if "twice_corrupted" in found:
-                    found.add("corrupted")
-                if not found.issuperset(states):
-                    other_state += 1
-                    continue
-            self._rule(self.results, pady=(px(3), px(3)))
+            self._rule(self.results, pady=(px(6), px(6)))
             row = tk.Frame(self.results, bg=self.panel)
             row.pack(fill="x")
             row.columnconfigure(1, weight=1)
             if card.icon and (art := build_icon(row, card.icon, px(36))):
-                picture = tk.Label(row, bg=self.field, image=art, bd=0)
+                picture = tk.Label(row, bg=self.field, image=art, bd=0, padx=px(2), pady=px(2))
                 picture.image = art
-                picture.grid(row=0, column=0, rowspan=2, padx=(0, px(7)))
-            label = self._button(row, card.title or card.base, lambda row=row, card=card: self._inspect_offer(row, card))
+                picture.grid(row=0, column=0, rowspan=2, padx=(0, px(10)))
+            label = ttk.Button(row, text=card.title or card.base, style=self._link(self.panel, rarity_color(card.rarity)),
+                               command=lambda row=row, card=card: self._inspect_offer(row, card), cursor="hand2",
+                               takefocus=False)
             label.grid(row=0, column=1, sticky="ew")
             label.trade_card = card
             details = [card.base] if card.base and card.base != card.title else []
             details.append("Online" if offer.online else "Offline")
-            self._label(row, " · ".join(details), points=8).grid(row=1, column=1, sticky="ew")
+            self._label(row, " · ".join(details), color=self.colors.muted, points=8).grid(row=1, column=1, sticky="ew")
             amount = self._label(row, self._number(offer.amount), bold=True)
             if art := build_icon(row, market_unit_art(offer.currency), px(19)):
                 amount.configure(image=art, compound="right", padx=px(4))
                 amount.image = art
             else:
                 amount.configure(text=f"{self._number(offer.amount)} {offer.currency}")
-            amount.grid(row=0, column=2, padx=px(5), sticky="e")
+            amount.grid(row=0, column=2, rowspan=2, padx=px(8), sticky="e")
             if offer.trade_url:
                 self._button(row, self.text("Zum Trade", "Trade"),
-                             lambda url=offer.trade_url: self._open_browser(url)).grid(row=0, column=3, sticky="e")
-        return hidden, other_rarity, other_state
+                             lambda url=offer.trade_url: self._open_browser(url)).grid(row=0, column=3, rowspan=2,
+                                                                                       sticky="e")
+        return hidden
 
     def _inspect_hovered(self, _):
         widget = self.window.winfo_containing(*self.window.winfo_pointerxy())
@@ -1386,18 +1559,27 @@ class TradeDialog:
         popup = self.preview = tk.Toplevel(self.window)
         self.preview_card = card
         popup.transient(self.window)
+        popup.attributes("-topmost", True)  # the trade window it belongs to stays on top, too
         popup.title(card.title)
         popup.bind("<Escape>", lambda _: self._close_preview())
-        popup.configure(bg=self.panel)
-        rendered = render_item_card(popup, card, self.theme, px=self.px)
-        rendered.pack(fill="both", expand=True)
-        popup.update_idletasks()
+        popup.configure(bg=self.shell)
+        rendered = render_item_card(popup, card, self.theme, px=self.px,
+                                    font=lambda size, weight: (self.family, size, weight))
+        inset = self.px(8)
+        rendered.pack(fill="both", expand=True, padx=inset, pady=inset)
         width = self.px(310)
+        # The card wraps its lines to its width; tell it that width before measuring its height.
+        # Tk delivers the event only to a window that exists, so create it first.
+        rendered.winfo_id()
+        rendered.event_generate("<Configure>", width=width - 2 * inset)
+        popup.update_idletasks()
+        height = popup.winfo_reqheight()
         left = row.winfo_rootx() - width - self.px(7)
         if left < 0:
             left = row.winfo_rootx()
-        top = min(row.winfo_rooty(), popup.winfo_screenheight() - popup.winfo_reqheight() - self.px(42))
-        popup.geometry(f"{width}x{popup.winfo_reqheight()}{left:+d}{max(0, top):+d}")
+        top = min(row.winfo_rooty(), popup.winfo_screenheight() - height - self.px(42))
+        popup.geometry(f"{width}x{height}{left:+d}{max(0, top):+d}")
+        self.looks.dress(popup, caption=self.colors.bar)
 
     def _close_preview(self):
         if self.preview and self.preview.winfo_exists():
@@ -1445,7 +1627,6 @@ class TradeDialog:
 
     def _show(self, owner):
         window, px = self.window, self.px
-        native = getattr(self.app, "native", None)
         x, y = owner.winfo_rootx(), owner.winfo_rooty()
         w, h = owner.winfo_width(), owner.winfo_height()
         left, top, right, bottom = self._work_area(owner)
@@ -1454,12 +1635,11 @@ class TradeDialog:
         window.update_idletasks()
         self.canvas.configure(height=max(px(self.MIN_VIEWPORT_HEIGHT), self.body.winfo_reqheight()))
         window.update_idletasks()
-        height = min(window.winfo_reqheight(), max(1, bottom - top - px(52)))
+        # The content is placed, so the window takes its height from it rather than from Tk's request.
+        height = min(self.content.winfo_reqheight(), max(1, bottom - top - px(52)))
         x = min(max(left, x + (w - width) // 2), max(left, right - width - px(8)))
         y = min(max(top, y + (h - height) // 2), max(top, bottom - height - px(40)))
         window.geometry(f"{width}x{height}+{x}+{y}")
         window.minsize(min(px(420), width), min(px(305), height))
         window.deiconify()
-        if native:
-            window.update_idletasks()
-            native.style_dialog(window, palette=(self.edge, self.panel, self.theme.text))
+        self.looks.dress(window, caption=self.colors.bar)

@@ -1071,8 +1071,8 @@
             "tier": "T1",
             "name": "of Finesse",
             "min_ilvl": 80,
-            "roll": "33–35% increased Cast Speed",
-            "max_roll": "35%"
+            "roll": "28–30% increased Cast Speed",
+            "max_roll": "30%"
           },
           {
             "tier": "T2",
@@ -1232,8 +1232,8 @@
             "tier": "T1",
             "name": "of Finesse",
             "min_ilvl": 80,
-            "roll": "50–52% increased Cast Speed",
-            "max_roll": "52%"
+            "roll": "43–48% increased Cast Speed",
+            "max_roll": "48%"
           }
         ]
       },
@@ -1492,8 +1492,8 @@
             "tier": "T1",
             "name": "Prime",
             "min_ilvl": 80,
-            "roll": "+200–214 maximum Life",
-            "max_roll": "+214"
+            "roll": "+225–250 maximum Life",
+            "max_roll": "+250"
           },
           {
             "tier": "T2",
@@ -2553,7 +2553,7 @@
             "recipe": 0,
             "skills": [
               "Drop volleys ahead of packs. Against a boss, aim where it will finish its current attack.",
-              "Bidding improves Command cooldown recovery. For Muster, count distinct types of summoned Reviving Minion.",
+              "Bidding improves Command cooldown recovery. Since 1.0 Muster only boosts Undead Minions, so it no longer helps Supporting Fire.",
               "Keep your operating skill set equipped when checking minion and support requirements."
             ],
             "tree": [
@@ -2578,7 +2578,7 @@
             "skills": [
               "Assign Supporting Fire to Weapon Set 1. Put Pain Offering on Weapon Set 2 for the belt trigger in terence_'s setup.",
               "Place the Offering first when there is time to swap, then return to the set with your damaging Command.",
-              "Check that the Offering has a valid target, then confirm an Archon of Undeath proc before changing the tree."
+              "Check that the Offering has a valid target, then confirm an Archon of Undeath proc before changing the tree. In 1.0 its damage bonus and faster Command cooldowns only apply to Undead Minions. Supporting Fire is not an Undead Minion and loses both."
             ],
             "tree": [
               "Keep damage and minion levels where Supporting Fire uses them. Use the second set for the Offering route and the related passives.",
@@ -2611,7 +2611,7 @@
         "recipes": [
           {
             "label": "Sceptre · Spirit and Minion Levels",
-            "quick": "Check Spirit and Minion Skill Levels on the sceptre. Count the types of Reviving Minion still summoned for Muster in each weapon set.",
+            "quick": "Check Spirit and Minion Skill Levels on the sceptre. Since 1.0 Muster no longer boosts Supporting Fire.",
             "steps": [
               "Choose a sceptre you can equip on the character. Compare Spirit with your current reservation.",
               "Transmute and Augment a spare base. Keep a useful roll for Minion Skill Levels or Spirit.",
@@ -3760,12 +3760,12 @@
         "hybrid": [
           "Doryanis Shop und Stash prüfen. Einen sicheren Waystone als Reserve behalten.",
           "Bei knapper Recovery auf einen niedrigeren Tier mit sicheren Mods und einem bekannten Boss zurückgehen.",
-          "An der Reforging Bench kannst du drei unverdorbene Waystones desselben Tiers kombinieren. Sie dürfen unterschiedliche Rarities haben. Sind das deine letzten spielbaren Steine, behalte einen als Reserve."
+          "An der Forgemaster's Bench kannst du drei unverdorbene Waystones desselben Tiers kombinieren. Sie dürfen unterschiedliche Rarities haben. Sind das deine letzten spielbaren Steine, behalte einen als Reserve."
         ],
         "en": [
           "Check Doryani’s stock and look for a lower-tier Waystone in your stash.",
           "Run a map with manageable mods and a familiar boss. Drop a tier if that makes your next run more reliable.",
-          "Use ordinary Waystones for this recipe: three uncorrupted stones of the same tier can be combined at the Reforging Bench. Their rarities can differ. Keep one spare if these are your last playable stones."
+          "Use ordinary Waystones for this recipe: three uncorrupted stones of the same tier can be combined at the Forgemaster's Bench. Their rarities can differ. Keep one spare if these are your last playable stones."
         ]
       },
       "sources": [
@@ -3782,7 +3782,7 @@
         "hybrid": [
           "Doryanis Shop und Stash prüfen. Sicheren Waystone als Reserve behalten.",
           "Bei knappem Vorrat eine niedrigere Map mit sicheren Mods und bekanntem Boss spielen.",
-          "3 unverdorbene Waystones desselben Tiers an der Reforging Bench kombinieren. Rarity egal."
+          "3 unverdorbene Waystones desselben Tiers an der Forgemaster's Bench kombinieren. Rarity egal."
         ],
         "en": [
           "Check Doryani and your stash. Keep one safe Waystone spare.",
@@ -4349,7 +4349,7 @@
       "(105–119)% increased Spell Damage": "(105–119)% erhöhter Zauberschaden",
       "(90–104)% increased Spell Damage": "(90–104)% erhöhter Zauberschaden",
       "(75–89)% increased Spell Damage": "(75–89)% erhöhter Zauberschaden",
-      "(33–35)% increased Cast Speed": "(33–35)% erhöhte Zaubergeschwindigkeit",
+      "(28–30)% increased Cast Speed": "(28–30)% erhöhte Zaubergeschwindigkeit",
       "(29–32)% increased Cast Speed": "(29–32)% erhöhte Zaubergeschwindigkeit",
       "(25–28)% increased Cast Speed": "(25–28)% erhöhte Zaubergeschwindigkeit",
       "+4 to Level of all Spell Skills": "+4 zur Stufe aller Zauberfertigkeiten",
@@ -4365,7 +4365,7 @@
       "+7 to Level of all Lightning Spell Skills": "+7 zur Stufe aller Blitzzauber-Fertigkeiten",
       "+(5–6) to Level of all Lightning Spell Skills": "+(5–6) zur Stufe aller Blitzzauber-Fertigkeiten",
       "+(3–4) to Level of all Lightning Spell Skills": "+(3–4) zur Stufe aller Blitzzauber-Fertigkeiten",
-      "(50–52)% increased Cast Speed": "(50–52)% erhöhte Zaubergeschwindigkeit",
+      "(43–48)% increased Cast Speed": "(43–48)% erhöhte Zaubergeschwindigkeit",
       "(44–49)% increased Cast Speed": "(44–49)% erhöhte Zaubergeschwindigkeit",
       "(38–43)% increased Cast Speed": "(38–43)% erhöhte Zaubergeschwindigkeit",
       "(61–65)% increased Spirit": "(61–65)% erhöhter Wille",
@@ -4388,7 +4388,7 @@
       "+4 to Level of all Melee Skills": "+4 zur Stufe aller Nahkampf-Fertigkeiten",
       "+3 to Level of all Melee Skills": "+3 zur Stufe aller Nahkampf-Fertigkeiten",
       "+2 to Level of all Melee Skills": "+2 zur Stufe aller Nahkampf-Fertigkeiten",
-      "+(200–214) to maximum Life": "+(200–214) zu maximalem Leben",
+      "+(225–250) to maximum Life": "+(225–250) zu maximalem Leben",
       "+(190–199) to maximum Life": "+(190–199) zu maximalem Leben",
       "+(175–189) to maximum Life": "+(175–189) zu maximalem Leben",
       "(101–110)% increased Armour": "(101–110)% erhöhte Rüstung",
@@ -4461,7 +4461,7 @@
       "If both mods are useful, use a Regal when rare Tablet crafting is unlocked. Exalt until the permitted cap.": "Sind beide Mods gut und ist seltenes Crafting freigeschaltet, nutze eine Hoheitliche Sphäre. Mit einer Erhabenen Sphäre kannst du bis zum erlaubten Limit ergänzen. Umgekehrte Transkription setzt den Abschluss des Brennenden Monolithen voraus. Teilübersetzung setzt den Sieg über den Endboss der Wegbereiter-Festung voraus. Jede der beiden zugewiesenen Fertigkeiten erlaubt die Herstellung seltener Tafeln. Mit einer sind bis zu drei explizite Modifikatoren möglich, mit beiden bis zu vier.",
       "Alchemy can reroll an eligible magic Tablet into a rare, or upgrade a normal one. Three matching unwanted tablets can be reforged.": "Die Sphäre der Alchemie kann eine zulässige normale oder magische Tafel selten machen. Drei gleiche Tafeln von mindestens magischer Seltenheit kannst du umschmieden. Restnutzungen addieren sich bis zum Limit.",
       "Transmute + Aug. Keep two useful mods, then Regal + Exalt up to four with both rare-crafting Atlas nodes.": "Umwandlungs- und Aufwertungssphäre für zwei gute Mods. Danach Hoheitliche und Erhabene Sphäre bis zum Limit einsetzen.",
-      "Alchemy a normal or magic spare; use the Reforging Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.": "Alchemie auf normaler oder magischer Ersatztafel. An der Umschmiedebank drei gleiche Tafeln, mindestens magisch. Restnutzungen addieren sich bis zum Limit.",
+      "Alchemy a normal or magic spare; use the Forgemaster's Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.": "Alchemie auf normaler oder magischer Ersatztafel. An der Umschmiedebank drei gleiche Tafeln, mindestens magisch. Restnutzungen addieren sich bis zum Limit.",
       "Use Alchemy on normal or magic Tablets once rare crafting is available. Reforge a bad rare Tablet with matching inputs. Check the in-game currency preview.": "Prüfe vor dem Verbrauch die Währungsvorschau. Für eine unbrauchbare seltene Tafel kommt das Umschmieden mit passenden Tafeln infrage.",
       "Rankings are recommendations by farming goal. Pool, roll range and mod side are patch facts.": "Die Reihenfolge sind Empfehlungen je Farmziel. Pool, Wertebereich und Affix-Seite entsprechen dem Patchstand.",
       "Ritual Farming Strategy (experimental)": "Ritual Farm Strategie (experimentell)",
@@ -4629,8 +4629,8 @@
       "Look for Ritual Omens, Simulacrum Splinters or one additional Abyss. A reward from an Abyss Pit is a different modifier.": "Suche nach Omen als Ritualgaben, Simulacrum-Splittern oder einem zusätzlichen Abgrund. Eine höhere Belohnungschance aus Gruben ist ein eigener Modifikator.",
       "Find dangerous Waystones": "Gefährliche Wegsteine finden",
       "This search highlights four risks: monster elemental penetration, lower maximum player resistances, less recovery and increased monster critical hit chance. Read each stone for other dangerous combinations.": "Dieser Suchtext markiert vier Risiken. Er findet Elementardurchdringung von Monstern, gesenkte maximale Spielerwiderstände, weniger Wiederherstellung und erhöhte kritische Trefferchance von Monstern. Lies jeden Wegstein auf weitere gefährliche Kombinationen.",
-      "Check Spirit and Minion Skill Levels on the sceptre. Count the types of Reviving Minion still summoned for Muster in each weapon set.": "Prüfe Willenskraft und Stufen der Kreaturenfertigkeiten am Zepter. Zähle in beiden Waffensets die für Zusammentreiben beschworenen Arten wiederbelebender Kreaturen.",
-      "Bidding improves Command cooldown recovery. For Muster, count distinct types of summoned Reviving Minion.": "Auf Geheiß verkürzt die Abklingzeit der Befehle. Für Zusammentreiben zählen nur verschiedene beschworene Arten wiederbelebender Kreaturen.",
+      "Check Spirit and Minion Skill Levels on the sceptre. Since 1.0 Muster no longer boosts Supporting Fire.": "Prüfe Willenskraft und Stufen der Kreaturenfertigkeiten am Zepter. Seit 1.0 stärkt Zusammentreiben Unterstützendes Feuer nicht mehr.",
+      "Bidding improves Command cooldown recovery. Since 1.0 Muster only boosts Undead Minions, so it no longer helps Supporting Fire.": "Auf Geheiß verkürzt die Abklingzeit der Befehle. Zusammentreiben stärkt seit 1.0 nur untote Kreaturen und hilft Unterstützendem Feuer nicht mehr.",
       "Once you allocate Kelari’s Deception, use the Command while the boss recovers. Use Ruzhan’s Trap for packs if your Ascendancy path grants it.": "Hast du den Aszendenzpunkt Kelaris Täuschung vergeben, nutze den Befehl in einer Erholungsphase des Bosses. Für Gegnergruppen kannst du Ruzhans Falle verwenden, wenn dein Aszendenzpfad sie freischaltet.",
       "The shared core is Whirling Slash in set 1 and Twister in set 2. For the full critical-strike support setup and boss rotation, open the Crit Swap variant in GuyThatDies’ linked endgame guide. Keep your previous cold setup until the switch works.": "Der gemeinsame Kern ist Wirbelnder Schlag in Set 1 und Wirbelwind in Set 2. Die vollständigen Unterstützungen für kritische Treffer und die Abfolge beim Boss stehen in der Variante „Crit Swap“ in GuyThatDies’ verlinktem Endspielguide. Behalte die bisherige Kälteausrüstung bis zum erfolgreichen Wechsel."
     },
@@ -4817,7 +4817,7 @@
       "If both mods are useful, use a Regal when rare Tablet crafting is unlocked. Exalt until the permitted cap.": "Sind beide Mods gut und ist seltenes Crafting freigeschaltet, nutze eine Regal Orb. Mit einer Erhabenen Sphäre kannst du bis zum erlaubten Limit ergänzen. Für Reverse Transcription musst du den Burning Monolith abschließen. Für Partial Translation musst du den Pinnacle Boss der Precursor Fortress besiegen. Jeder belegte Node erlaubt Rare Tablet Crafting. Mit einem kannst du bis zu drei explizite Mods herstellen, mit beiden bis zu vier.",
       "Alchemy can reroll an eligible magic Tablet into a rare, or upgrade a normal one. Three matching unwanted tablets can be reforged.": "Die Orb of Alchemy kann eine zulässige normale oder magische Tablet selten machen. Drei gleiche Tablets von mindestens magischer Seltenheit kannst du umschmieden. Restnutzungen addieren sich bis zum Limit.",
       "Transmute + Aug. Keep two useful mods, then Regal + Exalt up to four with both rare-crafting Atlas nodes.": "Umwandlungs- und Orb of Augmentation für zwei gute Mods. Danach Hoheitliche und Exalted Orb bis zum Limit einsetzen.",
-      "Alchemy a normal or magic spare; use the Reforging Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.": "Alchemie auf normaler oder magischer Ersatztafel. An der Reforging Bench drei gleiche Tablets, mindestens magisch. Restnutzungen addieren sich bis zum Limit.",
+      "Alchemy a normal or magic spare; use the Forgemaster's Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.": "Alchemie auf normaler oder magischer Ersatztafel. An der Forgemaster's Bench drei gleiche Tablets, mindestens magisch. Restnutzungen addieren sich bis zum Limit.",
       "Use Alchemy on normal or magic Tablets once rare crafting is available. Reforge a bad rare Tablet with matching inputs. Check the in-game currency preview.": "Prüfe vor dem Verbrauch die Währungsvorschau. Für eine unbrauchbare seltene Tablet kommt das Umschmieden mit passenden Tablets infrage.",
       "Rankings are recommendations by farming goal. Pool, roll range and mod side are patch facts.": "Die Reihenfolge sind Empfehlungen je Farmziel. Pool, Wertebereich und Affix-Seite entsprechen dem Patchstand.",
       "Ritual Farming Strategy (experimental)": "Ritual Farm Strategie (experimentell)",
@@ -4911,8 +4911,8 @@
       "Look for Ritual Omens, Simulacrum Splinters or one additional Abyss. A reward from an Abyss Pit is a different modifier.": "Suche nach Ritual Omens, Simulacrum Splinters oder einem zusätzlichen Abyss. Eine höhere Reward-Chance aus Abyss Pits ist ein eigener Mod.",
       "Find dangerous Waystones": "Gefährliche Waystones finden",
       "This search highlights four risks: monster elemental penetration, lower maximum player resistances, less recovery and increased monster critical hit chance. Read each stone for other dangerous combinations.": "Dieser Regex markiert vier Risiken: Elemental Penetration der Monster, gesenkte Maximum Player Resistances, weniger Recovery und erhöhte Monster Crit Chance. Lies jeden Waystone auf weitere gefährliche Kombinationen.",
-      "Check Spirit and Minion Skill Levels on the sceptre. Count the types of Reviving Minion still summoned for Muster in each weapon set.": "Prüfe Spirit und Minion Skill Levels am Sceptre. Zähle danach in beiden Weapon Sets, wie viele Arten von Reviving Minions für Muster beschworen bleiben.",
-      "Bidding improves Command cooldown recovery. For Muster, count distinct types of summoned Reviving Minion.": "Bidding verkürzt deine Command-Abklingzeit. Für Muster zählen nur verschiedene beschworene Arten von Reviving Minions.",
+      "Check Spirit and Minion Skill Levels on the sceptre. Since 1.0 Muster no longer boosts Supporting Fire.": "Prüfe Spirit und Minion Skill Levels am Sceptre. Seit 1.0 stärkt Muster Supporting Fire nicht mehr.",
+      "Bidding improves Command cooldown recovery. Since 1.0 Muster only boosts Undead Minions, so it no longer helps Supporting Fire.": "Bidding verkürzt deine Command-Abklingzeit. Muster stärkt seit 1.0 nur Undead Minions und hilft Supporting Fire nicht mehr.",
       "Once you allocate Kelari’s Deception, use the Command while the boss recovers. Use Ruzhan’s Trap for packs if your Ascendancy path grants it.": "Sobald du den Knoten Kelari’s Deception hast, setze den Command in einer Erholungsphase des Bosses ein. Für Clear kannst du Ruzhan’s Trap einsetzen, wenn dein Ascendancy-Pfad den Command freischaltet.",
       "The shared core is Whirling Slash in set 1 and Twister in set 2. For the full critical-strike support setup and boss rotation, open the Crit Swap variant in GuyThatDies’ linked endgame guide. Keep your previous cold setup until the switch works.": "Der gemeinsame Kern ist Whirling Slash in Set 1 und Twister in Set 2. Öffne für die vollständigen Crit-Supports und die Bossrotation die Variante „Crit Swap“ in GuyThatDies’ verlinktem Endgame-Guide. Behalte dein Kälte-Setup, bis die neue Variante funktioniert."
     },
@@ -4925,7 +4925,7 @@
   "checklist_keys": {
     "Transmute and augment for two useful mods.": "Transmute + Aug. Keep two useful mods, then Regal + Exalt up to four with both rare-crafting Atlas nodes.",
     "Regal and Exalt. One rare-crafting passive allows 3 mods, both allow 4.": "Reverse Transcription and Partial Translation each grant +1 max modifier and enable rare crafting when allocated. Defeat Ash on the way to those nodes.",
-    "Alchemy a spare. Reforge three matching Tablets of magic rarity or higher.": "Alchemy a normal or magic spare; use the Reforging Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.",
+    "Alchemy a spare. Reforge three matching Tablets of magic rarity or higher.": "Alchemy a normal or magic spare; use the Forgemaster's Bench for three matching, at least magic inputs. Remaining uses combine up to the cap.",
     "Prioritise Waystone drops on a safe rare.": "3–4 Irradiated copies on a safe rare. Prioritise Waystones for the map pool and add Rares/Effectiveness only at stable clear speed.",
     "Use Mountain Mastery or Propagating Secrets for Tablet drops.": "For actual Tablet sustain: Mountain Mastery (+50% in Mountains) and Propagating Secrets (+8% per affecting Tablet). Route to eligible Cities for slot four.",
     "Use Jado for Tablet effect and Doryani for Irradiation.": "Use Jado's Partial Translations for 0–40% increased explicit Tablet effect. Doryani's Disengaged Safeties supplies Irradiation for a mixed setup.",

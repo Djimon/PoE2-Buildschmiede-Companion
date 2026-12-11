@@ -1,13 +1,14 @@
 """Skill groups and a searchable, offline gem picker for the desktop interface."""
 
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 from poe2_build_art import gem_icon
 from poe2_build_loadout import resolve_asset
 from poe2_lexicon import public_name
 from poe2_overlay_controls import AutoHideScrollbar
 from poe2_overlay_lookup import search_text
+from poe2_overlay_theme_art import theme_family
 from poe2_website_content import localized_text
 
 
@@ -81,13 +82,13 @@ class GemPreview:
         self.image = tk.Label(self.frame, bg=theme.control)
         self.image.grid(row=0, column=0, rowspan=2, padx=(0, 10))
         self.title = tk.Label(self.frame, bg=theme.control, fg=interface.gem_color, anchor="w",
-                              justify="left", font=(interface.app.ui_family, 12, "bold"))
+                              justify="left", font=(theme_family(interface.app, heading=True), 12, "bold"))
         self.title.grid(row=0, column=1, sticky="ew")
         self.tags = tk.Label(self.frame, bg=theme.control, fg=theme.accent, anchor="w", justify="left")
         self.tags.grid(row=1, column=1, sticky="ew")
         self.frame.bind("<Configure>", self._resize_header)
         self.body = tk.Text(self.frame, wrap="word", height=3, width=10, bg=theme.control, fg=theme.text,
-                            font=(interface.app.ui_family, 10), bd=0, highlightthickness=0, padx=0, pady=2)
+                            font=(theme_family(interface.app), 10), bd=0, highlightthickness=0, padx=0, pady=2)
         self.body.grid(row=3, column=0, columnspan=2, sticky="nsew", pady=(5, 0))
         scroll = AutoHideScrollbar(self.frame, command=self.body.yview)
         scroll.grid(row=3, column=2, sticky="ns")
@@ -120,7 +121,7 @@ class GemPreview:
 
     def show(self, record, title, note="", *, empty=False):
         language = self.interface.language
-        icon = gem_icon(self.image, record.get("icon"), size=52, empty=empty)
+        icon = gem_icon(self.image, record.get("icon") or record.get("imageLocal"), size=52, empty=empty)
         self.image.configure(image=icon)
         self.image.image = icon
         self.title.configure(text=title)
@@ -151,6 +152,7 @@ class GemPicker:
         self.window = win = tk.Toplevel(interface.window)
         win.title(title)
         win.transient(interface.window)
+        win.attributes("-topmost", True)  # in front of the HUD and the game, like every popup
         win.configure(bg=interface.theme.panel)
         px, py = interface.window.winfo_rootx(), interface.window.winfo_rooty()
         pw, ph = interface.window.winfo_width(), interface.window.winfo_height()
@@ -186,7 +188,7 @@ class GemPicker:
                   foreground=[("selected", theme.selection_color)])
         self.list = ttk.Treeview(left, show="tree", selectmode="browse", style="Picker.BuildImport.Treeview")
         self.list.column("#0", width=120, minwidth=30)
-        self.list.tag_configure("category", foreground=theme.accent, font=(interface.app.ui_family, 10, "bold"))
+        self.list.tag_configure("category", foreground=theme.accent, font=(theme_family(interface.app), 10, "bold"))
         scroll = AutoHideScrollbar(left, orient="vertical", command=self.list.yview)
         self.list.configure(yscrollcommand=scroll.set)
         left.rowconfigure(0, weight=1)
@@ -213,6 +215,7 @@ class GemPicker:
         self.query.trace_add("write", lambda *_: self.filter())
         self.filter(initial)
         interface.apply_palette(page)
+        interface.looks.dress(win)
         win.grab_set()
         search.focus_set()
 
@@ -344,14 +347,19 @@ class BuildImportGemsMixin:
     def reference(self, gem, group):
         ident = catalog_id(gem, group, self.data)
         record = self.data[group].get(ident) or self.data["skills"].get(ident) or {}
+        if not record:
+            # A 1.0 gem under the website's ID lives in the preview, not in the catalogue.
+            asset = resolve_asset("skill" if group == "skills" else "support", {"id": ident}, "en")
+            record = dict(asset.record) if asset and asset.record else {}
         ref = (gem.get("overlayRef") or {}) if isinstance(gem, dict) else {}
         fallback = ref.get("name") or public_name(ident) or self.text("Importierte Gemme", "Imported gem")
         return record, gem_name(record, self.language, fallback), ref.get("note", "")
 
     def insert_gem(self, rows, index, title, record, *, empty=False):
-        image = gem_icon(self.window, record.get("icon"), size=30, empty=empty)
+        image = gem_icon(self.window, record.get("icon") or record.get("imageLocal"), size=30, empty=empty)
         self.gem_images[rows, index] = image
-        rows.insert("", "end", iid=str(index), text=title, image=image)
+        # Two spaces keep the name clear of its icon.
+        rows.insert("", "end", iid=str(index), text=f"  {title}", image=image)
 
     @staticmethod
     def selected_index(rows):
@@ -490,9 +498,9 @@ class BuildImportGemsMixin:
         if index is None:
             return
         _, title, _ = self.reference(self.edited_gem, "skills")
-        if messagebox.askyesno(self.text("Fertigkeit entfernen", "Remove skill"),
-                               self.text(f"{title} mit ihren Supports entfernen?", f"Remove {title} and its supports?"),
-                               parent=self.window):
+        if self.ask(self.text("Fertigkeit entfernen", "Remove skill"),
+                    self.text(f"{title} mit ihren Supports entfernen?", f"Remove {title} and its supports?"),
+                    self.text("Entfernen", "Remove"), danger=True):
             self.setup["gems"].pop(index)
             self.refresh_gems(index)
 

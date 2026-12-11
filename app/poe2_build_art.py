@@ -3,6 +3,7 @@
 from collections import OrderedDict
 from functools import lru_cache
 import json
+import math
 from pathlib import Path
 import struct
 import tkinter as tk
@@ -19,7 +20,18 @@ TOPIC_PACK = PACK.with_name("poe2_topic_art.zip")
 MARKET_PACK = PACK.with_name("poe2_market_art.zip")
 MARKET_ITEM_PACK = PACK.with_name("poe2_market_item_art.zip")
 ATLAS_PACK = PACK.with_name("poe2_atlas_art.zip")
+# Artwork of the switchable 1.0 preview (tools/import_preview.py); missing without app/preview.
+PREVIEW_PACK = PACK.parent / "preview" / "poe2-1.0-art.zip"
 _CACHE_LIMIT = 256
+# Ascendancy and class art is a faint background of the passive tree. A ref with this prefix shows the same
+# picture opaque and lighter, so a small Lexicon picture stays visible on the dark panels.
+PORTRAIT = "portrait:"
+# The ascendancy view lays its art behind the tree as the website does: prepared at this side, softened and
+# magnified by a whole factor. Pictures of a few hundred pixels then cost milliseconds without an image library.
+BACKDROP_WORK = 112
+# Share of the art over the tree's surface at the picture's centre; it fades out toward the edge.
+BACKDROP_STRENGTH = .34
+_BACKDROP_LIMIT = 6
 
 
 @lru_cache(maxsize=1)
@@ -59,6 +71,11 @@ def _market_item_pack():
 @lru_cache(maxsize=1)
 def _atlas_pack():
     return _read_pack(ATLAS_PACK)
+
+
+@lru_cache(maxsize=1)
+def _preview_pack():
+    return _read_pack(PREVIEW_PACK)
 
 
 def _read_pack(path):
@@ -156,19 +173,57 @@ def _resize(pixels, source, target):
 
 
 def _png(pixels, size):
+    stride = size * 4
+    return _png_rows([pixels[n:n+stride] for n in range(0, len(pixels), stride)], size, 6)
+
+
+def _png_rows(rows, width, colour_type):
+    """PNG of 8-bit rows: colour type 6 for RGBA, 2 for RGB."""
     def chunk(kind, content):
         return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", zlib.crc32(kind + content))
 
-    stride = size * 4
-    rows = b"".join(b"\0" + pixels[n:n+stride] for n in range(0, len(pixels), stride))
-    header = struct.pack(">2I5B", size, size, 8, 6, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b"")
+    data = b"".join(b"\0" + bytes(row) for row in rows)
+    header = struct.pack(">2I5B", width, len(rows), 8, colour_type, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(data, 1)) + chunk(b"IEND", b"")
 
 
-def build_icon(master, ref, size=32):
-    """Return a filtered square PhotoImage; unknown art stays optional."""
-    if not ref or not isinstance(ref, str):
-        return None
+def _shade(pixels, factor):
+    """Darken the colour channels and keep alpha: Tk canvas items have no opacity of their own."""
+    table = bytes(round(value * factor) for value in range(256))
+    result = bytearray(pixels)
+    for channel in range(3):
+        result[channel::4] = result[channel::4].translate(table)
+    return result
+
+
+@lru_cache(maxsize=32)
+def _circle_mask(size):
+    """Coverage of a disc filling the square, with a soft one-pixel edge."""
+    centre, radius = (size - 1) / 2, size / 2
+    return bytes(max(0, min(255, round(255 * (radius + .5 - math.hypot(x - centre, y - centre)))))
+                 for y in range(size) for x in range(size))
+
+
+def _portrait(pixels):
+    """Raise the faintest-to-strongest alpha of tree background art to full cover and light the colours by 30%."""
+    top = max(pixels[3::4]) or 255
+    result = bytearray(pixels)
+    result[3::4] = result[3::4].translate(bytes(min(255, round(value * 255 / top)) for value in range(256)))
+    light = bytes(min(255, round(value * 1.3)) for value in range(256))
+    for channel in range(3):
+        result[channel::4] = result[channel::4].translate(light)
+    return result
+
+
+def _clip_circle(pixels, size):
+    """Round artwork the way the website clips it: Tk cannot clip images itself."""
+    result = bytearray(pixels)
+    result[3::4] = bytes(alpha * cover // 255 for alpha, cover in zip(result[3::4], _circle_mask(size)))
+    return result
+
+
+def _source(ref):
+    """The pack reader and picture key of an art reference; no key for unknown art."""
     if ref.startswith("art/classes/"):
         read_pack = _class_pack
     elif ref.startswith("market/"):
@@ -177,6 +232,8 @@ def build_icon(master, ref, size=32):
         read_pack = _topic_pack
     elif ref.startswith("atlas/"):
         read_pack = _atlas_pack
+    elif ref.startswith("preview/"):
+        read_pack = _preview_pack
     else:
         read_pack = _pack
     try:
@@ -187,7 +244,20 @@ def build_icon(master, ref, size=32):
         if not key and ref.startswith("currency/"):
             key = _currency_pack()[1]["refs"].get(ref)
     except (BadZipFile, KeyError, OSError, ValueError):
+        return read_pack, None
+    return read_pack, key
+
+
+def build_icon(master, ref, size=32, *, shade=1.0, circle=False):
+    """Return a filtered square PhotoImage; unknown art stays optional.
+
+    shade < 1 darkens the colours, circle cuts the picture to a disc. A PORTRAIT ref shows faint art opaque.
+    """
+    if not ref or not isinstance(ref, str):
         return None
+    portrait = ref.startswith(PORTRAIT)
+    ref = ref.removeprefix(PORTRAIT)
+    read_pack, key = _source(ref)
     if not key:
         return None
     limit = 224 if ref.startswith("art/tree/") else 108
@@ -196,12 +266,18 @@ def build_icon(master, ref, size=32):
     cache = getattr(root, "_poe2_build_icon_cache", None)
     if cache is None:
         root._poe2_build_icon_cache = cache = OrderedDict()
-    entry = key, size
+    entry = key, size, shade, circle, portrait
     if entry not in cache:
         try:
             images = _pixels(key, read_pack)
             source = next((k for k in images if k >= size), max(images))
             pixels = images[source] if source == size else _resize(images[source], source, size)
+            if portrait:
+                pixels = _portrait(pixels)
+            if shade < 1:
+                pixels = _shade(pixels, max(0.0, shade))
+            if circle:
+                pixels = _clip_circle(pixels, size)
             cache[entry] = tk.PhotoImage(master=root, data=_png(pixels, size), format="png")
         except (tk.TclError, OSError, BadZipFile, KeyError, ValueError, struct.error):
             return None
@@ -209,6 +285,142 @@ def build_icon(master, ref, size=32):
             cache.popitem(last=False)
     cache.move_to_end(entry)
     return cache[entry]
+
+
+def disc_icon(master, size, colour):
+    """A filled disc with a soft edge, as the ground of a composed tree node."""
+    size = max(1, int(size))
+    try:
+        red, green, blue = (int(colour[i:i+2], 16) for i in (1, 3, 5))
+        pixels = bytearray(size * size * 4)
+        for channel, value in enumerate((red, green, blue)):
+            pixels[channel::4] = bytes((value,)) * (size * size)
+        pixels[3::4] = _circle_mask(size)
+        return tk.PhotoImage(master=master._root(), data=_png(bytes(pixels), size), format="png")
+    except (tk.TclError, ValueError, TypeError, IndexError):
+        return None
+
+
+@lru_cache(maxsize=4)
+def _fade_mask(size):
+    """Cover of the backdrop, as the website's radial mask: full in the middle, gone before the square's edge,
+    so that softening carries no colour onto the edge."""
+    centre, radius = (size - 1) / 2, size / 2
+    return bytes(round(255 * min(1, max(0, (.88 - math.hypot(x - centre, y - centre) / radius) / .48)))
+                 for y in range(size) for x in range(size))
+
+
+def _fade(pixels, size, background, strength):
+    """RGB rows of the art over an opaque background, slightly greyed and fading out toward the edge."""
+    ground = [int(background[i:i+2], 16) for i in (1, 3, 5)]
+    # Tree art is stored faint; scaling to its strongest alpha makes every picture equally present.
+    top = max(pixels[3::4]) or 255
+    mask = _fade_mask(size)
+    rows = []
+    for y in range(size):
+        row = bytearray(size * 3)
+        for x in range(size):
+            index = y * size + x
+            source = 4 * index
+            weight = pixels[source + 3] * mask[index] * strength / (top * 255)
+            if not weight:
+                row[3*x:3*x+3] = bytes(ground)
+                continue
+            red, green, blue = pixels[source:source + 3]
+            grey = (red * 3 + green * 6 + blue) / 10
+            for channel, (value, base) in enumerate(zip((red, green, blue), ground)):
+                value += (grey - value) * .25
+                row[3*x + channel] = max(0, min(255, round(base + (value - base) * weight)))
+        rows.append(bytes(row))
+    return rows
+
+
+def _soften(rows):
+    """One pass of a [1 2 1] filter along and across RGB rows.
+
+    Each row is summed as one integer: the quarter, half and quarter parts of a byte never pass 255, so no
+    carry reaches the neighbouring byte. The half takes what the quarters round off, so an even area keeps
+    its exact colour and the picture's edge stays the surface's.
+    """
+    quarter = bytes(v // 4 for v in range(256))
+    half = bytes(v - 2 * (v // 4) for v in range(256))
+
+    def mix(before, row, after):
+        total = (int.from_bytes(before.translate(quarter), "big") + int.from_bytes(row.translate(half), "big")
+                 + int.from_bytes(after.translate(quarter), "big"))
+        return total.to_bytes(len(row), "big")
+
+    rows = [mix(row[:3] + row[:-3], row, row[3:] + row[-3:]) for row in rows]
+    last = len(rows) - 1
+    return [mix(rows[max(0, n - 1)], row, rows[min(last, n + 1)]) for n, row in enumerate(rows)]
+
+
+def _magnify(rows, width, factor):
+    """Linear interpolation of RGB rows by a whole factor; the result has (width - 1) * factor pixels a side.
+
+    Each output column and row blends two neighbours with fixed weights per step, summed as one integer per row.
+    The second share is rounded up where the first is rounded down: their sum stays below 256, and an even
+    area keeps its colour.
+    """
+    if factor <= 1:
+        return rows
+    lower = [bytes(v * (factor - step) // factor for v in range(256)) for step in range(factor)]
+    upper = [bytes(v - share for v, share in enumerate(table)) for table in lower]
+    span = (width - 1) * 3
+
+    def blend(first, second, step):
+        total = (int.from_bytes(first.translate(lower[step]), "big")
+                 + int.from_bytes(second.translate(upper[step]), "big"))
+        return total.to_bytes(len(first), "big")
+
+    wide = []
+    for row in rows:
+        out = bytearray(span * factor)
+        for step in range(factor):
+            mixed = blend(row[:span], row[3:], step)
+            for channel in range(3):
+                out[3 * step + channel::3 * factor] = mixed[channel::3]
+        wide.append(bytes(out))
+    return [blend(upper, lower, step) for upper, lower in zip(wide, wide[1:]) for step in range(factor)]
+
+
+def backdrop_icon(master, ref, size, background, *, strength=BACKDROP_STRENGTH):
+    """Class or ascendancy art as the dimmed ground of its tree, at least `size` pixels a side.
+
+    The picture fades into `background` toward its edge, so its square never shows. It is softened before it is
+    magnified; a small portrait is softened more, since its pixels would otherwise show as blocks.
+    """
+    if not ref or not isinstance(ref, str):
+        return None
+    read_pack, key = _source(ref.removeprefix(PORTRAIT))
+    if not key:
+        return None
+    try:
+        images = _pixels(key, read_pack)
+        largest = max(images)
+        work = min(BACKDROP_WORK, largest)
+        # Whole steps of magnification, never short of the side asked for: the art covers the view's height.
+        factor = max(1, math.ceil(size / (work - 1)))
+        root = master._root()
+        cache = getattr(root, "_poe2_backdrop_cache", None)
+        if cache is None:
+            root._poe2_backdrop_cache = cache = OrderedDict()
+        entry = key, work, factor, background, strength
+        if entry not in cache:
+            source = min(k for k in images if k >= work)
+            pixels = images[source] if source == work else _resize(images[source], source, work)
+            rows = _fade(pixels, work, background, strength)
+            for _ in range(1 if largest > work else 3):
+                rows = _soften(rows)
+            rows = _magnify(rows, work, factor)
+            side = len(rows)
+            cache[entry] = tk.PhotoImage(master=root, data=_png_rows(rows, side, 2), format="png")
+            if len(cache) > _BACKDROP_LIMIT:
+                cache.popitem(last=False)
+        cache.move_to_end(entry)
+        return cache[entry]
+    except (tk.TclError, OSError, BadZipFile, KeyError, ValueError, struct.error):
+        return None
 
 
 def gem_icon(master, ref, size, *, empty=False):

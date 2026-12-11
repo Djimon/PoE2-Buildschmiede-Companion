@@ -12,10 +12,11 @@ from tkinter import ttk
 from urllib.parse import quote, urlencode
 import webbrowser
 from poe2_build_art import build_icon
-from poe2_overlay_controls import FlowRow, RoundedSurface, ScrollArrows, detail_action, detail_variant
+from poe2_overlay_controls import FlowRow, RoundedSurface, ScrollArrows, detail_action, detail_variant, patch_badge
 from poe2_overlay_theme_art import mix_color
 from poe2_hud_icons import hud_icon
 from poe2_language import area_label, display_label, ui_text
+from poe2_lexicon import league_guides
 from poe2_lexicon_ui import LEAGUE_VISUALS, league_visual
 from poe2_overlay_lookup import FARM_GOAL_LEAGUES
 from poe2_r18_features import PALETTE, TERM_CATALOG, TIERS, hud_check_id, term_aliases, term_key, term_matches
@@ -168,6 +169,12 @@ ATLAS_LEAGUE_NAMES = {
 ATLAS_LEAGUE_ROLES = {term_key(name): f"league-{slug}"
                       for slug, names in ATLAS_LEAGUE_NAMES.items() for name in names}
 ATLAS_LEAGUE_COLORS = {f"league-{slug}": LEAGUE_VISUALS[slug][0] for slug in ATLAS_LEAGUE_NAMES}
+
+
+def league_role(entry):
+    """League color role of a league article, so a longer name of it ("Abyss Pits") keeps the league color."""
+    slug = league_guides().get(entry.get("id"), {}).get("slug")
+    return f"league-{slug}" if slug in ATLAS_LEAGUE_NAMES else None
 
 
 @lru_cache(maxsize=3)
@@ -1026,7 +1033,7 @@ class EndgamePanel(tk.Frame):
                 self.text.tag_add("atlas-term", first, last)
                 self.text.tag_add(f'lexicon:{entry["id"]}', first, last)
                 role = next((role for left, right, role in scoped_names if start <= left and right <= end),
-                            entry.get("role"))
+                            None) or league_role(entry) or entry.get("role")
                 if role in self.term_colors and not any(left == start and right == end for left, right, _ in roles):
                     # The definition can describe a full phrase whose individual words have their own colours.
                     roles = [span for span in roles if not (start <= span[0] and span[1] <= end)]
@@ -1474,8 +1481,12 @@ class EndgamePanel(tk.Frame):
                 self._line(short if use_compact else full, "quest-step", checkable=False)
         preview_label = "Quest preview" if english else "Questvorschau"
         note = self.text.index("end-1c")
-        self._line(f'{preview_label} · Patch {self.quest_preview["last_patch_considered"]} · {self.quest_preview["checked_on"]}',
-                   "quest-meta", checkable=False)
+        badge = patch_badge(self.text, self.quest_preview["last_patch_considered"], language,
+                            base=self.palette["control"], text=self.palette["text"],
+                            font=self.make_font(self.ui_font, 8, "bold"), px=self.px,
+                            status=self.quest_preview.get("patchStatus"))
+        self.text.window_create("end", window=badge, align="center")
+        self._line(f'  {preview_label} · {self.quest_preview["checked_on"]}', "quest-meta", checkable=False)
         # The preview note closes the questline: the next questline follows at the block gap.
         self.text.tag_add("gap-after", note, "end-1c")
         self.text.tag_raise("gap-after")

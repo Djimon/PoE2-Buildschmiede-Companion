@@ -1685,6 +1685,7 @@
     "skill.galvanic_shards": {
       "role": "gem",
       "aliases": [
+        "Shockburst Shards",
         "Galvanic Shards"
       ]
     },
@@ -1769,6 +1770,7 @@
     "skill.ruzhan_s_trap": {
       "role": "gem",
       "aliases": [
+        "Ruzhan's Gambit",
         "Ruzhan's Trap"
       ]
     },
@@ -4127,8 +4129,8 @@
       "role": "info",
       "labels": {
         "de": "Umschmiedewerkbank",
-        "en": "Reforging Bench",
-        "hybrid": "Reforging Bench"
+        "en": "Forgemaster's Bench",
+        "hybrid": "Forgemaster's Bench"
       }
     },
     "act3.paquate": {
@@ -4955,7 +4957,9 @@
       },
       "routeAliases": [
         "Verkrustenden Gemmenschädel",
-        "Verkrustende Gemmenschädel"
+        "Verkrustende Gemmenschädel",
+        "Gemmenverkrusteter Schädel",
+        "Gemmenverkrusteten Schädel"
       ]
     },
     "quest_item.kaoms_lesson": {
@@ -5182,7 +5186,8 @@
         "en": "Lythara, the Wayward Spear",
         "de": "Lythara, der Eigensinnige Speer",
         "hybrid": "Lythara, the Wayward Spear"
-      }
+      },
+      "routeAliases": ["Lythara, der Launische Speer", "Lythara, den Launischen Speer"]
     },
     "boss.yeti": {
       "role": "gold",
@@ -5230,7 +5235,8 @@
         "en": "Elzarah, the Cobra Lord",
         "de": "Elzarah, der Kobrafürst",
         "hybrid": "Elzarah, the Cobra Lord"
-      }
+      },
+      "routeAliases": ["Elzarah, den Kobrafürsten"]
     },
     "boss.vornas": {
       "role": "gold",
@@ -5246,7 +5252,8 @@
         "en": "Azmadi, the Faridun Prince",
         "de": "Azmadi, Prinz der Faridun",
         "hybrid": "Azmadi, the Faridun Prince"
-      }
+      },
+      "routeAliases": ["Azmadi, der Faridunprinz", "Azmadi, den Faridunprinz"]
     },
     "magic.magic_ring": {
       "role": "magic",
@@ -5420,6 +5427,1098 @@
         "rare armour",
         "seltene Rüstung"
       ]
+    },
+    "act5.oriath": {
+      "role": "blue",
+      "labels": {
+        "de": "Oriath",
+        "en": "Oriath",
+        "hybrid": "Oriath"
+      }
+    },
+    "act5.harbour": {
+      "role": "blue",
+      "labels": {
+        "de": "Hafen von Oriath",
+        "en": "Oriath Harbour",
+        "hybrid": "Oriath Harbour"
+      }
+    },
+    "act5.hideaway": {
+      "role": "blue",
+      "labels": {
+        "de": "Zufluchtsort",
+        "en": "Hideaway",
+        "hybrid": "Hideaway"
+      }
+    },
+    "act5.slums": {
+      "role": "blue",
+      "labels": {
+        "de": "Elendsviertel von Theopolis",
+        "en": "Slums of Theopolis",
+        "hybrid": "Slums of Theopolis"
+      }
+    },
+    "act5.cisterns": {
+      "role": "blue",
+      "labels": {
+        "de": "Zisternen",
+        "en": "Cisterns",
+        "hybrid": "Cisterns"
+      }
+    },
+    "act5.plaza": {
+      "role": "blue",
+      "labels": {
+        "de": "Platz der Wohltäter",
+        "en": "Plaza of Patrons",
+        "hybrid": "Plaza of Patrons"
+      }
+    },
+    "act5.arena": {
+      "role": "blue",
+      "labels": {
+        "de": "Große Arena",
+        "en": "Grand Arena",
+        "hybrid": "Grand Arena"
+      },
+      "routeAliases": ["Großen Arena"]
+    },
+    "act5.pantheon": {
+      "role": "blue",
+      "labels": {
+        "de": "Ewiges Pantheon",
+        "en": "Eternal Pantheon",
+        "hybrid": "Eternal Pantheon"
+      },
+      "routeAliases": ["Ewigen Pantheon", "Ewige Pantheon"]
+    },
+    "act5.tombs": {
+      "role": "blue",
+      "labels": {
+        "de": "Geheiligte Gräber",
+        "en": "Hallowed Tombs",
+        "hybrid": "Hallowed Tombs"
+      },
+      "routeAliases": ["Geheiligten Gräber", "Geheiligten Gräbern"]
+    },
+    "act5.crypt": {
+      "role": "blue",
+      "labels": {
+        "de": "Pilzbefallene Krypta",
+        "en": "Blighted Crypt",
+        "hybrid": "Blighted Crypt"
+      },
+      "routeAliases": ["Pilzbefallenen Krypta"]
+    },
+    "act5.gardens": {
+      "role": "blue",
+      "labels": {
+        "de": "Cecilias Gärten",
+        "en": "Gardens of Cecilia",
+        "hybrid": "Gardens of Cecilia"
+      }
+    },
+    "act5.estates": {
+      "role": "blue",
+      "labels": {
+        "de": "Verfallene Anwesen",
+        "en": "Fallen Estates",
+        "hybrid": "Fallen Estates"
+      },
+      "routeAliases": ["Verfallenen Anwesen"]
+    },
+    "act5.den": {
+      "role": "blue",
+      "labels": {
+        "de": "Hort der Unzucht",
+        "en": "Den of Pleasure",
+        "hybrid": "Den of Pleasure"
+      }
+    },
+    "act5.templar": {
+      "role": "blue",
+      "labels": {
+        "de": "Anwesen des Hohen Templers",
+        "en": "Estate of the High Templar",
+        "hybrid": "Estate of the High Templar"
+      }
+    },
+    "act5.undercroft": {
+      "role": "blue",
+      "labels": {
+        "de": "Die Katakomben",
+        "en": "Undercroft",
+        "hybrid": "Undercroft"
+      }
+    },
+    "act5.cradle": {
+      "role": "blue",
+      "labels": {
+        "de": "Wiege der Neun",
+        "en": "Cradle of the Nine",
+        "hybrid": "Cradle of the Nine"
+      }
+    },
+    "act5.procession": {
+      "role": "blue",
+      "labels": {
+        "de": "Prozessionshalle",
+        "en": "Procession Hall",
+        "hybrid": "Procession Hall"
+      }
+    },
+    "act5.terraces": {
+      "role": "blue",
+      "labels": {
+        "de": "Edle Terrassen",
+        "en": "Noble Terraces",
+        "hybrid": "Noble Terraces"
+      },
+      "routeAliases": ["Edlen Terrassen"]
+    },
+    "act5.square": {
+      "role": "blue",
+      "labels": {
+        "de": "Platz des Erlösers",
+        "en": "Square of the Saviour",
+        "hybrid": "Square of the Saviour"
+      }
+    },
+    "act5.quarry": {
+      "role": "blue",
+      "labels": {
+        "de": "Sklaven-Steinbruch",
+        "en": "Enslavement Quarry",
+        "hybrid": "Enslavement Quarry"
+      }
+    },
+    "act5.watchtower": {
+      "role": "blue",
+      "labels": {
+        "de": "Zwielicht-Wachturm",
+        "en": "Twilight Watchtower",
+        "hybrid": "Twilight Watchtower"
+      }
+    },
+    "act5.garrison": {
+      "role": "blue",
+      "labels": {
+        "de": "Bewachtes Anwesen",
+        "en": "Garrisoned Estate",
+        "hybrid": "Garrisoned Estate"
+      },
+      "routeAliases": ["Bewachten Anwesen"]
+    },
+    "act5.heretic": {
+      "role": "blue",
+      "labels": {
+        "de": "Ketzertempel",
+        "en": "Heretical Temple",
+        "hybrid": "Heretical Temple"
+      }
+    },
+    "act6.town": {
+      "role": "blue",
+      "labels": {
+        "de": "Alles was bleibt",
+        "en": "All That Remains",
+        "hybrid": "All That Remains"
+      }
+    },
+    "act6.expanse": {
+      "role": "blue",
+      "labels": {
+        "de": "Verderbte Weite",
+        "en": "Corrupted Expanse",
+        "hybrid": "Corrupted Expanse"
+      }
+    },
+    "act6.asala_dream": {
+      "role": "blue",
+      "labels": {
+        "de": "Asalas Traum",
+        "en": "Asala's Dream",
+        "hybrid": "Asala's Dream"
+      }
+    },
+    "act6.doryani_dream": {
+      "role": "blue",
+      "labels": {
+        "de": "Doryanis Traum",
+        "en": "Doryani's Dream",
+        "hybrid": "Doryani's Dream"
+      }
+    },
+    "act6.tavakai_dream": {
+      "role": "blue",
+      "labels": {
+        "de": "Tavakais Traum",
+        "en": "Tavakai's Dream",
+        "hybrid": "Tavakai's Dream"
+      }
+    },
+    "act6.oriana_dream": {
+      "role": "blue",
+      "labels": {
+        "de": "Orianas Traum",
+        "en": "Oriana's Dream",
+        "hybrid": "Oriana's Dream"
+      }
+    },
+    "act6.domain": {
+      "role": "blue",
+      "labels": {
+        "de": "Reich der Bestie",
+        "en": "Domain of the Beast",
+        "hybrid": "Domain of the Beast"
+      }
+    },
+    "act6.nexus": {
+      "role": "blue",
+      "labels": {
+        "de": "Nexus des Albtraums",
+        "en": "Nexus of Nightmare",
+        "hybrid": "Nexus of Nightmare"
+      }
+    },
+    "act6.refuge": {
+      "role": "blue",
+      "labels": {
+        "de": "Zikkurat-Zuflucht",
+        "en": "Ziggurat Refuge",
+        "hybrid": "Ziggurat Refuge"
+      }
+    },
+    "act5.odyg": {
+      "role": "gold",
+      "labels": {
+        "de": "Odyg, der Wachefeldwebel",
+        "en": "Odyg, the Watch Sergeant",
+        "hybrid": "Odyg, the Watch Sergeant"
+      },
+      "routeAliases": ["Odyg, den Wachefeldwebel"]
+    },
+    "act5.ursea": {
+      "role": "gold",
+      "labels": {
+        "de": "Ursea, Matrone der Elendgeborenen",
+        "en": "Ursea, Matron of the Slumborn",
+        "hybrid": "Ursea, Matron of the Slumborn"
+      }
+    },
+    "act5.vermin": {
+      "role": "gold",
+      "labels": {
+        "de": "Rattenkönig",
+        "en": "Vermin Lord",
+        "hybrid": "Vermin Lord"
+      }
+    },
+    "act5.colossus": {
+      "role": "gold",
+      "labels": {
+        "de": "Profane Koloss",
+        "en": "Profane Colossus",
+        "hybrid": "Profane Colossus"
+      },
+      "routeAliases": ["Profanen Koloss"]
+    },
+    "act5.thrax": {
+      "role": "gold",
+      "labels": {
+        "de": "Thrax, Zyklop von Trarthus",
+        "en": "Thrax, Cyclops of Trarthus",
+        "hybrid": "Thrax, Cyclops of Trarthus"
+      }
+    },
+    "act5.phanos": {
+      "role": "gold",
+      "labels": {
+        "de": "Phanos, Letzter Schüler von Auria",
+        "en": "Phanos, Last Disciple of Auria",
+        "hybrid": "Phanos, Last Disciple of Auria"
+      }
+    },
+    "act5.caelus": {
+      "role": "gold",
+      "labels": {
+        "de": "Caelus, befallener Ritter",
+        "en": "Caelus, Blighted Knight",
+        "hybrid": "Caelus, Blighted Knight"
+      }
+    },
+    "act5.heart": {
+      "role": "gold",
+      "labels": {
+        "de": "Herz des Befalls",
+        "en": "Heart of the Blight",
+        "hybrid": "Heart of the Blight"
+      }
+    },
+    "act5.revulsion": {
+      "role": "gold",
+      "labels": {
+        "de": "Befallene Abscheu",
+        "en": "Blighted Revulsion",
+        "hybrid": "Blighted Revulsion"
+      },
+      "routeAliases": ["Befallenen Abscheu"]
+    },
+    "act5.armando": {
+      "role": "gold",
+      "labels": {
+        "de": "Armando, der Unterhalter",
+        "en": "Armando, the Showman",
+        "hybrid": "Armando, the Showman"
+      },
+      "routeAliases": ["Armando, den Unterhalter"]
+    },
+    "act5.siro": {
+      "role": "gold",
+      "labels": {
+        "de": "Siro, die Gequälte Bestie",
+        "en": "Siro, the Tortured Beast",
+        "hybrid": "Siro, the Tortured Beast"
+      },
+      "routeAliases": ["Siro"]
+    },
+    "act5.paulius": {
+      "role": "gold",
+      "labels": {
+        "de": "Paulius, Beschützer der Neun",
+        "en": "Paulius, Protector of the Nine",
+        "hybrid": "Paulius, Protector of the Nine"
+      }
+    },
+    "act5.nero": {
+      "role": "gold",
+      "labels": {
+        "de": "Nero, Pontifex von Utopia",
+        "en": "Nero, Pontifex of Utopia",
+        "hybrid": "Nero, Pontifex of Utopia"
+      }
+    },
+    "act5.magnus": {
+      "role": "gold",
+      "labels": {
+        "de": "Magnus, Hammer des Erlösers",
+        "en": "Magnus, Gavel of the Saviour",
+        "hybrid": "Magnus, Gavel of the Saviour"
+      }
+    },
+    "act5.lumerius": {
+      "role": "gold",
+      "labels": {
+        "de": "Lumerius, der Erlöser",
+        "en": "Lumerius, the Saviour",
+        "hybrid": "Lumerius, the Saviour"
+      },
+      "routeAliases": ["Lumerius, den Erlöser", "Lumerius"]
+    },
+    "act5.valen": {
+      "role": "gold",
+      "labels": {
+        "de": "Valen, der Gefürchtete Henker",
+        "en": "Valen, the Dread Carnifex",
+        "hybrid": "Valen, the Dread Carnifex"
+      },
+      "routeAliases": ["Valen, den Gefürchteten Henker"]
+    },
+    "act5.pruvius": {
+      "role": "gold",
+      "labels": {
+        "de": "Pruvius, der Ungebrochene",
+        "en": "Pruvius, the Unbroken",
+        "hybrid": "Pruvius, the Unbroken"
+      },
+      "routeAliases": ["Pruvius, den Ungebrochenen"]
+    },
+    "act5.tirox": {
+      "role": "gold",
+      "labels": {
+        "de": "Tirox, Gemmling-Kommandant",
+        "en": "Tirox, Gemling Commander",
+        "hybrid": "Tirox, Gemling Commander"
+      }
+    },
+    "act5.kyros": {
+      "role": "gold",
+      "labels": {
+        "de": "Kyros, der Zerrissene",
+        "en": "Kyros, the Ruptured",
+        "hybrid": "Kyros, the Ruptured"
+      },
+      "routeAliases": ["Kyros, den Zerrissenen"]
+    },
+    "act5.acolyte": {
+      "role": "gold",
+      "labels": {
+        "de": "Sanguar-Akolyth",
+        "en": "Sanguar Acolyte",
+        "hybrid": "Sanguar Acolyte"
+      },
+      "routeAliases": ["Sanguar-Akolythen"]
+    },
+    "act6.asala": {
+      "role": "gold",
+      "labels": {
+        "de": "Asala, die Göttliche Sekhema",
+        "en": "Asala, the Divine Sekhema",
+        "hybrid": "Asala, the Divine Sekhema"
+      }
+    },
+    "act6.doryani": {
+      "role": "gold",
+      "labels": {
+        "de": "Doryani, das Prodigium",
+        "en": "Doryani, the Prodigium",
+        "hybrid": "Doryani, the Prodigium"
+      }
+    },
+    "act6.tavakai": {
+      "role": "gold",
+      "labels": {
+        "de": "Tavakai, der Ngakuramakoi",
+        "en": "Tavakai, the Ngakuramakoi",
+        "hybrid": "Tavakai, the Ngakuramakoi"
+      },
+      "routeAliases": ["Tavakai, den Ngakuramakoi"]
+    },
+    "act6.oriana": {
+      "role": "gold",
+      "labels": {
+        "de": "Oriana, die Zersplitterte",
+        "en": "Oriana, the Fractured",
+        "hybrid": "Oriana, the Fractured"
+      }
+    },
+    "npc.cedrus": {
+      "role": "blue",
+      "labels": {
+        "de": "Cedrus",
+        "en": "Cedrus",
+        "hybrid": "Cedrus"
+      }
+    },
+    "npc.elwynian": {
+      "role": "blue",
+      "labels": {
+        "de": "Elwynian",
+        "en": "Elwynian",
+        "hybrid": "Elwynian"
+      }
+    },
+    "npc.innocence": {
+      "role": "blue",
+      "labels": {
+        "de": "Innocence",
+        "en": "Innocence",
+        "hybrid": "Innocence"
+      }
+    },
+    "npc.varric": {
+      "role": "blue",
+      "labels": {
+        "de": "Varric",
+        "en": "Varric",
+        "hybrid": "Varric"
+      }
+    },
+    "npc.rafe": {
+      "role": "blue",
+      "labels": {
+        "de": "Rafe",
+        "en": "Rafe",
+        "hybrid": "Rafe"
+      }
+    },
+    "npc.essie": {
+      "role": "blue",
+      "labels": {
+        "de": "Essie",
+        "en": "Essie",
+        "hybrid": "Essie"
+      }
+    },
+    "act5.veronica": {
+      "role": "quest",
+      "labels": {
+        "de": "Veronica",
+        "en": "Veronica",
+        "hybrid": "Veronica"
+      }
+    },
+    "act5.busts": {
+      "role": "quest",
+      "labels": {
+        "de": "Büsten",
+        "en": "Busts",
+        "hybrid": "Busts"
+      }
+    },
+    "act5.vial": {
+      "role": "quest",
+      "labels": {
+        "de": "Mysteriöse Phiole",
+        "en": "Mysterious Vial",
+        "hybrid": "Mysterious Vial"
+      },
+      "routeAliases": ["Mysteriösen Phiole"]
+    },
+    "act5.quarry_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Steinbruchschlüssel",
+        "en": "Quarry Key",
+        "hybrid": "Quarry Key"
+      }
+    },
+    "act5.watchtower_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Wachturmschlüssel",
+        "en": "Watchtower Key",
+        "hybrid": "Watchtower Key"
+      }
+    },
+    "act5.estate_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Schlüssel zum Anwesen",
+        "en": "Estate Key",
+        "hybrid": "Estate Key"
+      }
+    },
+    "act5.rogue_marker": {
+      "role": "currency",
+      "labels": {
+        "de": "Signum der Abtrünnigen",
+        "en": "Rogue's Marker",
+        "hybrid": "Rogue's Marker"
+      }
+    },
+    "act5.city_walls": {
+      "role": "info",
+      "labels": {
+        "de": "Stadtmauern",
+        "en": "City Walls",
+        "hybrid": "City Walls"
+      }
+    },
+    "act5.temple_innocence": {
+      "role": "info",
+      "labels": {
+        "de": "Tempel von Innocence",
+        "en": "Temple of Innocence",
+        "hybrid": "Temple of Innocence"
+      }
+    },
+    "act5.dining_room": {
+      "role": "info",
+      "labels": {
+        "de": "Esszimmer",
+        "en": "Dining Room",
+        "hybrid": "Dining Room"
+      }
+    },
+    "act5.sarcophagus": {
+      "role": "info",
+      "labels": {
+        "de": "Uralter Sarkophag",
+        "en": "Ancient Sarcophagus",
+        "hybrid": "Ancient Sarcophagus"
+      },
+      "routeAliases": ["Uralten Sarkophag"]
+    },
+    "act5.sea_gate": {
+      "role": "info",
+      "labels": {
+        "de": "Seetor",
+        "en": "Sea Gate",
+        "hybrid": "Sea Gate"
+      }
+    },
+    "act5.waterwheel": {
+      "role": "info",
+      "labels": {
+        "de": "Wasserrad",
+        "en": "Waterwheel",
+        "hybrid": "Waterwheel"
+      }
+    },
+    "act5.roach_nests": {
+      "role": "info",
+      "labels": {
+        "de": "Schabennester",
+        "en": "Roach Nests",
+        "hybrid": "Roach Nests"
+      }
+    },
+    "act5.blood_basin": {
+      "role": "info",
+      "labels": {
+        "de": "Blutbecken",
+        "en": "Blood Basin",
+        "hybrid": "Blood Basin"
+      }
+    },
+    "act5.forbidden_treasure": {
+      "role": "optional",
+      "labels": {
+        "de": "Verbotener Schatz",
+        "en": "Forbidden Treasure",
+        "hybrid": "Forbidden Treasure"
+      },
+      "routeAliases": ["Verbotenen Schatz"]
+    },
+    "act6.cocoon": {
+      "role": "info",
+      "labels": {
+        "de": "Kokon",
+        "en": "Cocoon",
+        "hybrid": "Cocoon"
+      }
+    },
+    "act1.forest_outpost": {
+      "role": "blue",
+      "labels": {
+        "de": "Waldaußenposten",
+        "en": "Forest Outpost",
+        "hybrid": "Forest Outpost"
+      }
+    },
+    "act1.corrupted_hamlet": {
+      "role": "blue",
+      "labels": {
+        "de": "Verderbter Weiler",
+        "en": "Corrupted Hamlet",
+        "hybrid": "Corrupted Hamlet"
+      },
+      "routeAliases": ["Verderbten Weiler"]
+    },
+    "act1.threatened_village": {
+      "role": "blue",
+      "labels": {
+        "de": "Bedrohtes Dorf",
+        "en": "Threatened Village",
+        "hybrid": "Threatened Village"
+      },
+      "routeAliases": ["Bedrohten Dorf"]
+    },
+    "act1.ogham_prison": {
+      "role": "blue",
+      "labels": {
+        "de": "Gefängnis von Ogham",
+        "en": "Ogham Prison",
+        "hybrid": "Ogham Prison"
+      }
+    },
+    "act1.crimson_cemetery": {
+      "role": "blue",
+      "labels": {
+        "de": "Blutiger Friedhof",
+        "en": "Crimson Cemetery",
+        "hybrid": "Crimson Cemetery"
+      },
+      "routeAliases": ["Blutigen Friedhof"]
+    },
+    "act2.bandit_caravan": {
+      "role": "blue",
+      "labels": {
+        "de": "Banditenkarawane",
+        "en": "Bandit Caravan",
+        "hybrid": "Bandit Caravan"
+      }
+    },
+    "act2.fortified_gate": {
+      "role": "blue",
+      "labels": {
+        "de": "Befestigtes Tor",
+        "en": "Fortified Gate",
+        "hybrid": "Fortified Gate"
+      },
+      "routeAliases": ["Befestigten Tor"]
+    },
+    "act2.sacred_temple": {
+      "role": "blue",
+      "labels": {
+        "de": "Heiliger Tempel",
+        "en": "Sacred Temple",
+        "hybrid": "Sacred Temple"
+      },
+      "routeAliases": ["Heiligen Tempel"]
+    },
+    "act2.arid_reservoir": {
+      "role": "blue",
+      "labels": {
+        "de": "Ausgetrocknetes Reservoir",
+        "en": "Arid Reservoir",
+        "hybrid": "Arid Reservoir"
+      },
+      "routeAliases": ["Ausgetrockneten Reservoir"]
+    },
+    "act2.serpent_stronghold": {
+      "role": "blue",
+      "labels": {
+        "de": "Festung des Schlangenclans",
+        "en": "Serpent Clan Stronghold",
+        "hybrid": "Serpent Clan Stronghold"
+      }
+    },
+    "act3.imperilled_encampment": {
+      "role": "blue",
+      "labels": {
+        "de": "Gefährdetes Lager",
+        "en": "Imperilled Encampment",
+        "hybrid": "Imperilled Encampment"
+      },
+      "routeAliases": ["Gefährdete Lager", "Gefährdeten Lager"]
+    },
+    "act3.azak_village": {
+      "role": "blue",
+      "labels": {
+        "de": "Azak-Dorf",
+        "en": "Azak Village",
+        "hybrid": "Azak Village"
+      }
+    },
+    "act3.menacing_ritual": {
+      "role": "blue",
+      "labels": {
+        "de": "Bedrohliche Ritualstätte",
+        "en": "Menacing Ritual Site",
+        "hybrid": "Menacing Ritual Site"
+      },
+      "routeAliases": ["Bedrohlichen Ritualstätte"]
+    },
+    "act3.foreboding_village": {
+      "role": "blue",
+      "labels": {
+        "de": "Unheimliches Dorf",
+        "en": "Foreboding Village",
+        "hybrid": "Foreboding Village"
+      },
+      "routeAliases": ["Unheimlichen Dorf"]
+    },
+    "act4.lost_men_ritual": {
+      "role": "blue",
+      "labels": {
+        "de": "Ritualstätte der Verlorenen Männer",
+        "en": "Lost Men Ritual Site",
+        "hybrid": "Lost Men Ritual Site"
+      }
+    },
+    "act4.kinfolk_bestiary": {
+      "role": "blue",
+      "labels": {
+        "de": "Kinvolk-Bestiarium",
+        "en": "Kinfolk Bestiary",
+        "hybrid": "Kinfolk Bestiary"
+      }
+    },
+    "act4.embattled_tribe": {
+      "role": "blue",
+      "labels": {
+        "de": "Umkämpfter Stamm",
+        "en": "Embattled Tribe",
+        "hybrid": "Embattled Tribe"
+      },
+      "routeAliases": ["Umkämpften Stamm"]
+    },
+    "act4.raider_village": {
+      "role": "blue",
+      "labels": {
+        "de": "Plündererdorf",
+        "en": "Raider Village",
+        "hybrid": "Raider Village"
+      }
+    },
+    "act1.tormund": {
+      "role": "gold",
+      "labels": {
+        "de": "Tormund, Offizier der Vorhut",
+        "en": "Tormund, Vanguard Officer",
+        "hybrid": "Tormund, Vanguard Officer"
+      }
+    },
+    "act1.bortol": {
+      "role": "gold",
+      "labels": {
+        "de": "Bortol, Anführer der Plünderer",
+        "en": "Bortol, Raider Captain",
+        "hybrid": "Bortol, Raider Captain"
+      }
+    },
+    "act1.moricar": {
+      "role": "gold",
+      "labels": {
+        "de": "Moricar, der Höllenwächter",
+        "en": "Moricar, the Fell Warden",
+        "hybrid": "Moricar, the Fell Warden"
+      },
+      "routeAliases": ["Moricar, den Höllenwächter"]
+    },
+    "act1.stenor": {
+      "role": "gold",
+      "labels": {
+        "de": "Stenor, Bote der Abenddämmerung",
+        "en": "Stenor, the Dusk Bringer",
+        "hybrid": "Stenor, the Dusk Bringer"
+      }
+    },
+    "act1.trivian": {
+      "role": "gold",
+      "labels": {
+        "de": "Trivian, Rufer der Morgendämmerung",
+        "en": "Trivian, the Dawn Caller",
+        "hybrid": "Trivian, the Dawn Caller"
+      }
+    },
+    "act2.drakkan": {
+      "role": "gold",
+      "labels": {
+        "de": "Drakkan, Faridun-Dekhari",
+        "en": "Drakkan, Faridun Dekhari",
+        "hybrid": "Drakkan, Faridun Dekhari"
+      }
+    },
+    "act3.ixlitzi": {
+      "role": "gold",
+      "labels": {
+        "de": "Ixlitzi, die Bluttrinkerin",
+        "en": "Ixlitzi, the Blood Drinker",
+        "hybrid": "Ixlitzi, the Blood Drinker"
+      }
+    },
+    "act3.jikatzi": {
+      "role": "gold",
+      "labels": {
+        "de": "Jikatzi, der Fleischreißer",
+        "en": "Jikatzi, the Flesh Tearer",
+        "hybrid": "Jikatzi, the Flesh Tearer"
+      },
+      "routeAliases": ["Jikatzi, den Fleischreißer"]
+    },
+    "act4.tek_bor_gug": {
+      "role": "gold",
+      "labels": {
+        "de": "Tek Bor Gug, der Knochenbeschwörer",
+        "en": "Tek Bor Gug, the Bonemancer",
+        "hybrid": "Tek Bor Gug, the Bonemancer"
+      },
+      "routeAliases": ["Tek Bor Gug, den Knochenbeschwörer"]
+    },
+    "act4.gilgakire": {
+      "role": "gold",
+      "labels": {
+        "de": "Gilgakire, die Sandpirscherin",
+        "en": "Gilgakire, the Sand Stalker",
+        "hybrid": "Gilgakire, the Sand Stalker"
+      }
+    },
+    "act4.kaho": {
+      "role": "gold",
+      "labels": {
+        "de": "Kaho, der Gefallene Stammesführer",
+        "en": "Kaho, the Fallen Chieftain",
+        "hybrid": "Kaho, the Fallen Chieftain"
+      },
+      "routeAliases": ["Kaho, den Gefallenen Stammesführer"]
+    },
+    "act1.outpost_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Außenpostenschlüssel",
+        "en": "Outpost Key",
+        "hybrid": "Outpost Key"
+      }
+    },
+    "act1.hutch_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Stallschlüssel",
+        "en": "Hutch Key",
+        "hybrid": "Hutch Key"
+      }
+    },
+    "act1.treasury_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Schatzkammerschlüssel",
+        "en": "Treasury Key",
+        "hybrid": "Treasury Key"
+      }
+    },
+    "act1.crypt_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Gruftschlüssel",
+        "en": "Crypt Key",
+        "hybrid": "Crypt Key"
+      }
+    },
+    "act2.bandit_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Banditenschlüssel",
+        "en": "Bandit Key",
+        "hybrid": "Bandit Key"
+      }
+    },
+    "act2.gate_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Torschlüssel",
+        "en": "Gate Key",
+        "hybrid": "Gate Key"
+      }
+    },
+    "act2.reservoir_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Reservoirschlüssel",
+        "en": "Reservoir Key",
+        "hybrid": "Reservoir Key"
+      }
+    },
+    "act2.serpent_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Schlangenschlüssel",
+        "en": "Serpent Key",
+        "hybrid": "Serpent Key"
+      }
+    },
+    "act3.azak_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Azak-Schlüssel",
+        "en": "Azak Key",
+        "hybrid": "Azak Key"
+      }
+    },
+    "act3.ritual_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Ritualschlüssel",
+        "en": "Ritual Key",
+        "hybrid": "Ritual Key"
+      }
+    },
+    "act3.cultist_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Kultistenschlüssel",
+        "en": "Cultist's Key",
+        "hybrid": "Cultist's Key"
+      }
+    },
+    "act4.lost_men_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Schlüssel der Verlorenen Männer",
+        "en": "Lost Men Key",
+        "hybrid": "Lost Men Key"
+      }
+    },
+    "act4.kinfolk_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Kinvolk-Schlüssel",
+        "en": "Kinfolk Key",
+        "hybrid": "Kinfolk Key"
+      }
+    },
+    "act4.karui_key": {
+      "role": "quest",
+      "labels": {
+        "de": "Karui-Schlüssel",
+        "en": "Karui Key",
+        "hybrid": "Karui Key"
+      }
+    },
+    "act1.reforging_hammer": {
+      "role": "quest",
+      "labels": {
+        "de": "Umschmiedehammer",
+        "en": "Reforging Hammer",
+        "hybrid": "Reforging Hammer"
+      }
+    },
+    "act1.supplies": {
+      "role": "info",
+      "labels": {
+        "de": "Nachschub",
+        "en": "Supplies",
+        "hybrid": "Supplies"
+      }
+    },
+    "act1.call_to_arms": {
+      "role": "quest",
+      "labels": {
+        "de": "Ruf zu den Waffen",
+        "en": "A Call to Arms",
+        "hybrid": "A Call to Arms"
+      },
+      "routeAliases": ["Ein Ruf zu den Waffen"]
+    },
+    "act1.restless_dead": {
+      "role": "quest",
+      "labels": {
+        "de": "Die ruhelosen Toten",
+        "en": "The Restless Dead",
+        "hybrid": "The Restless Dead"
+      }
+    },
+    "act2.taming_serpents": {
+      "role": "quest",
+      "labels": {
+        "de": "Die Schlangen zähmen",
+        "en": "Taming the Serpents",
+        "hybrid": "Taming the Serpents"
+      }
+    },
+    "act3.leading_lost": {
+      "role": "quest",
+      "labels": {
+        "de": "Die Verlorenen führen",
+        "en": "Leading the Lost",
+        "hybrid": "Leading the Lost"
+      }
+    },
+    "act4.kinfolk_march": {
+      "role": "quest",
+      "labels": {
+        "de": "Marsch des Kinvolks",
+        "en": "March of the Kinfolk",
+        "hybrid": "March of the Kinfolk"
+      }
+    },
+    "act4.way_of_war": {
+      "role": "quest",
+      "labels": {
+        "de": "Der Weg des Krieges",
+        "en": "The Way of War",
+        "hybrid": "The Way of War"
+      }
+    },
+    "act1.crimson_copper": {
+      "role": "currency",
+      "labels": {
+        "de": "Blutkupfer",
+        "en": "Crimson Copper",
+        "hybrid": "Crimson Copper"
+      }
+    },
+    "act1.crimson_leather": {
+      "role": "currency",
+      "labels": {
+        "de": "Blutleder",
+        "en": "Crimson Leather",
+        "hybrid": "Crimson Leather"
+      }
     }
   },
   "areaAliases": {
