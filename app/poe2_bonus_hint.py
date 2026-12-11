@@ -55,7 +55,7 @@ class BonusHint(ToolWindow):
         if self.state is None:
             import server
             self.state = server.load_state()
-        text = variante.bonus_hint(area_clues(self.state, area[0]), self.app.language == "en")
+        text = variante.bonus_hint(area_clues(self.state, area[0]), self.app.language == "en", area[0])
         if text:
             self.show(text)
 

@@ -38,11 +38,11 @@ class CampaignBonusesTest(unittest.TestCase):
             char.milestone(ts, "bonus", text)
         return char
 
-    def test_totals_are_24_points_and_17_bonuses(self):
+    def test_totals_are_24_points_and_16_bonuses(self):
         from poe2_bonus_items import campaign_bonuses
         result = campaign_bonuses(self.character([], []))
-        self.assertEqual((result["points_total"], result["bonuses_total"]), (24, 17))
-        self.assertEqual(len(result["missing"]), 12 + 15)        # the tattoos are one entry with 3 to get
+        self.assertEqual((result["points_total"], result["bonuses_total"]), (24, 16))
+        self.assertEqual(len(result["missing"]), 12 + 14)        # the tattoos are one entry with 3 to get
         self.assertFalse(any(entry["reached"] for entry in result["missing"]))
 
     def test_found_points_and_bonuses_take_their_source_off_the_list(self):
@@ -61,6 +61,59 @@ class CampaignBonusesTest(unittest.TestCase):
         char = self.character([(10, "Clearfell")], [(50, "+1 Weapon Set Passive Skill Point")],
                               endgame_stays=[(40, "Savannah")])
         self.assertEqual(campaign_bonuses(char)["points"], 0)
+
+    def test_a_book_used_in_the_endgame_counts(self):
+        from poe2_bonus_items import campaign_bonuses
+        char = self.character([(10, "Nexus of Nightmare")], [(50, "+2 Weapon Set Passive Skill Points")],
+                              endgame_stays=[(40, "The Ziggurat Refuge")])
+        result = campaign_bonuses(char)
+        self.assertEqual(result["points"], 2)
+        self.assertNotIn("Nexus of Nightmare", [entry["area"] for entry in result["missing"]])
+
+    def test_acts_5_and_6(self):
+        from poe2_bonus_items import campaign_bonuses, item_for
+        char = self.character([(10, "The Cisterns"), (20, "The Grand Arena"), (30, "Blighted Crypt"),
+                               (40, "Den of Pleasure"), (50, "Nexus of Nightmare")],
+                              [(15, "5% increased maximum Life"), (25, "+2 Weapon Set Passive Skill Points"),
+                               (35, "+40 to Spirit")])
+        result = campaign_bonuses(char)
+        self.assertEqual((result["points"], result["bonuses"]), (2, 2))
+        reached = [entry["area"] for entry in result["missing"] if entry["reached"]]
+        self.assertEqual(reached, ["Den of Pleasure"])     # the Beast's book: place not confirmed, never a real gap
+        visited = [(10, "The Cisterns")]
+        self.assertEqual(item_for("5% increased maximum Life", 15, visited), "Mysterious Vial")
+        self.assertEqual(item_for("5% increased maximum Life", 15, [(10, "The Khari Crossing")]), "Molten One's Gift")
+
+    def test_an_older_character_keeps_its_interlude_rewards(self):
+        from poe2_bonus_items import campaign_bonuses, rewards
+        char = self.character([], [(11, "+2 Weapon Set Passive Skill Points"), (12, "5% increased maximum Life"),
+                                   (21, "+40 to Spirit")])
+        for ts, name in ((10, "The Khari Crossing"), (20, "Kriar Village")):
+            char.segment("interlude").stays.append([ts, name, "P2_1", 60, 0.0, 0.0, 0])
+        for ts, name in ((90, "The Cisterns"), (91, "The Grand Arena"), (92, "Den of Pleasure")):
+            char.segment("act5").stays.append([ts, name, "G5_3_1", 60, 0.0, 0.0, 0])
+        result = campaign_bonuses(char)
+        self.assertEqual((result["points"], result["bonuses"]), (2, 2))
+        missing = [entry["area"] for entry in result["missing"]]
+        self.assertNotIn("The Cisterns", missing)
+        self.assertNotIn("Blighted Crypt", missing)
+        self.assertEqual(len([e for e in result["missing"] if e["kind"] == "weapon_set"]), 11)
+        # One of the four act 5/6 books is settled, which one is unknown: none is claimed to be missing.
+        self.assertFalse(any(e["reached"] for e in result["missing"]))
+        self.assertFalse(any(entry["act"] == "Interludium" for entry in rewards()))
+
+    def test_kingsmarch_before_any_interlude_is_the_act_4_town(self):
+        from poe2_bonus_items import campaign_bonuses
+        char = self.character([(10, "Journey's End"), (20, "Kingsmarch")],
+                              [(21, "+2 Weapon Set Passive Skill Points")])
+        self.assertNotIn("Journey's End", [entry["area"] for entry in campaign_bonuses(char)["missing"]])
+
+    def test_every_reward_area_is_a_name_of_the_game(self):
+        import json
+        from poe2_bonus_items import rewards
+        tips = Path(__file__).resolve().parents[1] / "app" / "poe2_campaign_tips.json"
+        names = set(json.loads(tips.read_text(encoding="utf-8"))["clientAreaIds"].values())
+        self.assertEqual({entry["area"] for entry in rewards()} - names, set())
 
     def test_choices_count_once_tattoos_three_times(self):
         from poe2_bonus_items import campaign_bonuses

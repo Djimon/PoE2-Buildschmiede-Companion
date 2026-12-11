@@ -29,6 +29,11 @@ class BonusHintTest(unittest.TestCase):
         self.assertEqual(variante.bonus_hint(self.CLUES[:1]), "")
         self.assertEqual(variante.bonus_hint([]), "")
 
+    def test_a_bonus_the_route_does_not_mention(self):
+        self.assertIn("5 % erhöhtes maximales Leben", variante.bonus_hint([], area="The Cisterns"))
+        self.assertIn("5% increased maximum Life", variante.bonus_hint([], english=True, area="The Cisterns"))
+        self.assertEqual(variante.bonus_hint([], area="Noble Terraces"), "")
+
     def test_every_bundled_bonus_area_gets_a_hint(self):
         import server
         bonuses = variante.permanent_bonuses(server.BUNDLED_CLUES.values())

@@ -12,7 +12,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 import re
 
-SEGMENTS = ("act1", "act2", "act3", "act4", "act5", "act6", "interlude", "endgame")
+# The interludes filled the gap between act 4 and the endgame until game version 1.0: only older characters have them.
+SEGMENTS = ("act1", "act2", "act3", "act4", "interlude", "act5", "act6", "endgame")
 SEGMENT_LABELS = {"act1": ("Akt 1", "Act 1"), "act2": ("Akt 2", "Act 2"), "act3": ("Akt 3", "Act 3"),
                   "act4": ("Akt 4", "Act 4"), "act5": ("Akt 5", "Act 5"), "act6": ("Akt 6", "Act 6"),
                   "interlude": ("Interludium", "Interlude"), "endgame": ("Endgame", "Endgame")}
@@ -83,6 +84,11 @@ PINNACLE_BOSSES = {"Breach": "Xesht", "Abyss": "Kulemak", "Temple": "Atziri", "D
 TRIALS_BY_ACT = (("G2_13", "act2"), ("Sanctum_", "act2"), ("G3_10", "act3"))
 
 
+# Conquerors of Wraeclast (1.0): the game's data puts the battle areas with "_Endgame" and the castles into the
+# endgame. The campaign battles (Conquerors_ForestCamp …) count to the act the character comes from.
+LEAGUE_ENDGAME = re.compile(r"Conquerors_(?:Castle_|Endgame_|\w+_Endgame)")
+
+
 def trial_act(area_id):
     """The act an ascendancy trial area belongs to, or None for any other area."""
     return next((act for prefix, act in TRIALS_BY_ACT if area_id.startswith(prefix)), None)
@@ -97,7 +103,7 @@ def segment_of(area_id, current=None):
         return f"act{match[1]}" if f"act{match[1]}" in SEGMENTS else current
     if re.match(r"P\d_", area_id):
         return "interlude"
-    if area_id.startswith(("Map", "G_Endgame")):
+    if area_id.startswith(("Map", "G_Endgame")) or LEAGUE_ENDGAME.match(area_id):
         return "endgame"
     return current
 

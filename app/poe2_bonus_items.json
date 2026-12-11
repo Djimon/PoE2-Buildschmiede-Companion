@@ -1,5 +1,5 @@
 {
- "source": "Path of Exile 2 Wiki: Quest item → Permanent character bonuses (https://www.poe2wiki.net/wiki/Quest_item#Permanent_character_bonuses) and List of quest rewards (also the reward list) (https://www.poe2wiki.net/wiki/List_of_quest_rewards), CC BY-NC 3.0; checked 2026-12-06",
+ "source": "Path of Exile 2 Wiki: Quest item → Permanent character bonuses (https://www.poe2wiki.net/wiki/Quest_item#Permanent_character_bonuses) and List of quest rewards (https://www.poe2wiki.net/wiki/List_of_quest_rewards), CC BY-NC 3.0. Game version 1.0 (acts 5 and 6, areas of every reward): PoE2DB area, quest and item pages (https://poe2db.tw/us/Act_5, https://poe2db.tw/us/Act_6, https://poe2db.tw/us/Mysterious_Vial, https://poe2db.tw/us/Book_of_Specialisation), checked 2026-12-11",
  "items": [
   {
    "item": "Head of the Winter Wolf",
@@ -114,6 +114,13 @@
    ]
   },
   {
+   "item": "Mysterious Vial",
+   "grants": "5% increased Maximum Life",
+   "areas": [
+    "The Cisterns"
+   ]
+  },
+  {
    "item": "Molten One's Gift",
    "grants": "5% increased Maximum Life",
    "areas": [
@@ -125,6 +132,7 @@
    "item": "Gemcrust Skull",
    "grants": "+40 to Maximum Spirit",
    "areas": [
+    "Blighted Crypt",
     "Kriar Village"
    ]
   },
@@ -385,7 +393,7 @@
   {
    "act": "Akt 4",
    "area": "Journey's End",
-   "objective": "Kill Captain Hartlin then free Freya Hartlin",
+   "objective": "Free Freya Hartlin, defeat Omniphobia, Fear Manifest and take the book from Tujen in Kingsmarch",
    "reward": "+2 Weapon Set Passive Skill Points",
    "kind": "weapon_set"
   },
@@ -444,28 +452,78 @@
    ]
   },
   {
-   "act": "Interludium",
-   "area": "Wolvenhold",
-   "objective": "Kill Oswin, The Dread Warden",
+   "act": "Akt 5",
+   "area": "The Cisterns",
+   "objective": "Destroy the Roach Nests on the Waterwheel, then speak to Elwynian in The Hideaway",
+   "reward": "5% increased maximum Life",
+   "kind": "bonus",
+   "items": [
+    "Mysterious Vial",
+    "Molten One's Gift"
+   ],
+   "hint": {
+    "de": "Schabennester am Wasserrad zerstören → Elwynian im Zufluchtsort → Mysteriöse Phiole → 5 % erhöhtes maximales Leben",
+    "en": "Destroy the Roach Nests on the Waterwheel → Elwynian in The Hideaway → Mysterious Vial → 5% increased maximum Life"
+   }
+  },
+  {
+   "act": "Akt 5",
+   "area": "The Grand Arena",
+   "objective": "Defeat Thrax, Cyclops of Trarthus and return Veronica to Cedrus or Elwynian",
    "reward": "+2 Weapon Set Passive Skill Points",
    "kind": "weapon_set"
   },
   {
-   "act": "Interludium",
-   "area": "The Khari Crossing",
-   "objective": "Molten Shrine",
-   "reward": "5% increased maximum Life",
+   "act": "Akt 5",
+   "area": "Blighted Crypt",
+   "objective": "Destroy the Heart of the Blight and defeat the Blighted Revulsion",
+   "reward": "+40 to Spirit",
    "kind": "bonus",
    "items": [
-    "Molten One's Gift"
+    "Gemcrust Skull"
    ]
+  },
+  {
+   "act": "Akt 5",
+   "area": "Den of Pleasure",
+   "objective": "Defeat Armando, the Showman",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set"
+  },
+  {
+   "act": "Akt 6",
+   "area": "Oriana's Dream",
+   "objective": "Defeat Oriana, the Fractured",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set",
+   "hint": {
+    "de": "Oriana, die Zersplitterte, besiegen → Buch der Spezialisierung → +2 Waffenset-Punkte",
+    "en": "Defeat Oriana, the Fractured → Book of Specialisation → +2 Weapon Set Passive Skill Points"
+   }
+  },
+  {
+   "act": "Akt 6",
+   "area": "Nexus of Nightmare",
+   "objective": "Defeat the Beast",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set",
+   "unsure": true
+  },
+  {
+   "act": "Interludium",
+   "area": "Wolvenhold",
+   "objective": "Kill Oswin, The Dread Warden",
+   "reward": "+2 Weapon Set Passive Skill Points",
+   "kind": "weapon_set",
+   "removed": "1.0"
   },
   {
    "act": "Interludium",
    "area": "The Khari Crossing",
    "objective": "Kill Akthi, the Final Sting and Anundr, the Sandworm",
    "reward": "+2 Weapon Set Passive Skill Points",
-   "kind": "weapon_set"
+   "kind": "weapon_set",
+   "removed": "1.0"
   },
   {
    "act": "Interludium",
@@ -475,31 +533,24 @@
    "kind": "bonus",
    "items": [
     "Kochai's Pillar"
-   ]
-  },
-  {
-   "act": "Interludium",
-   "area": "Kriar Village",
-   "objective": "Kill Lythara, The Wayward Spear",
-   "reward": "+40 to Spirit",
-   "kind": "bonus",
-   "items": [
-    "Gemcrust Skull"
-   ]
+   ],
+   "removed": "1.0"
   },
   {
    "act": "Interludium",
    "area": "Howling Caves",
    "objective": "Kill The Abominable Yeti",
    "reward": "+2 Weapon Set Passive Skill Points",
-   "kind": "weapon_set"
+   "kind": "weapon_set",
+   "removed": "1.0"
   },
   {
    "act": "Interludium",
    "area": "Kingsmarch",
    "objective": "Complete all Interludes",
    "reward": "+2 Weapon Set Passive Skill Points",
-   "kind": "weapon_set"
+   "kind": "weapon_set",
+   "removed": "1.0"
   }
  ]
 }

@@ -403,13 +403,15 @@ class PlaytimeWindow(ToolWindow):
                        11, "bold").pack(side="right")
         if result["missing"]:
             self._section(parent, "Fehlt noch")
+            areas = {stay[1] for stats in char.segments.values() for stay in stats.stays}
             missed = [entry for entry in result["missing"] if entry["reached"]]
             unknown = [entry for entry in result["missing"] if not entry["reached"]]
+            unsure = any(entry.get("unsure") and entry["area"] in areas for entry in unknown)
             for entry in missed:        # area entered, bonus not in the log: a real gap
                 self._missing_entry(parent, entry, style.color("warn"), style.text, "bold")
             if unknown:                 # area never in the log (e.g. played on another device): folded away
                 head = self.label(parent, f"{'▾' if self.unknown_open else '▸'}  Unbekannt ({len(unknown)})"
-                                  "  · Gebiet nicht im Log", style.muted, 9, cursor="hand2", anchor="w")
+                                  + ("" if unsure else "  · Gebiet nicht im Log"), style.muted, 9, cursor="hand2", anchor="w")
                 head.pack(anchor="w", pady=(self.px(2), self.px(2)))
                 head.bind("<Button-1>", lambda _e: self._toggle_unknown())
                 if self.unknown_open:

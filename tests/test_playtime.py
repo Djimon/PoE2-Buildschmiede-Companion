@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -34,9 +35,33 @@ def at(time):
 
 
 class PlaytimeTest(unittest.TestCase):
+    def test_act_6_ends_the_campaign_without_an_interlude(self):
+        tracker = log(*enter("10:00:00", 60, "G5_16", "Square of the Saviour"), ("10:01:00", ": Anna (Witch) is now level 60"),
+                      *enter("10:05:00", 64, "G6_6_2", "Nexus of Nightmare"),
+                      *enter("10:10:00", 65, "G_Endgame_Town", "The Ziggurat Refuge"),
+                      *enter("10:12:00", 65, "MapTrail", "Trail"))
+        char = tracker.characters["Anna"]
+        kinds = [kind for _, kind, _ in char.milestones]
+        self.assertIn("done:act5", kinds)
+        self.assertIn("done:act6", kinds)
+        self.assertNotIn("interlude", char.segments)
+        self.assertFalse(any("interlude" in kind for kind in kinds))
+
     def test_areas_belong_to_acts_towns_are_passive(self):
         self.assertEqual(segment_of("G3_14"), "act3")
         self.assertEqual(segment_of("P2_1"), "interlude")
+        # Acts 5 and 6 as the game client 1.0 names them, and the areas of the Conquerors league.
+        tips = Path(__file__).resolve().parents[1] / "app" / "poe2_campaign_tips.json"
+        areas = json.loads(tips.read_text(encoding="utf-8"))["clientAreaIds"]
+        late = [area for area in areas if area.startswith(("G5_", "G6_"))]
+        self.assertEqual(len(late), 26)
+        for area in late:
+            self.assertEqual(segment_of(area, "act1"), f"act{area[1]}", area)
+            self.assertEqual(is_passive(area), area.endswith("town"), area)
+        self.assertEqual(segment_of("Conquerors_ForestCamp", "act1"), "act1")
+        for area in ("Conquerors_ForestCamp_Endgame", "Conquerors_Village_Offense_Endgame_Story",
+                     "Conquerors_Castle_Karui", "Conquerors_Endgame_Recruit"):
+            self.assertEqual(segment_of(area, "act4"), "endgame", area)
         self.assertEqual(segment_of("MapRustbowl"), "endgame")
         self.assertEqual(segment_of("HideoutDivine", "act4"), "act4")
         self.assertTrue(is_passive("G1_town") and is_passive("HideoutCanal") and is_passive("P3_Town"))
