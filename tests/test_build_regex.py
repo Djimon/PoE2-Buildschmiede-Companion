@@ -14,7 +14,7 @@ from poe2_regex import LIMIT, query_length  # noqa: E402
 
 def phases(endgame=None):
     """(id, gear) of the bundled build's phases; endgame=True only those from level 65 on, False only the others."""
-    build = json.loads((ROOT / "app" / "guides" / "varashta.json").read_text(encoding="utf-8"))["build"]
+    build = json.loads((ROOT / "tests" / "fixtures" / "varashta.json").read_text(encoding="utf-8"))["build"]
     return [(phase["id"], phase["setup"]["gear"]) for phase in build["phases"]
             if endgame is None or (int(phase.get("min_level") or 0) >= 65) == endgame]
 

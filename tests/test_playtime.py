@@ -218,6 +218,30 @@ class PlaytimeTest(unittest.TestCase):
             self.assertTrue((art / "portraits" / f"{key}.png").is_file(), ascendancy)
             self.assertTrue((art / "portraits" / f"{key}_s.png").is_file(), ascendancy)
 
+    def test_the_classes_of_1_0_in_every_spelling(self):
+        import poe2_class_symbols as classes
+        from poe2_ascendancies import ascendancies
+        for ascendancy, base in classes.NEW_ASCENDANCIES.items():          # as in the original's passive tree
+            row = ascendancies()[ascendancy]
+            self.assertEqual(row["class"], base)
+            self.assertEqual(classes.slug(row["de"]), classes.slug(ascendancy))
+        for name in ("Master at Arms", "Master-at-Arms", "Waffenmeister"):
+            self.assertEqual(classes.base_class(name), "Duelist")
+            self.assertTrue(classes.ascended(name))
+            self.assertEqual(classes.slug(name), "master-at-arms")
+            self.assertTrue((classes.ART / "portraits" / f"{classes.slug(name)}.png").is_file())
+        self.assertFalse(classes.ascended("Shadow"))
+        self.assertTrue((classes.ART / "portraits" / "shadow.png").is_file())
+        for base in ("duelist", "shadow"):
+            self.assertTrue((classes.ART / "symbols" / f"{base}_16.png").is_file(), base)
+        for name in ("Master at Arms", "Master-at-Arms", "Knight"):
+            tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 1, "G1_1", "The Riverbank"),
+                          ("20:01:00", ": Test (Duelist) is now level 2"),
+                          ("20:02:00", f": Test ({name}) is now level 3"))
+            char = tracker.characters["Test"]
+            self.assertEqual((char.ascendancy, char.level), (name, 3))
+            self.assertTrue(any(kind == "ascend" for _, kind, _ in char.milestones))
+
     def test_trials_belong_to_their_act_and_leave_no_trace_in_the_endgame(self):
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "HideoutCanal", "Canal Hideout"),
                       ("20:00:01", ": Test (Lich) is now level 80"),
