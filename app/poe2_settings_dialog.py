@@ -884,6 +884,11 @@ class SettingsDialogMixin:
                textvariable=caption(lambda _: "Show labels below in-game icons" if self.language == "en"
                                     else "Beschriftungen unter Symbolen anzeigen"),
                command=lambda: self.set_hud_icon_labels(hud_labels.get())).pack(fill="x", pady=row_gap)
+        favorites = tk.BooleanVar(dialog, self.favorites_enabled)
+        switch(interaction, variable=favorites,
+               textvariable=caption(lambda _: "Favorites: stars and list in Lookup" if self.language == "en"
+                                    else "Favoriten: Sterne und Liste im Nachschlagen"),
+               command=lambda: self.set_favorites_enabled(favorites.get())).pack(fill="x", pady=row_gap)
         frame = settings_pages["design"]
         display = detail_group("Anzeige")
         rect = self.native.display_bounds(guide.window) if self.native else layout._screen()

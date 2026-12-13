@@ -29,13 +29,14 @@ from poe2_market import MARKET_ICONS, MARKET_SEARCH_SCOPES, MARKET_TYPES, market
 from poe2_overlay_base import (
     ATLAS_SLOT_ART, BUILD_CLASS_ATTRIBUTES, BUILD_IMPORT_ACCENT, DANGER, GUIDE_BLUE, HUD_TABS, LOOKUP_MENU_AREAS,
     LOOKUP_SEARCH_FILTERS, LOOKUP_VISUALS, MUTED, PAGE_TAB_LIMIT, PageTab, SEARCH_BAR_SECTIONS, SETTINGS_TABS,
-    SUCCESS, SearchOrigin, area_clues, campaign_layout_id, zone_key,
+    SUCCESS, SearchOrigin, area_clues, campaign_index, campaign_layout_id, zone_key,
 )
 from poe2_overlay_controls import AttributeGradientButton, FlowRow, GuideSearchEntry
 from poe2_overlay_lookup import (
     AFFIX_TIPS, CATEGORIES, FAQ_TOPICS, GAME_SETTINGS_GUIDE, GEM_ATTRIBUTE_BADGES, PAGE_SIZE, QUERY_LIMIT,
     SHORTCUT_TOPICS, construct_catalog, editorial_entries, find_entries, game_settings_guide, lookup_alternate_title,
-    lookup_entries, lookup_favorite_path, lookup_kind, lookup_tag, make, published_terms, search_entries,
+    favorite_key, favorite_path, lookup_entries, lookup_favorite_path, lookup_kind, lookup_tag, make, published_terms,
+    search_entries,
     search_filter_selected, shortcut_entries, toggle_search_filter, warm_search_catalogue,
 )
 from poe2_overlay_theme_art import mix_color
@@ -1095,7 +1096,7 @@ class LookupViewMixin:
                                       lambda: webbrowser.open(url)).pack(anchor="w", pady=(4, 0))
             return
         if not self.lookup_query and self.lookup_category == "all":
-            self._render_lookup_home(parent, language)
+            self._render_lookup_home(parent, language, state, index)
             return
         if self.lookup_category == "constructs":
             overview = construct_catalog()
@@ -1121,9 +1122,7 @@ class LookupViewMixin:
                 return
 
         global_search = self.lookup_category == "all"
-        hotkeys = [(self.app.keys.get(action) or ("Off" if english else "Aus"), ui_text(label, language),
-                    (label, ui_text(label, "en"))) for action, (label, _) in HUD_HOTKEYS.items()
-                   if self.app._allows_hotkey(action)]
+        hotkeys = self._lookup_hotkeys(language)
         if global_search:
             entries = self._runbook_search_entries(state, index, hotkeys)
         elif self.lookup_category == "faq":
@@ -1257,10 +1256,19 @@ class LookupViewMixin:
                           lambda: webbrowser.open(wayfinder_tour_url(ident, language))).pack(
                               anchor="w", pady=(px(7), px(2)))
 
-    def _render_lookup_home(self, parent, language):
+    def _lookup_hotkeys(self, language):
+        english = language == "en"
+        return [(self.app.keys.get(action) or ("Off" if english else "Aus"), ui_text(label, language),
+                 (label, ui_text(label, "en"))) for action, (label, _) in HUD_HOTKEYS.items()
+                if self.app._allows_hotkey(action)]
+
+    def _render_lookup_home(self, parent, language, state=None, index=None):
         px = self.layout.px
         if self.lookup_category_available("wayfinder"):
             self._render_wayfinder_home(parent, language)
+        favorites = self.favorites_visible and bool(self.app.favorites)
+        if favorites:
+            self._render_favorites(parent, language, state, index)
         sections = (
             ("faq", self._faq_tiles),
             ("builds", self._build_tiles),
@@ -1271,7 +1279,7 @@ class LookupViewMixin:
                 continue
             label = display_label(CATEGORIES[category], language)
             header = tk.Frame(parent, bg=self.hud_bg)
-            header.pack(fill="x", pady=(px(5 if category == "faq" else 9), px(4)))
+            header.pack(fill="x", pady=(px(5 if category == "faq" and not favorites else 9), px(4)))
             heading = self.small_button(header, label, lambda category=category: self._set_lookup(category))
             heading.configure(anchor="w", bg=self.hud_bg, fg=self.theme.accent,
                               bd=0, padx=0, pady=px(2), highlightbackground=self.hud_bg,
@@ -1291,6 +1299,57 @@ class LookupViewMixin:
                 self._lookup_grid(parent, choices, shortcuts="beginner")
             else:
                 self._lookup_grid(parent, tiles(language), shortcuts=category, build_actions=category == "builds")
+
+    def _render_favorites(self, parent, language, state, index):
+        """The starred menus and entries, in the order they were starred (opt-in, Options › HUD & controls)."""
+        px = self.layout.px
+        header = tk.Frame(parent, bg=self.hud_bg)
+        header.pack(fill="x", pady=(px(5), px(4)))
+        tk.Label(header, text="Favorites" if language == "en" else "Favoriten", bg=self.hud_bg, fg=self.theme.accent,
+                 font=self.title_font(12, "bold"), pady=px(2)).pack(side="left")
+        tk.Frame(header, bg=self.theme.edge, height=px(1)).pack(side="left", fill="x", expand=True, padx=(px(7), 0))
+        for key, label in self.app.favorites.items():
+            label = str(label)
+            row, _ = self.lookup_row(parent, label, lambda key=key, label=label: self._open_favorite(key, label, state, index),
+                                     "star", self.theme.accent)
+            self.favorite_button(row, favorite_path(key), label).grid(row=0, column=2, sticky="e")
+
+    def _open_favorite(self, key, label, state=None, index=None):
+        def enter_lookup():
+            if self.guide_section != "lookup":
+                self.select_guide_section("lookup")
+
+        match favorite_path(key):
+            case ("menu", "lookup"):
+                self._lookup_home()
+            case ("menu", "notes"):
+                if not self.notes_open:
+                    self.toggle_notes(search_result=True)
+            case ("menu", section):
+                self._activate_hud_tab(section, search_result=True)
+            case ("atlas", "menu", tab):
+                self.open_atlas_tab(tab, from_lookup=True)
+            case ("lookup", category, *subcategory):
+                enter_lookup()
+                self._set_lookup(category, subcategory=subcategory[0] if subcategory else None)
+            case ("campaign", act, area):
+                self._show_lookup_area((act, area))
+            case ("market", category, _):
+                enter_lookup()
+                self._set_lookup("market", subcategory=category, market_query=label)
+            case ("builds", build) if any(row.get("id") == build for row in self.companion.available_builds()):
+                self.app.show_build_guide(build)
+            case _:
+                # Lexicon entries, bosses, tools, FAQ …: the search entry with the same favorite path
+                state = self.app.state if state is None else state
+                index = campaign_index(state.get("routeClues", ())) if index is None else index
+                entries = self._runbook_search_entries(state, index, self._lookup_hotkeys(self.app.language))
+                entry = next((entry for entry in entries if favorite_key(lookup_favorite_path(entry)) == key), None)
+                if entry is not None:
+                    enter_lookup()
+                    self._pick_lookup(entry)
+                else:
+                    self._set_lookup_query(label)
 
     def _render_faq_basics_links(self, parent, language):
         guide = game_settings_guide(language)

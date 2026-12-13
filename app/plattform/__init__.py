@@ -12,6 +12,10 @@ background see-through; the HUD then uses separate click-target and backdrop win
 Without a colour key the HUD keeps an opaque background, and the backend limits mouse
 input to the buttons through ``set_input_region``.
 
+``window_origin`` and ``place_window`` (with ``frame_origin`` and ``frame_offset``) need no backend
+object: KWin under Wayland frames X11 windows without reparenting them. A window with a title bar takes a
+position it writes back from ``window_origin`` and is placed through ``place_window``.
+
 Further platform specific spots outside this package:
 - ``server._steam_paths`` / ``server.find_client_log``: Steam and Proton locations of Client.txt.
 - ``server.GuideServer``: socket reuse differs between Windows and other systems.
@@ -245,6 +249,51 @@ def register_bundled_fonts(folder: Path) -> None:
         register_private_fonts(paths)
     except OSError as error:
         logging.warning("Mitgelieferte Schriften konnten nicht geladen werden: %s", error)
+
+
+def frame_offset(window) -> tuple[int, int]:
+    """(left, top) by which a mapped window lies inside a frame that Tk does not see.
+
+    KWin under Wayland frames X11 windows without reparenting them: Tk reports such a window below its
+    title bar, while geometry() places the frame. Subtract this from a read position before writing it
+    back. Windows, reparenting window managers and windows without a frame give (0, 0).
+    """
+    if not IS_LINUX:
+        return 0, 0
+    from plattform.linux import frame_offset as linux_frame_offset
+    return linux_frame_offset(window)
+
+
+def frame_origin(window) -> tuple[int, int] | None:
+    """Where geometry() would have to put a window that KWin frames without reparenting it, so that it
+    stays where it is; None for any other window. It comes from the X server, because right after a
+    request Tk still reports the requested position."""
+    if not IS_LINUX:
+        return None
+    from plattform.linux import frame_origin as linux_frame_origin
+    return linux_frame_origin(window)
+
+
+def window_origin(window) -> tuple[int, int]:
+    """The position to pass to geometry() so that a window with a title bar stays where it is.
+
+    Use it instead of winfo_x()/winfo_y() wherever a read position is written back. Outside KWin's
+    unreparented frames it is exactly (winfo_x(), winfo_y()).
+    """
+    return frame_origin(window) or (window.winfo_x(), window.winfo_y())
+
+
+def place_window(window, x, y, width=None, height=None) -> None:
+    """geometry() with a position, and with a size if given, for a window with a title bar.
+
+    KWin under Wayland answers a request twice, and Tk waits for the first answer only. A late second one
+    that arrives after the next geometry() but before Tk sends it puts the old position back in its place:
+    the window then stays where it was or, as it grows, lands at the bottom of the screen. On KWin's frames
+    the request therefore leaves at once; everywhere else this is geometry() alone.
+    """
+    window.geometry(f"+{x}+{y}" if width is None else f"{width}x{height}+{x}+{y}")
+    if frame_origin(window) is not None:
+        window.update_idletasks()
 
 
 def create_native_overlay() -> NativeOverlay | None:

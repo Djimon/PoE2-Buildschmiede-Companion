@@ -1,6 +1,6 @@
 """Compact market data from Buildschmiede's public market endpoint."""
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from decimal import Decimal, ROUND_HALF_UP
 from functools import lru_cache
 from hashlib import sha256
@@ -133,8 +133,6 @@ MARKET_UNITS = {
 }
 EXTRA_MARKET_UNITS = ("Chaos Orb", "Orb of Annulment")
 REFRESH_SECONDS = 3600
-HISTORY_SECONDS = 7 * 24 * REFRESH_SECONDS
-HISTORY_INTERVAL = 4 * REFRESH_SECONDS
 # Without any saved prices: five minutes between tries, spread by up to a minute per Runbook, so that many
 # Runbooks on a new league do not ask the website together while it has no data yet.
 EMPTY_RETRY_SECONDS = 300 + random.randrange(60)
@@ -217,6 +215,8 @@ def market_url(language, category, league):
 
 @dataclass(frozen=True)
 class MarketPricePoint:
+    """One price of the history (poe2_market_history) with the exchange rates of its price stand."""
+
     timestamp: int
     value: float
     unit: str
@@ -237,15 +237,10 @@ class MarketRow:
     variant: str = ""
     historical: bool = False
     icon: str = ""
-    history: tuple[MarketPricePoint, ...] = field(default=(), hash=False)
 
     def label(self, language):
         name = self.name_de if language == "de" else self.name
         return f"{name} · {self.variant}" if self.variant else name
-
-    def trend(self, unit):
-        return tuple((point.timestamp, quote) for point in self.history
-                     if (quote := point.quote(unit)) is not None)
 
 
 @dataclass(frozen=True)
@@ -277,6 +272,9 @@ class MarketSnapshot:
 class MarketState:
     snapshot: MarketSnapshot | None = None
     status: str = "unavailable"
+    # The website's price history of the snapshot's rows (poe2_market_history.MarketHistory), if any.
+    history: object = None
+    history_loading: bool = False
 
 
 def _refresh_due(checked, snapshot, now):
@@ -343,6 +341,19 @@ def validate_snapshot(data, *, expected_league="", category=""):
     snapshot = MarketSnapshot(league.strip(), timestamp, rate_time if rates_fresh else timestamp,
                               unit, rates, tuple(result), league_id)
     return _add_currency_rates(snapshot, snapshot) if category == "Currency" else snapshot
+
+
+def market_exchange_rates(snapshot, league):
+    """Value of each currency in the snapshot's unit by English name, for ordering prices in mixed currencies.
+
+    Empty unless the snapshot holds the currency prices of exactly this league."""
+    if snapshot is None or snapshot.league_id != league:
+        return {}
+    rates = {snapshot.unit: 1, **dict(snapshot.rates)}
+    for row in snapshot.rows:
+        if not row.variant and not row.historical and _number(row.value, 1e-12):
+            rates.setdefault(row.name, row.value)
+    return rates
 
 
 def _add_currency_rates(snapshot, currency):
@@ -548,7 +559,6 @@ class MarketStore:
     def __init__(self, directory):
         self.directory = Path(directory) / "website" / "market"
         self.lock = Lock()
-        self.history_lock = Lock()
         self.states = {}
         self.checked = {}
         self.pending = set()
@@ -557,6 +567,23 @@ class MarketStore:
         self.leagues_checked = None
         self.leagues_pending = False
         self.leagues_manual_checked = None
+        self._history = None
+
+    @property
+    def history(self):
+        if self._history is None:
+            # The history module imports this one, so it is imported here at first use.
+            from poe2_market_history import MarketHistoryStore
+            self._history = MarketHistoryStore(self)
+        return self._history
+
+    def get_history(self, category, snapshot, *, online, refresh=False):
+        """(history, loading) of the last 48 hours for the rows of a snapshot that this store holds."""
+        return self.history.get(category, snapshot, online=online, refresh=refresh)
+
+    def get_history_detail(self, category, league, ident, *, online):
+        """(history, loading) of one item over two weeks."""
+        return self.history.detail(category, league, ident, online=online)
 
     def search_entries(self, language, league):
         # A global search uses the league's already loaded quotes and the offline catalogue.
@@ -671,45 +698,6 @@ class MarketStore:
                 except OSError:
                     pass
 
-    def _attach_history(self, category, snapshot, previous):
-        league = sha256(snapshot.league_id.encode()).hexdigest()
-        path = self.directory / f"{category}-{league}-history.json"
-        cutoff = snapshot.timestamp - HISTORY_SECONDS
-        with self.history_lock:
-            _, stored, samples, _ = self._read(path, lambda payload: payload if isinstance(payload, list) else [])
-            samples = {sample[0]: sample for sample in samples or ()
-                       if isinstance(sample, list) and len(sample) == 4 and _timestamp(sample[0])
-                       and sample[0] >= cutoff and isinstance(sample[1], str) and sample[1] in MARKET_UNITS
-                       and isinstance(sample[2], dict) and isinstance(sample[3], dict)}
-            for source in (previous, snapshot):
-                if source is not None and source.league_id == snapshot.league_id and source.timestamp >= cutoff:
-                    prices = {row.id: row.value for row in source.rows if row.value is not None and not row.historical}
-                    if prices:
-                        samples[source.timestamp] = [source.timestamp, source.unit, dict(source.rates), prices]
-            ordered = sorted(samples.values(), key=lambda sample: sample[0])
-            if ordered:
-                # Four-hour samples plus the latest two retain the start of a new history at hourly resolution.
-                newest = ordered[-1][0]
-                buckets = {sample[0] // HISTORY_INTERVAL: sample for sample in ordered[:-2]
-                           if sample[0] >= newest - HISTORY_SECONDS}
-                ordered = [*buckets.values(), *ordered[-2:]]
-            if ordered and ordered != stored:
-                self._write(path, snapshot.timestamp, ordered, False)
-
-        by_item = {}
-        visible_ids = {row.id for row in snapshot.rows}
-        for timestamp, unit, stored_rates, prices in ordered:
-            if timestamp > snapshot.timestamp:
-                continue
-            rates = tuple((name, stored_rates[name]) for name in MARKET_UNITS
-                          if _number(stored_rates.get(name), 1e-12))
-            for ident in visible_ids & prices.keys():
-                amount = prices[ident]
-                if _number(amount):
-                    by_item.setdefault(ident, []).append(MarketPricePoint(timestamp, amount, unit, rates))
-        return replace(snapshot, rows=tuple(replace(row, history=tuple(by_item.get(row.id, ())))
-                                            for row in snapshot.rows))
-
     def _load_leagues(self, online, manual):
         path = self.directory / "leagues.json"
         checked, payload, catalogue, fallback = self._read(path, validate_leagues)
@@ -762,7 +750,6 @@ class MarketStore:
                     previous.snapshot.timestamp == snapshot.timestamp):
                 snapshot = previous.snapshot
             self.states[key] = MarketState(snapshot, "loading")
-        previous_snapshot = snapshot
         try:
             now = time()
             if online and (manual or _refresh_due(checked, snapshot, now)):
@@ -782,8 +769,6 @@ class MarketStore:
                 if payload is not None or snapshot is None:
                     self._write(path, checked, payload, fallback)
         finally:
-            if snapshot is not None:
-                snapshot = self._attach_history(category, snapshot, previous_snapshot)
             status = ("cached" if fallback else "ready") if snapshot is not None else "unavailable"
             with self.lock:
                 self.states[key] = MarketState(snapshot, status)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import tkinter as tk
 import webbrowser
 from datetime import datetime
@@ -14,6 +15,7 @@ from poe2_market import (
     MarketLeague, MarketState, format_price, market_active_league, market_art, market_league_matrix,
     market_league_options, market_rows, market_unit_art, market_url,
 )
+from poe2_market_history_ui import open_market_history, render_row_trend, row_series
 from poe2_overlay_controls import FlowRow
 from poe2_overlay_lookup import QUERY_LIMIT, catalogue_entries, lexicon_terms_and_items, search_text
 from poe2_overlay_theme_art import mix_color
@@ -67,7 +69,14 @@ class MarketViewMixin:
                 state = MarketState(None, status)
             elif observed.id != FALLBACK_LEAGUES[0].id:
                 league_options = market_league_options((observed,))
-        if ((state.status == "loading" or self.app.market.leagues_pending) and self.market_poll_job is None
+        if state.snapshot is not None:
+            # The website's price history of the last 48 hours; the list shows its prices without waiting for it.
+            history, history_loading = self.app.market.get_history(self.market_type, state.snapshot, online=online,
+                                                                   refresh=refresh)
+            if history is not None or history_loading:
+                state = replace(state, history=history, history_loading=history_loading)
+        if ((state.status == "loading" or state.history_loading or self.app.market.leagues_pending)
+                and self.market_poll_job is None
                 and self.window.winfo_ismapped() and not self.content_hidden):
             self.market_poll_job = self.window.after(80, self._poll_market)
         return state, league_options, "" if current else league_id
@@ -309,7 +318,7 @@ class MarketViewMixin:
             snapshot = next_state.snapshot
             if loading and snapshot is not None and snapshot.rate(self.market_unit) is not None:
                 cached = displayed is not None and displayed.status == "cached" and displayed.snapshot == snapshot
-                next_state = MarketState(snapshot, "cached" if cached else "ready")
+                next_state = replace(next_state, status="cached" if cached else "ready")
             if not force and next_state == (pending[1] if pending else displayed):
                 return False
             if pending is not None:
@@ -478,6 +487,11 @@ class MarketViewMixin:
         page = min(self.lookup_page, pages - 1)
         start = page * MARKET_PAGE_SIZE
         page_rows = rows[start:start + MARKET_PAGE_SIZE]
+        history = state.history
+        trends = {item.id: row_series(history, item.id, self.market_unit) for item in page_rows} if history else {}
+        # A graph column only when one row of the page has a line, then for every row so the prices stay aligned.
+        show_trends = any(len(series) >= 2 for series in trends.values())
+        trend_actions = []
         quotes = self._market_panel(parent) if page_rows else None
         lexicon_links = self.lookup_category_available("lexicon")
         if quotes is not None:
@@ -492,10 +506,16 @@ class MarketViewMixin:
                 self.favorite_button(row, ("market", self.market_type, item.id), label).pack(side="left")
             quote = snapshot.quote(item, self.market_unit) if snapshot else None
             price = format_price(quote, language, self.market_unit)
-            # The price closes the row on the right.
+            # The price closes the row on the right; the graph of the last 48 hours stands to the left of it.
             tk.Label(row, text=price, font=self.ui_font(10), bg=quotes.fill, fg=theme.text,
                      image=unit_image if quote is not None else "", compound="right", padx=px(2),
                      anchor="e").pack(side="right", padx=(px(4), px(1)))
+            if show_trends:
+                chart, hint = render_row_trend(
+                    self, row, item, trends.get(item.id, ()), quotes.fill, language,
+                    lambda item=item, quote=quote: self._open_market_history(item, quote, history))
+                if hint:
+                    trend_actions.append((chart, hint))
             artwork = tk.Label(row, bg=quotes.fill, bd=0)
             icon_size = self._icon_pixels(24)
             artwork.image = build_icon(artwork, market_art(item), icon_size)
@@ -512,6 +532,7 @@ class MarketViewMixin:
                                 anchor="w", justify="left", width=1)
                 name.pack(side="left", fill="x", expand=True)
                 name.bind("<Configure>", wrap_label)
+        parent.hover_actions = tuple(trend_actions)
         footer = FlowRow(parent, bg=self.hud_bg, gap=px(4))
         footer.pack(fill="x", pady=(px(4), 0))
         if page:
@@ -523,6 +544,14 @@ class MarketViewMixin:
         source = "On Buildschmiede ↗" if english else "Auf Buildschmiede ↗"
         self.small_button(footer, source, lambda: webbrowser.open(
             market_url(language, self.market_type, source_league)))
+
+    def _open_market_history(self, item, price, history):
+        """The detail window of an item's price history, beside the HUD at the height of the pointer."""
+        if self.app.locked_mouse_passthrough:
+            return None
+        league = history.league_id if history is not None else self.market_league
+        return open_market_history(self, item, self.market_type, league, self.market_unit, history, price,
+                                   anchor=self.window.winfo_pointerxy())
 
     def _market_name_link(self, row, label, item, fill):
         """The item name opens its lexicon entry: no marker, it turns gold and underlined under the pointer."""

@@ -423,6 +423,80 @@ def backdrop_icon(master, ref, size, background, *, strength=BACKDROP_STRENGTH):
         return None
 
 
+def _rgb(colour):
+    return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def socket_icon(master, ref, size, *, ring, hollow):
+    """A rune socket as the game draws it: a dark hollow in a metal ring, with the socketed art inside.
+
+    ref is the art of the rune, soul core or idol; "" draws an empty socket and None a filled one whose rune is
+    unknown. ring and hollow are "#rrggbb" colours. Edges are smoothed over 4 × 4 samples per pixel.
+    """
+    size = max(8, min(108, int(size)))
+    root = master._root()
+    cache = getattr(root, "_poe2_build_icon_cache", None)
+    if cache is None:
+        root._poe2_build_icon_cache = cache = OrderedDict()
+    entry = "socket", ref, size, ring, hollow
+    if entry in cache:
+        cache.move_to_end(entry)
+        return cache[entry]
+    art = None
+    inner = max(4, round(size * .72))
+    if ref:
+        read_pack, key = _source(ref)
+        if key:
+            try:
+                images = _pixels(key, read_pack)
+                source = next((k for k in images if k >= inner), max(images))
+                art = images[source] if source == inner else _resize(images[source], source, inner)
+            except (OSError, BadZipFile, KeyError, ValueError, struct.error):
+                art = None
+    metal, dark = _rgb(ring), _rgb(hollow)
+    centre, outer = size / 2, size / 2 - .25
+    rim = max(1.4, size * .1)
+    offset = (size - inner) // 2
+    pixels = bytearray(size * size * 4)
+    steps = (.125, .375, .625, .875)
+    for y in range(size):
+        for x in range(size):
+            disc = hole = 0
+            for sy in steps:
+                for sx in steps:
+                    distance = math.hypot(x + sx - centre, y + sy - centre)
+                    disc += distance <= outer
+                    hole += distance <= outer - rim
+            if not disc:
+                continue
+            # Metal lit from above, the hollow darker towards its rim.
+            light = 1.18 - .36 * (y + .5) / size
+            depth = math.hypot(x + .5 - centre, y + .5 - centre) / max(1, outer - rim)
+            shade = 1.0 - .35 * min(1, depth) ** 2
+            colour = [min(255, round(channel * light)) for channel in metal]
+            if hole:
+                inside = [round(channel * shade) for channel in dark]
+                if ref is None:
+                    # A filled socket whose rune is unknown glows faintly in the metal's colour.
+                    inside = [round(a * .7 + b * .3) for a, b in zip(inside, metal)]
+                elif art is not None and offset <= x < offset + inner and offset <= y < offset + inner:
+                    at = ((y - offset) * inner + x - offset) * 4
+                    cover = art[at + 3] / 255
+                    inside = [round(a * cover + b * (1 - cover)) for a, b in zip(art[at:at + 3], inside)]
+                weight = hole / 16
+                colour = [round(a * weight + b * (1 - weight)) for a, b in zip(inside, colour)]
+            at = (y * size + x) * 4
+            pixels[at:at + 4] = bytes((*colour, round(255 * disc / 16)))
+    try:
+        image = tk.PhotoImage(master=root, data=_png(pixels, size), format="png")
+    except tk.TclError:
+        return None
+    cache[entry] = image
+    if len(cache) > _CACHE_LIMIT:
+        cache.popitem(last=False)
+    return image
+
+
 def gem_icon(master, ref, size, *, empty=False):
     """Keep gems aligned with unambiguous line symbols for missing art or free sockets."""
     if ref and not empty:

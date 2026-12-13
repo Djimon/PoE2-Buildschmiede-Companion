@@ -84,8 +84,10 @@ def _gear_data():
 @lru_cache(maxsize=1)
 def _items():
     # Gear data names bases by the website's keys; where 1.0 gave a key's name to another base, the key wins.
+    # name10: the 1.0 name of a unique the website keys by its older name (tools/import_poe2db_uniques.py).
     return {**{key: row for row in catalogue()["items"]
-               for key in (row["name"], row.get("gameId"), row.get("currencyId")) if key}, **website_bases()}
+               for key in (row.get("name10"), row["name"], row.get("gameId"), row.get("currencyId")) if key},
+            **website_bases()}
 
 
 def _gear_aliases(names):
@@ -94,7 +96,7 @@ def _gear_aliases(names):
     for name in names:
         # name10: the 1.0 name of a base the website still keys by its 0.5 name (tools/import_client_items.py)
         for label in (name, _items().get(name, {}).get("de"), localized.get(name),
-                      _gear_data()["bases"].get(name, {}).get("name10")):
+                      _gear_data()["bases"].get(name, {}).get("name10"), _items().get(name, {}).get("name10")):
             if label:
                 matches[label.casefold()].add(name)
     return matches
@@ -152,8 +154,11 @@ def _canonical_unique(name, base):
 
 
 def copied_item_base(name, rarity):
-    """Resolve base names from the decorated titles used by the game clipboard."""
-    base = canonical_base(name)
+    """Resolve base names from the decorated titles used by the game clipboard.
+
+    The game and Path of Building write 1.0 names; where 1.0 gave a base the name another base had in 0.5 (Arcane
+    Raiment and Enlightened Robe swapped), the 1.0 name wins."""
+    base = game_base(name)
     if base in _gear_data()["bases"] or base in _items():
         return base
     if rarity == "normal":
@@ -244,8 +249,9 @@ def _parsed_source(gear, title, base, *, affix_rows=None):
     groups = defaultdict(list)
     canonical = canonical_base(base)
     base_record = _items().get(canonical, {})
+    # name10: the copied item names its base as 1.0 does (Belted Coat), the catalogue keys it by 0.5 (Mail Coat)
     headings = {title, gear.get("sourceName"), base, gear.get("base"), canonical, base_record.get("de"),
-                _gear_data()["deNames"].get(canonical)}
+                _gear_data()["deNames"].get(canonical), _gear_data()["bases"].get(canonical, {}).get("name10")}
     lines = [line.strip() for line in gear["sourceText"].splitlines()]
     variant = next((line.partition(":")[2].strip() for line in lines if line.lower().startswith("selected variant:")), "1")
     implicit = 0
@@ -329,6 +335,9 @@ def _catalogue_sections(gear, base, stats, *, unique=False):
 
 
 def _display_line(line, language):
+    if language == "de" and (kind := LINE_KIND.search(line)):
+        # "+12% to Cold Resistance (desecrated)": the line is translated, its kind stays for the card's colour.
+        return _display_line(line[:kind.start()], language) + kind.group(0)
     key, sep, tail = line.partition(": ")
     if sep and key in REQUIREMENTS:
         return f"{REQUIREMENTS[key][language != 'de']} {tail}"
@@ -370,7 +379,9 @@ def item_card(gear, language, *, show_targets=False):
         name = unique_name
     record = _items().get(unique_name or name) or _items().get(_str(ref.get("id"))) or {}
     source = _gear_data()
-    unique = source["uniques"].get(unique_name or record.get("name") or name, {})
+    # A unique the game renamed in 1.0 (Molten Tenet) is keyed by its older name (record name, see _items).
+    unique = (source["uniques"].get(unique_name or record.get("name") or name)
+              or (source["uniques"].get(record["name"], {}) if record.get("kind") == "unique" else {}))
     base_name = canonical_base(declared_base or unique.get("base") or _str(record.get("base"))
                                or _str(record.get("name")))
     base = source["bases"].get(base_name, {})
@@ -446,9 +457,13 @@ LINE_KIND = re.compile(r"\s*\((implicit|enchant|rune|desecrated|crafted|fracture
 MOD_BLOCKS = ("enchant", "implicit", "rune", "explicit")
 
 
-def render_item_card(parent, card, theme, *, px=lambda n: n, font=None, gear=None, language="en", app=None):
+def render_item_card(parent, card, theme, *, px=lambda n: n, font=None, gear=None, language="en", app=None,
+                     notes=None):
     """A read-only item card in the look of the website's tooltip: framed header in the rarity's art, centred
-    properties and requirements, mod blocks under thin gold rules, the item's actions as a footer."""
+    properties and requirements, mod blocks under thin gold rules, the item's actions as a footer.
+
+    notes maps a shown modifier line to a small caption above it, as the game's advanced view names tier and roll.
+    """
     from poe2_item_frame import CARD, ItemHeader, fontin_installed, game_family, separator
 
     frame = tk.Frame(parent, bg=CARD["window"], highlightthickness=px(1), highlightbackground=CARD["border"])
@@ -527,6 +542,8 @@ def render_item_card(parent, card, theme, *, px=lambda n: n, font=None, gear=Non
         if lines := blocks[key]:
             separator(body, px).pack(fill="x", pady=(px(3), px(1)))
             for kind, text in lines:
+                if note := (notes or {}).get(text):
+                    label(body, note, CARD["label"], 8).pack(fill="x", pady=(px(2), 0))
                 label(body, text, colors.get(kind, CARD["mod"])).pack(fill="x")
     if lines := sections.get("status"):
         separator(body, px, share=.58).pack(fill="x", pady=(px(3), px(1)))

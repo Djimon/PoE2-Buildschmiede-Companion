@@ -19,6 +19,9 @@ def arc(x, y, radius, start, end, steps=14):
 
 
 SHAPES = {
+    # Five-pointed star for the favourites list
+    "star": (tuple((12 + (9.5 if i % 2 == 0 else 3.9) * cos(radians(-90 + 36 * i)),
+                    12.8 + (9.5 if i % 2 == 0 else 3.9) * sin(radians(-90 + 36 * i))) for i in range(11)),),
     "inventory": (((5, 7), (12, 3), (19, 7), (19, 17), (12, 21), (5, 17), (5, 7)),
                   ((5, 7), (12, 11), (19, 7)), ((12, 11), (12, 21))),
     "gem": (((3, 9), (8, 4), (16, 4), (21, 9), (12, 21), (3, 9)),

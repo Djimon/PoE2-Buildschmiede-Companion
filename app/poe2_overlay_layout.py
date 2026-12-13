@@ -10,6 +10,7 @@ from pathlib import Path
 from tkinter import TclError
 from tkinter import font as tkfont
 from poe2_files import replace_file
+from plattform import frame_origin, place_window
 
 
 HUD_SIZE = (432, 368)
@@ -191,9 +192,11 @@ class OverlayLayout:
         width, height = self.window.winfo_width(), self.window.winfo_height()
         if min(width, height) <= 1:
             return False
-        # X11 winfo_x/y can include the client offset inside the WM's frame.
+        # X11 winfo_x/y can include the client offset inside the WM's frame. KWin under Wayland frames the
+        # window without reparenting it, so Tk reports it below the title bar; frame_origin knows the frame.
         position = ABSOLUTE_WINDOW_GEOMETRY.fullmatch(self.window.wm_geometry())
-        x, y = map(int, position.groups()) if position else (self.window.winfo_x(), self.window.winfo_y())
+        x, y = frame_origin(self.window) or (map(int, position.groups()) if position else
+                                             (self.window.winfo_x(), self.window.winfo_y()))
         bounds = x, y, width, height
         if bounds == self._desktop_geometry:
             return False
@@ -362,7 +365,7 @@ class OverlayLayout:
             self.y = min(max(y, top), bottom - self.height)
             self._desktop_geometry = self.x, self.y, self.width, self.height
             # An initial "+" makes signed coordinates absolute rather than right/bottom-relative.
-            self.window.geometry(f"{self.width}x{self.height}+{self.x}+{self.y}")
+            place_window(self.window, self.x, self.y, self.width, self.height)
             return
         if self.top_bar:
             work = self._top_bar_work_area()

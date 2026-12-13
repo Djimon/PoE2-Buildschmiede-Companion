@@ -233,9 +233,10 @@ class SpeedrunHUD:
     def show(self):
         if not self.visible:
             self.visible = True
+            # X11 drops -alpha while a new toplevel has no wrapper yet; the first idle pass creates it.
+            self.window.update_idletasks()
             if not self.app.color_key:
                 self.apply_opacity()
-            self.window.update_idletasks()
             self.layout.restore()
             self.window.deiconify()
             self._sync_click_mode()

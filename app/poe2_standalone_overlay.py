@@ -14,7 +14,6 @@ import tkinter as tk
 from tkinter import filedialog, font as tkfont, messagebox, ttk
 import webbrowser
 from threading import Lock, Thread
-from urllib.parse import quote
 from weakref import WeakSet
 
 import poe2_hud_stream as hud_stream
@@ -41,7 +40,7 @@ from poe2_overlay_controls import (
 )
 from poe2_overlay_layout import HUD_MIN_SIZE, HUD_SIZE, OverlayLayout
 from poe2_overlay_lookup import (
-    AFFIX_TIPS, CATEGORIES, editorial_entries, faq_entry, lineage_support_entries, make, published_terms,
+    AFFIX_TIPS, CATEGORIES, editorial_entries, faq_entry, favorite_key, lineage_support_entries, make, published_terms,
 )
 from poe2_overlay_theme_art import (
     BUILD_TOPIC_ACCENTS, CLASSIC, CHRISTMAS_MOTIF, mix_color, paint_christmas_ornaments, paint_header, paint_rule,
@@ -65,7 +64,8 @@ from poe2_hotkeys import (HIDEOUT_ACTION, HUD_HOTKEYS, ITEM_CHECK_ACTION, ITEM_C
 from poe2_website_content import WebsiteContent, merge_builds
 from poe2_term_tooltip import TermTooltips
 from poe2_term_links import link_index, link_spans
-from plattform import IS_WINDOWS, create_native_overlay, register_bundled_fonts, send_command, set_app_id
+from plattform import (IS_WINDOWS, create_native_overlay, frame_offset, frame_origin, place_window,
+                       register_bundled_fonts, send_command, set_app_id, window_origin)
 from poe2_files import replace_file
 
 
@@ -93,7 +93,10 @@ from poe2_overlay_base import (
 
 
 class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
-    favorites_visible = False
+    @property
+    def favorites_visible(self):
+        # Opt-in under Options › HUD & controls (StandaloneOverlay.favorites_enabled)
+        return getattr(self.app, "favorites_enabled", False) is True
 
     def __init__(self, app, *, welcome_sample=None):
         self.welcome_sample = welcome_sample
@@ -436,7 +439,7 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
         return button
 
     def update_favorite_button(self, button, path, label):
-        key = "/".join(quote(str(part), safe="") for part in path)
+        key = favorite_key(path)
         button.favorite_key, button.favorite_label = key, label
         theme = self.theme
         pinned = key in self.app.favorites
@@ -463,6 +466,26 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
             self.flash("Added to favorites" if pinned else "Removed from favorites")
         else:
             self.flash("Als Favorit gespeichert" if pinned else "Favorit entfernt")
+
+    def sync_favorite_controls(self):
+        """Add or remove the stars of the fixed controls after the favorites option changed."""
+        visible = self.favorites_visible
+        for name, parent, path, label in (("lookup_favorite", self.lookup_bar, ("menu", "lookup"), "Nachschlagen"),
+                                          ("notes_favorite", self.header, ("menu", "notes"), "Notizen"),
+                                          ("atlas_favorite", self.atlas_controls, ("menu", "endgame"), "Endgame")):
+            button = getattr(self, name)
+            if visible and button is None:
+                button = self.favorite_button(parent, path, label)
+                if name == "lookup_favorite":
+                    button.grid(row=0, column=4, sticky="e")
+                setattr(self, name, button)
+            elif not visible and button is not None:
+                button.destroy()
+                setattr(self, name, None)
+        self.lookup_bar_style = None
+        self.atlas_controls.reflow()
+        self._draw_header()
+        self.refresh_guide()
 
     def _favorite_heading(self, parent, path, label, *, with_content=False):
         if not (with_content or self.favorites_visible):
@@ -3396,7 +3419,8 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
                               # The Blueprint planner's tile shows from this level on.
                               self.allows("experimental"),
                               # The vertical HUD lays its tiles out in more columns.
-                              self.vertical_hud)
+                              self.vertical_hud,
+                              self.favorites_visible and tuple(self.app.favorites.items()))
             reuse_home = home and cached_home is not None and cached_home[0] == home_style
             if reuse_home:
                 self.route_rows = cached_home[1]
@@ -4207,6 +4231,10 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         return self.prefs.get("hud_icon_labels") is True
 
     @property
+    def favorites_enabled(self):
+        return self.prefs.get("favorites_enabled") is True
+
+    @property
     def vertical_hud_active(self):
         return self.hud_layout == "top_bar" and not self.second_monitor_mode
 
@@ -4439,7 +4467,8 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         if self.companion_update_busy:
             if manual:
                 self.inform(title, "An update operation is already running." if english else
-                            "Die Updateprüfung oder der Download läuft bereits.", parent=self.settings)
+                            "Die Updateprüfung oder der Download läuft bereits.",
+                            parent=self._companion_dialog_parent())
             return
 
         def check():
@@ -4474,7 +4503,7 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
             if not release:
                 if manual:
                     self.inform(title, "No newer release is available." if english else
-                                "Kein neuer freigegebener Build verfügbar.", parent=self.settings)
+                                "Kein neuer freigegebener Build verfügbar.", parent=self._companion_dialog_parent())
                 return
             if setup is None:
                 self._offer_companion_download(title, release)
@@ -4491,12 +4520,18 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
     def _companion_update_parent(self):
         if self.settings_open() and self.settings.winfo_viewable():
             return self.settings
+        # Asked in the Runbook window: the answer over it. Beside the HUD it would share the Runbook window's place,
+        # and KWin keeps the active window in front of a new one that is not its own. Minimised in the taskbar
+        # (Windows), the Runbook window would hide a prompt that belongs to it.
+        if self.runbook_panel is not None and self.root.state() == "normal" and self.root.winfo_viewable():
+            return self.root
         if self.current.window.winfo_viewable():
             return self.current.window
         return self.root
 
     def _companion_dialog_parent(self):
-        """Window of the next update prompt: Options while they are open, else the HUD."""
+        """Window of the next update prompt: Options while they are open, the Runbook window while it shows,
+        else the HUD."""
         return self._companion_update_parent()
 
     # Prompts --------------------------------------------------------------------------------------------------
@@ -4540,7 +4575,7 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         width, _height, x, y = ((int(value) for value in match.groups()) if match else
                                 (prompt.winfo_reqwidth(), 0, prompt.winfo_rootx(), prompt.winfo_rooty()))
         width, height = max(width, prompt.winfo_reqwidth()), prompt.winfo_reqheight()
-        x, y = at or (x, y)
+        x, y = at or frame_origin(prompt) or (x, y)
         rect = (window.winfo_rootx(), window.winfo_rooty(), window.winfo_rootx() + window.winfo_width(),
                 window.winfo_rooty() + window.winfo_height())
         area = None
@@ -4551,8 +4586,10 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
                 area = None
         area = area or (0, 0, prompt.winfo_screenwidth(), prompt.winfo_screenheight())
         # The position names the outer frame; its border and title bar count towards the room it needs.
-        border = max(0, prompt.winfo_rootx() - prompt.winfo_x())
-        outer = (width + 2 * border, height + max(0, prompt.winfo_rooty() - prompt.winfo_y()) + border)
+        # KWin under Wayland draws its frame around the window without Tk seeing it.
+        frame_left, frame_top = frame_offset(prompt)
+        border = max(0, prompt.winfo_rootx() - prompt.winfo_x(), frame_left)
+        outer = (width + 2 * border, height + max(0, prompt.winfo_rooty() - prompt.winfo_y(), frame_top) + border)
         hud = self.current.window
         if at is None and window is hud and hud.winfo_viewable():
             x, y = dialog_beside(area, rect, outer, (x, y))
@@ -4563,10 +4600,10 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
             y = area[1] + max(0, (area[3] - area[1] - outer[1]) // 2)
         x = max(area[0], min(x, area[2] - outer[0]))
         y = max(area[1], min(y, area[3] - outer[1]))
-        prompt.geometry(f"{width}x{height}+{x}+{y}")
+        place_window(prompt, x, y, width, height)
         if centred:
             # KWin places a window it has just mapped itself and drops a move made in the same moment.
-            prompt.after(150, lambda: prompt.winfo_exists() and prompt.geometry(f"+{x}+{y}"))
+            prompt.after(150, lambda: prompt.winfo_exists() and place_window(prompt, x, y))
 
     def ask(self, title, message, *, parent=None, accept=None, cancel=None, danger=False, warning=False,
             safe_default=False):
@@ -4890,8 +4927,26 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         site.bind("<Enter>", lambda _: site.configure(fg=colors.accent))
         site.bind("<Leave>", lambda _: site.configure(fg=colors.muted))
         root.update_idletasks()
+        self._fit_runbook_window()
         if root.winfo_ismapped():
             looks.dress(root, caption=colors.bar)
+
+    def _fit_runbook_window(self):
+        """At least as large as its content, where it stands. Its size is fixed once it has been placed, and Windows
+        restores a window that was minimised before it ever showed at Tk's empty 200 × 200: a click on the
+        taskbar button brought back a window too small to read. A new language or font needs more room, too."""
+        root = self.root
+        if self.runbook_panel is None or not root.winfo_exists():
+            return
+        root.update_idletasks()
+        width, height = root.winfo_reqwidth(), root.winfo_reqheight()
+        if not root.winfo_ismapped():
+            root.geometry(f"{width}x{height}")
+            return
+        if root.winfo_width() >= width and root.winfo_height() >= height:
+            return
+        # Under KWin even a size alone moves a framed window down by its title bar: the frame's place goes along.
+        place_window(root, *window_origin(root), max(width, root.winfo_width()), max(height, root.winfo_height()))
 
     def _runbook_actions(self):
         """The Runbook window's and the tray menu's actions; quit stands apart, in red."""
@@ -4914,6 +4969,8 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         if event.widget is self.root:
             self.root.attributes("-topmost", True)
             self.root.lift()
+            # Restored by the taskbar button without show_runbook_window: its size once the restore has settled.
+            self.root.after_idle(self._fit_runbook_window)
 
     def show_runbook_window(self):
         """The Runbook window in front, beside the HUD."""
@@ -5682,7 +5739,7 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         kind, value = source
         first = None
         try:
-            for plan in (import_plans(value) if kind == "file" else import_text(value)):
+            for plan in self.with_planner_gems(import_plans(value) if kind == "file" else import_text(value)):
                 key = next((key for key, saved in self.build_import_store.plans.items() if saved == plan), None)
                 if key is None:
                     key = self.build_import_store.save(plan, origin="imported")
@@ -5693,6 +5750,22 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
                         parent=self.current.window)
         if first:
             self.show_build_guide(first)
+
+    def with_planner_gems(self, plans):
+        """A PoB2 code without gems, as poe.ninja exports its characters, takes them from a Build Planner file."""
+        from poe2_build_interchange import PLANNER_GEMS_PROMPT, needs_planner_gems, planner_gems
+
+        if not needs_planner_gems(plans):
+            return plans
+        english = self.language == "en"
+        title, message, accept, dialog = PLANNER_GEMS_PROMPT["en" if english else "de"]
+        parent = self.current.window
+        if self.show_prompt(title, message, parent=parent, accept=accept,
+                            cancel="Cancel" if english else "Abbrechen").result is not True:
+            return plans
+        path = filedialog.askopenfilename(parent=parent, title=dialog, filetypes=[
+            ("Build Planner", "*.build *.zip"), ("All files" if english else "Alle Dateien", "*")])
+        return [planner_gems(plans[0], path)] if path else plans
 
     def ask_build_source(self):
         """("code", text) for a pasted Blueprint code, short link or PoB2 code, ("file", path) for a build file."""
@@ -6321,6 +6394,11 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         guide._draw_header()
         guide.refresh_guide()
 
+    def set_favorites_enabled(self, enabled):
+        """Stars and the favorites list stay off unless chosen; saved favorites survive either way."""
+        self.save_preferences(favorites_enabled=enabled)
+        self.current.sync_favorite_controls()
+
     def set_hud_icon_labels(self, enabled):
         self.save_preferences(hud_icon_labels=enabled)
         self.current._style_tabs()
@@ -6403,7 +6481,8 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
                               campaign_book=False, focus_detail_checklist=False,
                               checklist_fold_completed=True, checklist_hide_completed=False,
                               hidden_hud_tabs=[], hidden_search_bars=[], shown_vertical_search_bars=[],
-                              hidden_hud_quick=[], hud_quick_visible=True, hud_icon_labels=False)
+                              hidden_hud_quick=[], hud_quick_visible=True, hud_icon_labels=False,
+                              favorites_enabled=False)
         self._sync_profile_theme()
         self.language, self.checklist_enabled, self.auto_boss, self.timer_visible = "hybrid", True, True, False
         self.speedrun_details_open = False

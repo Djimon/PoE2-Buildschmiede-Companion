@@ -1,0 +1,146 @@
+"""Which modifiers a buyer most likely compares when pricing an item.
+
+A matrix of modifier themes by item class rates each theme: 3 the class is bought for it, 2 it adds value,
+1 filler, 0 no trade value. A rolled modifier scores the square of its weight times the quality of its tier, so
+the theme counts more than the tier. The item check starts with the few best scoring modifiers checked; the
+others stay listed for the user to add.
+"""
+
+import re
+from functools import lru_cache
+
+# Theme of an English trade text; the first pattern that matches decides.
+THEMES = (
+    ("light", r"light radius"),
+    ("requirements", r"attribute requirements"),
+    ("leech", r"\bleech"),
+    ("on_kill", r"per enemy killed|on kill|when you kill"),
+    ("skill_levels", r"level of all\b.*\bskills"),
+    ("spirit", r"\bspirit\b"),
+    ("movement", r"movement speed"),
+    ("elemental", r"penetrat|as extra (?:fire|cold|lightning)"),
+    ("resistance", r"\bresistances?\b"),
+    ("life", r"maximum life\b"),
+    ("mana", r"maximum mana\b"),
+    ("regen", r"regenerat|recharge|recovery|recoup"),
+    ("energy_shield", r"energy shield"),
+    ("defence", r"\barmour\b|\bevasion\b|deflect"),
+    ("block", r"\bblock\b"),
+    ("attack_speed", r"attack speed"),
+    ("cast_speed", r"cast speed"),
+    ("crit", r"critical"),
+    ("minion", r"\bminions?\b|\ballies\b|companion"),
+    ("spell", r"\bspells?\b"),
+    ("physical", r"physical damage"),
+    ("elemental", r"\b(?:fire|cold|lightning|elemental) damage"),
+    ("chaos", r"chaos damage"),
+    ("projectile", r"projectile|\barrows?\b|\bbolts?\b"),
+    ("accuracy", r"accuracy"),
+    ("attributes", r"\b(?:strength|dexterity|intelligence|all attributes)\b"),
+    ("rarity", r"rarity of items"),
+    ("flask", r"\bflasks?\b|\bcharms?\b"),
+    ("ailment", r"stun|freeze|chill|ignite|shock|bleed|poison|ailment"),
+    ("thorns", r"\bthorns\b"),
+)
+_THEMES = tuple((key, re.compile(pattern, re.I)) for key, pattern in THEMES)
+
+# Item classes by Trade category.
+CLASSES = {
+    **{f"weapon.{kind}": "weapon" for kind in ("bow", "crossbow", "claw", "dagger", "spear", "flail", "talisman",
+                                                "warstaff", "onesword", "oneaxe", "onemace", "twosword", "twoaxe",
+                                                "twomace")},
+    "weapon.wand": "caster", "weapon.staff": "caster", "weapon.sceptre": "sceptre", "armour.focus": "focus",
+    "armour.chest": "chest", "armour.helmet": "helmet", "armour.gloves": "gloves", "armour.boots": "boots",
+    "armour.shield": "shield", "armour.buckler": "shield", "armour.quiver": "quiver",
+    "accessory.ring": "ring", "accessory.amulet": "amulet", "accessory.belt": "belt", "jewel": "jewel",
+    "flask.life": "flask", "flask.mana": "flask", "flask.charm": "flask",
+}
+_DEFENCES = {"life": 3, "energy_shield": 3, "defence": 3, "resistance": 3, "attributes": 2, "mana": 1, "regen": 1,
+             "rarity": 1, "ailment": 1, "thorns": 1}
+MATRIX = {
+    "weapon": {"physical": 3, "elemental": 3, "chaos": 2, "attack_speed": 3, "crit": 3, "skill_levels": 3,
+               "projectile": 2, "accuracy": 1, "attributes": 1, "leech": 1, "on_kill": 1, "ailment": 1},
+    "caster": {"skill_levels": 3, "spell": 3, "elemental": 3, "chaos": 3, "cast_speed": 3, "crit": 2, "mana": 2,
+               "minion": 2, "energy_shield": 1, "regen": 1, "attributes": 1, "on_kill": 1},
+    "sceptre": {"spirit": 3, "minion": 3, "skill_levels": 3, "spell": 2, "elemental": 2, "chaos": 2, "mana": 1,
+                "attributes": 1, "regen": 1},
+    "focus": {"energy_shield": 3, "skill_levels": 3, "spell": 3, "cast_speed": 3, "crit": 2, "mana": 2,
+              "resistance": 2, "elemental": 2, "chaos": 2, "regen": 1, "attributes": 1},
+    "chest": {**_DEFENCES, "spirit": 3},
+    "helmet": {**_DEFENCES, "skill_levels": 3, "crit": 2, "mana": 2, "rarity": 2, "accuracy": 1},
+    "gloves": {**_DEFENCES, "attack_speed": 3, "skill_levels": 3, "crit": 2, "physical": 2, "elemental": 2,
+               "rarity": 2, "accuracy": 1, "leech": 1, "on_kill": 1},
+    "boots": {**_DEFENCES, "movement": 3, "rarity": 2},
+    "shield": {**_DEFENCES, "block": 3, "skill_levels": 2},
+    "quiver": {"projectile": 3, "physical": 3, "elemental": 3, "attack_speed": 3, "crit": 3, "skill_levels": 3,
+               "accuracy": 2, "life": 2, "attributes": 1},
+    "ring": {"life": 3, "resistance": 3, "attributes": 2, "elemental": 2, "physical": 2, "chaos": 2,
+             "attack_speed": 2, "cast_speed": 2, "crit": 2, "mana": 2, "energy_shield": 2, "rarity": 2,
+             "accuracy": 1, "regen": 1, "leech": 1, "on_kill": 1},
+    "amulet": {"skill_levels": 3, "spirit": 3, "life": 3, "resistance": 3, "energy_shield": 2, "crit": 2,
+               "cast_speed": 2, "attributes": 2, "mana": 2, "rarity": 2, "regen": 1, "defence": 2},
+    "belt": {"life": 3, "resistance": 3, "defence": 2, "flask": 2, "attributes": 2, "mana": 1, "regen": 1,
+             "rarity": 1, "ailment": 1},
+    "jewel": {"life": 2, "energy_shield": 2, "crit": 2, "attack_speed": 2, "cast_speed": 2, "physical": 2,
+              "elemental": 2, "chaos": 2, "spell": 2, "minion": 2, "skill_levels": 2},
+}
+# No class trades on these.
+WORTHLESS = frozenset({"light", "requirements"})
+# Tier 1 is the best roll of a family; lower tiers are worth less to compare.
+TIER_QUALITY = {1: 1.0, 2: .9, 3: .8, 4: .7, 5: .55, 6: .45, 7: .35}
+UNRANKED_QUALITY = .6
+# A modifier is checked from this score on; weight 3 needs tier 6 or better, weight 2 tier 3 or better.
+CHECK_SCORE = 3.2
+CHECK_LIMIT = 4
+EXPLICIT_GROUPS = frozenset({"explicit", "desecrated", "fractured", "crafted", "mutated"})
+
+
+@lru_cache(maxsize=4096)
+def theme(english):
+    """Theme key of an English modifier or trade text, "other" if no theme fits."""
+    return next((key for key, pattern in _THEMES if pattern.search(english or "")), "other")
+
+
+def interest(category, english):
+    """Weight 0 to 3 of a modifier for buyers of the Trade category."""
+    key = theme(english)
+    if key in WORTHLESS:
+        return 0
+    return MATRIX.get(CLASSES.get(category, ""), {}).get(key, 1)
+
+
+def desirable(category, english):
+    return interest(category, english) >= 3
+
+
+def tier_quality(tier):
+    if type(tier) is int:
+        return TIER_QUALITY.get(tier, .25) if tier > 0 else UNRANKED_QUALITY
+    return UNRANKED_QUALITY
+
+
+def preselected(category, rows):
+    """Filter ids to check first. rows: (filter id, English text, Trade group, section, tier) of the item.
+
+    Base implicits, enchantments and runes stay unchecked: every item of the base or any socket can have them.
+    The best modifier of each main theme goes first, so a second energy shield line does not crowd out life.
+    At least one modifier is checked when the item has any explicit one worth something.
+    """
+    scored = []
+    for ident, english, group, section, tier in rows:
+        if not (group in EXPLICIT_GROUPS or group == "implicit" and tier == "corrupted"):
+            continue
+        weight = interest(category, english)
+        if weight:
+            scored.append((round(weight * weight * tier_quality(tier), 3), weight, theme(english), ident))
+    scored.sort(key=lambda row: (-row[0], -row[1]))
+    worth = [row for row in scored if row[0] >= CHECK_SCORE]
+    themes, chosen = set(), []
+    for row in worth:
+        if row[1] == 3 and row[2] not in themes:
+            themes.add(row[2])
+            chosen.append(row[3])
+    chosen += [row[3] for row in worth if row[3] not in chosen]
+    if not chosen and scored:
+        chosen = [scored[0][3]]
+    return frozenset(chosen[:CHECK_LIMIT])

@@ -3238,9 +3238,9 @@
     }
    },
    "Mageblood": {
-    "game": "sha256:2b307749fbf4dd53",
+    "game": "sha256:553c074157c9c16c",
     "patch": "0.5.5f",
-    "checked": "2026-12-08",
+    "checked": "2026-12-13",
     "terms": {
      "de": [
       "modifier.movement_speed",
