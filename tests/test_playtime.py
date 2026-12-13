@@ -452,5 +452,47 @@ class PlaytimeTest(unittest.TestCase):
         self.assertEqual(char.played, 300 + 180)
 
 
+    def test_version_1_0_achievements_and_bonuses_the_log_does_not_name(self):
+        # As in a 1.0 log: the client's version at the start, Steam achievements (each line twice), no bonus lines.
+        tracker = log(("19:00:00", "OPEN"), ("19:00:00", "[HTTP2] User agent: PoE poe2_production/tags/1.0.0 Windows x64"),
+                      *enter("19:00:00", 1, "G1_1", "The Riverbank"), ("19:01:00", ": Anna (Witch) is now level 2"),
+                      *enter("19:10:00", 8, "G1_12", "Freythorn"),
+                      ("19:12:00", "Achivement stored: FRGemSkull1"), ("19:12:00", "Achivement stored: FRGemSkull1"),
+                      *enter("19:20:00", 15, "G1_15", "Ogham Manor"),
+                      ("19:30:00", "Achivement stored: FRAct1Complete"), ("19:30:00", "Achivement stored: FRAct1Complete"),
+                      *enter("19:40:00", 16, "G1_town", "Clearfell Encampment"),
+                      *enter("19:50:00", 16, "G2_1", "Vastiri Outskirts"),
+                      *enter("20:00:00", 28, "G2_13", "Trial of the Sekhemas"),
+                      ("20:05:00", "Achivement stored: FRAscend1"), ("20:05:00", "Achivement stored: FRAscend1"),
+                      ("20:20:00", ": Anna (Infernalist) is now level 29"),
+                      *enter("20:30:00", 38, "G3_10", "Trial of Chaos"), ("20:35:00", "Achivement stored: FRAscend2"))
+        char = tracker.characters["Anna"]
+        kinds = {kind: (ts, text) for ts, kind, text in char.milestones}
+        self.assertEqual(kinds["done:act1"], (at("19:30:00"), "Akt 1 abgeschlossen"))   # not only on entering act 2
+        self.assertEqual(kinds["ascend"], (at("20:05:00"), "Aufstieg: Witch → Infernalist (Level 2)"))
+        self.assertEqual(kinds["ascend2"], (at("20:35:00"), "2. Aufstieg (Level 29)"))
+        self.assertEqual(len([m for m in char.milestones if m[1] == "ascend"]), 1)
+        self.assertEqual([(ts, text) for ts, kind, text in char.milestones if kind == "bonus"],
+                         [(at("19:12:00"), "+30 to Maximum Spirit")])                 # once, the Gembloom Skull
+        self.assertTrue({"The Riverbank", "Freythorn", "Ogham Manor"} <= char.unlogged)
+        self.assertEqual(merged([tracker])["Anna"].unlogged, char.unlogged)
+
+    def test_before_1_0_the_log_names_the_bonuses(self):
+        tracker = log(("19:00:00", "OPEN"), ("19:00:00", "[HTTP2] User agent: PoE poe2_production/tags/0.5.5h Windows x64"),
+                      *enter("19:00:00", 1, "G1_1", "The Riverbank"), ("19:01:00", ": Anna (Witch) is now level 2"))
+        self.assertEqual(tracker.characters["Anna"].unlogged, set())
+        tracker = log(("19:00:00", "OPEN"), ("19:00:00", "[HTTP2] User agent: PoE poe2_production/tags/4.5.5 Windows x64"),
+                      *enter("19:00:00", 1, "G1_1", "The Riverbank"), ("19:01:00", ": Anna (Witch) is now level 2"))
+        self.assertEqual(tracker.characters["Anna"].unlogged, set())                    # the old numbering (0.4)
+
+    def test_without_achievements_the_area_change_decides_as_before(self):
+        tracker = log(("19:00:00", "OPEN"), *enter("19:00:00", 1, "G1_1", "The Riverbank"),
+                      ("19:01:00", ": Anna (Witch) is now level 2"), *enter("19:50:00", 16, "G2_1", "Vastiri Outskirts"),
+                      ("20:20:00", ": Anna (Infernalist) is now level 29"))
+        kinds = {kind: (ts, text) for ts, kind, text in tracker.characters["Anna"].milestones}
+        self.assertEqual(kinds["done:act1"][0], at("19:50:00"))
+        self.assertEqual(kinds["ascend"], (at("20:20:00"), "Aufstieg: Witch → Infernalist (Level 29)"))
+
+
 if __name__ == "__main__":
     unittest.main()

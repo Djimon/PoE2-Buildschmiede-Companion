@@ -56,6 +56,16 @@ class CampaignBonusesTest(unittest.TestCase):
         self.assertNotIn("Clearfell", areas)                       # Head of the Winter Wolf
         self.assertEqual(len([e for e in result["missing"] if e["kind"] == "weapon_set"]), 11)
 
+    def test_a_bonus_of_an_area_entered_on_1_0_is_unknown_not_missing(self):
+        from poe2_bonus_items import campaign_bonuses
+        char = self.character([(10, "Clearfell"), (20, "Freythorn")], [(21, "+30 to Maximum Spirit")])
+        char.unlogged = {"Clearfell", "Freythorn"}                 # 1.0 logs no bonuses, only the Spirit skulls
+        result = campaign_bonuses(char)
+        self.assertEqual(result["bonuses"], 1)
+        clearfell = next(entry for entry in result["missing"] if entry["area"] == "Clearfell")
+        self.assertEqual((clearfell["reached"], clearfell["unlogged"]), (False, True))
+        self.assertNotIn("Freythorn", [entry["area"] for entry in result["missing"] if entry["kind"] == "bonus"])
+
     def test_endgame_points_do_not_count(self):
         from poe2_bonus_items import campaign_bonuses
         char = self.character([(10, "Clearfell")], [(50, "+1 Weapon Set Passive Skill Point")],

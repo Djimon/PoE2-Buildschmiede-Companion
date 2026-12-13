@@ -382,8 +382,8 @@ class PlaytimeWindow(ToolWindow):
         StatBlock(parent, self.style, short(active + passive), "Gesamtzeit",
                   parts=[(f"⚔ {short(active)} aktiv", ACTIVE), (f"⌂ {short(passive)} passiv", PASSIVE)]).pack(
             anchor="w")
-        campaign = [m for m in char.milestones if m[1] in ("created", "ascend")
-                    or m[1].startswith(("done:", "level")) and not m[1].startswith("done:endgame")]
+        campaign = [m for m in char.milestones if m[1] == "created" or m[1].startswith(("ascend", "done:", "level"))
+                    and not m[1].startswith("done:endgame")]
         self._milestones(parent, char, campaign, "Meilensteine")
 
     def _campaign_bonuses(self, parent, char):
@@ -407,11 +407,13 @@ class PlaytimeWindow(ToolWindow):
             missed = [entry for entry in result["missing"] if entry["reached"]]
             unknown = [entry for entry in result["missing"] if not entry["reached"]]
             unsure = any(entry.get("unsure") and entry["area"] in areas for entry in unknown)
+            quiet = any(entry.get("unlogged") for entry in unknown)
             for entry in missed:        # area entered, bonus not in the log: a real gap
                 self._missing_entry(parent, entry, style.color("warn"), style.text, "bold")
             if unknown:                 # area never in the log (e.g. played on another device): folded away
                 head = self.label(parent, f"{'▾' if self.unknown_open else '▸'}  Unbekannt ({len(unknown)})"
-                                  + ("" if unsure else "  · Gebiet nicht im Log"), style.muted, 9, cursor="hand2", anchor="w")
+                                  + ("  · ab Spielversion 1.0 nicht im Log" if quiet else "" if unsure
+                                     else "  · Gebiet nicht im Log"), style.muted, 9, cursor="hand2", anchor="w")
                 head.pack(anchor="w", pady=(self.px(2), self.px(2)))
                 head.bind("<Button-1>", lambda _e: self._toggle_unknown())
                 if self.unknown_open:
@@ -590,7 +592,7 @@ class PlaytimeWindow(ToolWindow):
         grid = tk.Frame(parent, bg=theme.panel)
         grid.pack(fill="x", padx=(0, self.px(10)))
         for row, (ts, kind, text) in enumerate(main):
-            icon = MILESTONE_ICONS.get(kind, "✔" if kind.startswith("done:") else "•")
+            icon = MILESTONE_ICONS.get(kind.rstrip("0123456789"), "✔" if kind.startswith("done:") else "•")
             strong = kind.startswith("done:") or kind == "pinnacle"
             color = ACTIVE if kind == "pinnacle" else theme.text
             self.label(grid, played(ts, kind), ACTIVE if strong else theme.text, 9, "bold", anchor="ne").grid(
