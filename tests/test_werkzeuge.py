@@ -222,6 +222,41 @@ class ToolsAppTest(unittest.TestCase):
             timers.win.after_cancel(timers.job)
             timers.win.destroy()
 
+    def test_the_act_headline_counts_the_deaths_in_red(self):
+        from poe2_playtime_ui import DEATH, PlaytimeWindow
+        from test_playtime import enter, log
+
+        tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 1, "G1_1", "The Riverbank"),
+                      ("20:01:00", ": Test (Witch) is now level 2"), ("20:02:00", ": Test has been slain."),
+                      *enter("20:03:00", 3, "G1_town", "Clearfell Encampment"),
+                      *enter("20:04:00", 5, "G1_2", "Clearfell"), ("20:05:00", ": Test has been slain."))
+
+        class Live:
+            ready = True
+
+            def characters(self):
+                return tracker.characters
+
+            def current(self, now=None):
+                return None
+
+        window = PlaytimeWindow(self.app, Live())
+        try:
+            window.character, window.part, window.segment = "Test", "campaign", "act1"
+            window.redraw()                                # built, but not shown: no window on screen
+            found = [label for label in labels(window.win) if label.cget("text").startswith("☠ ")]
+            self.assertEqual([(label.cget("text"), label.cget("fg")) for label in found], [("☠ 2", DEATH)])
+            # The ☠ column of the table adds up to the headline.
+            areas = tracker.characters["Test"].segments["act1"].areas
+            self.assertEqual(sum(area.deaths for area in areas.values()), 2)
+            tracker.characters["Test"].segments["act1"].areas.clear()
+            window.redraw()
+            found = [label for label in labels(window.win) if label.cget("text").startswith("☠ ")]
+            self.assertEqual(found[0].cget("text"), "☠ 0")
+            self.assertNotEqual(found[0].cget("fg"), DEATH)                 # none: dimmed
+        finally:
+            window.close()
+
     def test_bonus_hint_text_for_a_bonus_area(self):
         import server
         import poe2_variante as variante

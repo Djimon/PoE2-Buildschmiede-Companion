@@ -25,6 +25,12 @@ RUN_NAME = 22               # the timer bar shortens longer map names
 
 
 
+def deaths_part(stats):
+    """"☠ n" for a part's headline: the deaths in its areas, so the table's ☠ column adds up to it; dimmed at 0."""
+    deaths = sum(area.deaths for area in stats.areas.values())
+    return f"☠ {deaths}", DEATH if deaths else "muted"
+
+
 def clock(seconds):
     seconds = int(seconds)
     return f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
@@ -495,7 +501,8 @@ class PlaytimeWindow(ToolWindow):
         if extra:
             note = f"{note}  ·  {extra}" if note else extra
         StatBlock(parent, self.style, short(stats.active + stats.passive), caption,
-                  parts=[(f"⚔ {short(stats.active)} aktiv", ACTIVE), (f"⌂ {short(stats.passive)} passiv", PASSIVE)],
+                  parts=[(f"⚔ {short(stats.active)} aktiv", ACTIVE), (f"⌂ {short(stats.passive)} passiv", PASSIVE),
+                         deaths_part(stats)],
                   note=note, size=18).pack(anchor="w", padx=self.px(12), pady=(self.px(10), 0))
         order = self.app.prefs.get("playtime_view") == "order"
         head = Section(parent, self.style, "AUFENTHALTE" if order else "GEBIETE")
