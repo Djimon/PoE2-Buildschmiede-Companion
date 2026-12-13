@@ -3,6 +3,11 @@
 Active time is spent in areas where you fight (campaign areas, maps, trials), passive time in towns and hideouts.
 AFK time counts as neither, and so do gaps of more than five minutes without any log line (game closed, paused).
 Milestones: character start, each act reached and finished, ascendancy, first map, permanent bonuses, level marks.
+
+Since game version 1.0 the log no longer names permanent bonuses ("X has received +10% to Cold Resistance"); only skill
+points are still there. Instead, a Steam client logs some of its achievements ("Achivement stored: FRAct1Complete"):
+the moment an act is complete, each ascension, the Spirit skulls. They are probably stored once per Steam account,
+so a later character (or a client without Steam) has none; then the area changes decide as before.
 """
 
 from __future__ import annotations
@@ -41,6 +46,11 @@ AFK = re.compile(r"\] : AFK mode is now (ON|OFF)|\] : AFK-Modus ist jetzt (AN|AU
 MARKUP = re.compile(r"\[[^|\]]*\|([^\]]*)\]|\[([^\]|]*)\]")
 POINTS = re.compile(r"\] : You have received (a|\d+) (.+?) Skill Points?\.")
 ATLAS_POINTS = re.compile(r"(\w+) Atlas$")
+# The game's own spelling ("Achivement"); act complete, ascension n, Spirit skull n.
+ACHIEVEMENT = re.compile(r"\] Achie?vement stored: FR(?:Act(\d)Complete|Ascend(\d)|GemSkull(\d))$")
+# The client's version at each game start. Old builds were numbered 4.x (before 0.5); 1.0 and later no longer log
+# permanent bonuses.
+VERSION = re.compile(r"User agent: PoE \S+?/tags/(\d+)\.(\d+)")
 
 # Endgame areas besides normal maps (from the area id).
 LEAGUE_AREAS = {"Abyss_": "Abyss", "BreachDomain": "Breach", "ChayulaLeague": "Breach", "Delirium_": "Delirium",
@@ -162,6 +172,17 @@ def seg_is_endgame(area):
     return bool(area) and area[3] == "endgame"
 
 
+def _skull_bonus(number, area):
+    """The bonus of the Spirit skull an achievement names: the skull of the area the character is in, else the
+    number-th skull of the campaign (poe2_bonus_items.json). "" if none is known."""
+    from poe2_bonus_items import _items
+    skulls = [entry for entry in _items() if entry["item"].endswith(" Skull")]
+    entry = next((entry for entry in skulls if area in entry["areas"]), None)
+    if entry is None and 0 < number <= len(skulls):
+        entry = skulls[number - 1]
+    return entry["grants"] if entry else ""
+
+
 def _plain(text):
     return MARKUP.sub(lambda m: m[1] if m[1] is not None else m[2], text)
 
@@ -229,6 +250,9 @@ class Character:
     played: float = 0.0
     clock: list = field(default_factory=list)
     played_at: dict = field(default_factory=dict)
+    # Areas entered while the game did not log permanent bonuses (version 1.0 on): a bonus from there that the log
+    # does not show is unknown, not missing.
+    unlogged: set = field(default_factory=set)
 
     def segment(self, key):
         return self.segments.setdefault(key, SegmentStats(limit=STAYS if key == "endgame" else None))
@@ -281,6 +305,7 @@ class Tracker:
         self.limbo = Character("?")              # time of a character whose name the log has not shown yet
         self.seed = None                         # instance seed of the last generated area
         self.outside: str | None = None          # segment of the last area that was no ascendancy trial
+        self.bonuses_logged = True               # the game writes permanent bonuses into the log (before 1.0)
 
     # -- time ---------------------------------------------------------------------------------------------
     def _account(self, ts):
@@ -338,8 +363,16 @@ class Tracker:
             self.outside = None
             self.limbo = Character("?")
             self.session_login, self.confirmed, self.awaiting = None, False, None
+            self.bonuses_logged = True           # until this game start's version line says otherwise
             return
         self._account(ts)
+        if version := VERSION.search(line):
+            major, minor = int(version[1]), int(version[2])
+            self.bonuses_logged = major in (0, 4) or (major, minor) < (1, 0)
+            return
+        if achievement := ACHIEVEMENT.search(line):
+            self._achievement(ts, *achievement.groups())
+            return
         if LOGIN.search(line):
             self._login(ts)
             return
@@ -413,6 +446,8 @@ class Tracker:
             # After the game started, a hideout or hub does not say where the character is. Time starts to count
             # with the first real area (user's choice: no guessing, and no "Akt 1" for an endgame character).
             return
+        if not self.bonuses_logged:
+            (self.limbo if self.foreign or char is None else char).unlogged.add(name)
         if self.foreign or char is None:          # nobody named yet: held until the first level-up names them
             self.limbo.clock.append([ts, self.limbo.played])
             self.limbo.segment(seg).areas.setdefault(name, AreaStats(area_id, level)).visits += 1
@@ -473,6 +508,9 @@ class Tracker:
                 stay[1] = name
             if area_id in areas:
                 areas.setdefault(name, AreaStats(area_id, level)).add(areas.pop(area_id))
+            if area_id in char.unlogged:
+                char.unlogged.discard(area_id)
+                char.unlogged.add(name)
             char.milestones = [(ts, kind, text.replace(f"({area_id})", f"({name})").replace(f": {area_id} ", f": {name} "))
                                for ts, kind, text in char.milestones]
 
@@ -504,6 +542,31 @@ class Tracker:
                 if any(m[1] == "bonus" and m[2] == weapon and abs(m[0] - ts) <= 1 for m in char.milestones[-6:]):
                     return
             char.milestone(ts, "bonus", text)
+
+    def _achievement(self, ts, act, ascension, skull):
+        """A Steam achievement of the current character (each is logged twice: counted once)."""
+        char = self.characters.get(self.current)
+        if char is None or self.foreign:
+            return
+        reached = {kind for _, kind, _ in char.milestones}
+        if act:
+            # The act is complete now, not only when the next one is entered (after side areas, league battles).
+            key = f"act{act}"
+            if f"start:{key}" in reached and f"done:{key}" not in reached:
+                char.milestone(ts, f"done:{key}", f"{SEGMENT_LABELS[key][0]} abgeschlossen")
+        elif ascension:
+            number = int(ascension)
+            kind = "ascend" if number == 1 else f"ascend{number}"
+            if kind not in reached:
+                # The first ascension's new class only shows at the next level-up; it fills in the text then.
+                text = (f"Aufstieg: {char.ascendancy} (Level {char.level})" if number == 1
+                        else f"{number}. Aufstieg (Level {char.level})")
+                char.milestone(ts, kind, text)
+        elif skull:
+            text = _skull_bonus(int(skull), self.area[0] if self.area else "")
+            if text and not any(kind == "bonus" and abs(when - ts) <= 1 and old == text
+                                for when, kind, old in char.milestones[-4:]):
+                char.milestone(ts, "bonus", text)
 
     def _login(self, ts):
         """A login (also on opening the character select): the character may change. The player's answer for this
@@ -549,6 +612,7 @@ class Tracker:
                     stats.areas.setdefault(area_name, AreaStats(area.area_id, area.level)).add(area)
                 stats.add_stays(held.stays)
             char.played, char.clock = self.limbo.played, self.limbo.clock
+            char.unlogged |= self.limbo.unlogged
             self.limbo = Character("?")
             self.foreign = False
             start = next((key for key in SEGMENTS if key in char.segments), (self.area[3] if self.area else None) or "act1")
@@ -557,7 +621,13 @@ class Tracker:
         if char.level == 0:                      # chosen by the player before this log showed its level
             char.level = level - 1
         if char.ascendancy and ascendancy != char.ascendancy:
-            char.milestone(ts, "ascend", f"Aufstieg: {char.ascendancy} → {ascendancy} (Level {level})")
+            early = next((m for m in char.milestones if m[1] == "ascend"), None)
+            if early is None:
+                char.milestone(ts, "ascend", f"Aufstieg: {char.ascendancy} → {ascendancy} (Level {level})")
+            elif "→" not in early[2]:            # logged by the achievement before the new class showed
+                index = char.milestones.index(early)
+                text = early[2].replace(f"Aufstieg: {char.ascendancy} ", f"Aufstieg: {char.ascendancy} → {ascendancy} ")
+                char.milestones[index] = (early[0], early[1], text)
         char.ascendancy, self.current = ascendancy, name
         for mark in LEVEL_MARKS:
             if char.level < mark <= level:
@@ -594,6 +664,7 @@ def merged(trackers, only=None):
             mine.first_seen = min(mine.first_seen or char.first_seen, char.first_seen or mine.first_seen)
             mine.deaths += char.deaths
             mine.played += char.played
+            mine.unlogged |= char.unlogged
             for key, stats in char.segments.items():
                 target = mine.segment(key)
                 target.active += stats.active

@@ -93,7 +93,10 @@ def campaign_bonuses(char):
 
     Before game version 1.0 the interludes gave four of the twelve weapon set rewards; acts 5 and 6 give them now.
     Points found in an interlude take one of those four off the list. Which one is not known: the rest of the four
-    are then "unsure" and never shown as a real gap."""
+    are then "unsure" and never shown as a real gap.
+
+    Since version 1.0 the game logs no permanent bonuses (only skill points, and the Spirit skulls through Steam
+    achievements): a bonus of an area entered on 1.0 that the log does not show is "unlogged", never a real gap."""
     stays = sorted((stay[0], stay[1], segment) for segment, stats in char.segments.items() for stay in stats.stays)
     entered = {name for _, name, _ in stays}
 
@@ -130,6 +133,7 @@ def campaign_bonuses(char):
     for entry in successors[max(0, len(successors) - from_interludes):]:
         open_sources.remove(entry)
     visited = [(when, name) for when, name, _ in stays]
+    unlogged = getattr(char, "unlogged", set())
     bonuses = [entry for entry in rewards() if entry["kind"] == "bonus"]
     credited = {id(entry): 0 for entry in bonuses}
     for ts, text in events:
@@ -153,7 +157,9 @@ def campaign_bonuses(char):
         else:
             remaining = entry.get("count", 1) - credited[id(entry)]
             if remaining > 0:
-                missing.append({**entry, "remaining": remaining, "reached": entry["area"] in entered})
+                quiet = entry["area"] in unlogged
+                missing.append({**entry, "remaining": remaining, "reached": entry["area"] in entered and not quiet,
+                                "unlogged": quiet})
     return {"points": points, "points_total": 2 * len(sources),
             "bonuses": sum(credited.values()), "bonuses_total": sum(entry.get("count", 1) for entry in bonuses),
             "missing": missing}
