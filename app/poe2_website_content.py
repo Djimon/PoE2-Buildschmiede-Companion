@@ -4,7 +4,9 @@ The contract is described in Doku/SCHNITTSTELLE_WEBSITE.md with JSON schemas in 
 Packages the Companion loads from the website:
 
 - buildschmiede.lexicon.v1  short glossary entries with a link to the full article,
-- buildschmiede.builds.v1   published builds with their leveling stages.
+- buildschmiede.builds.v1   published builds with their leveling stages,
+- buildschmiede.guides.v1   the published guides of the website's Build Planner, each fetched in full
+                            (buildschmiede.guide.v1, the Build Editor file the guide page shows).
 
 Downloads run in the background. A package is used only after it passed validation;
 otherwise the last valid copy in the user data folder stays in use. Bundled content
@@ -14,6 +16,7 @@ always works offline.
 from __future__ import annotations
 
 from contextlib import closing
+from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 import json
 import logging
@@ -21,6 +24,7 @@ import os
 from pathlib import Path
 import re
 from threading import Lock, Thread
+import time
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 from poe2_build_editorial import BUILD_TOPICS, PHASE_TOPICS
@@ -31,12 +35,17 @@ API_BASE = "https://buildschmiede.de/wp-json/buildschmiede/v1/companion"
 BUILD_PLANNER_URL = "https://buildschmiede.de/buildplaner/"
 PACKAGES = {"lexicon": "buildschmiede.lexicon.v1", "builds": "buildschmiede.builds.v1"}
 MAX_BYTES = 2_000_000
+GUIDE_MAX_BYTES = 8_000_000  # the planner accepts guides up to 8 MB
+GUIDES_SCHEMA = "buildschmiede.guides.v1"
+GUIDE_SCHEMA = "buildschmiede.guide.v1"
+GUIDE_ID = re.compile(r"editor-guide-[0-9]{1,12}")
 TIMEOUT = 8
 LANGUAGES = ("de", "hybrid", "en")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 TERM_ID = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
 WEBSITE_HOSTS = ("buildschmiede.de",)
-LIMITS = {"entries": 5000, "aliases": 30, "title": 120, "summary": 400, "builds": 200, "stages": 20, "lines": 30, "line": 600}
+LIMITS = {"entries": 5000, "aliases": 30, "title": 120, "summary": 400, "builds": 200, "stages": 20, "lines": 30, "line": 600,
+          "guides": 50}
 
 
 class ContentError(ValueError):
@@ -453,6 +462,49 @@ def merge_builds(companion, catalog):
 VALIDATORS = {"lexicon": validate_lexicon, "builds": validate_builds}
 
 
+# Guides of the Build Planner ----------------------------------------------------------------
+
+UPDATED_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+
+
+def utc_time(value):
+    """A website time such as 2026-12-13T12:51:14Z as a timestamp; None if it is missing or unreadable. Only
+    shown to the player, so a bad time never rejects a guide."""
+    if not isinstance(value, str) or not UPDATED_AT.fullmatch(value):
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return None
+
+
+def validate_guide_index(data):
+    """The list of published planner guides with the revision of each (…/companion/guides)."""
+    _envelope(data, GUIDES_SCHEMA)
+    guides = data.get("guides")
+    if not isinstance(guides, list) or len(guides) > LIMITS["guides"]:
+        raise ContentError(f"guides: Höchstens {LIMITS['guides']} Guides erwartet.")
+    for index, guide in enumerate(guides):
+        field = f"guides[{index}]"
+        if not isinstance(guide, dict) or not isinstance(guide.get("id"), str) or not GUIDE_ID.fullmatch(guide["id"]):
+            raise ContentError(f"{field}.id: Guide-ID der Website erwartet.")
+        _text(guide.get("name"), f"{field}.name", LIMITS["title"])
+        _text(guide.get("revision"), f"{field}.revision", 80)
+        website_url(guide.get("url"), f"{field}.url")
+    _unique([guide["id"] for guide in guides], "guides")
+    return data
+
+
+def validate_guide(data, ident):
+    """One guide (…/companion/guides/<id>): the Build Editor file of its guide page, under the ID it was asked for."""
+    _envelope(data, GUIDE_SCHEMA)
+    plan = validate_editor_export(data)
+    if plan.get("id") != ident:
+        raise ContentError("build.id: Passt nicht zur angefragten Guide-ID.")
+    website_url(plan.get("websiteGuide"), "build.websiteGuide")
+    return data
+
+
 # Download and cache -------------------------------------------------------------------------
 
 def api_base():
@@ -469,7 +521,7 @@ class NotModified(Exception):
     """The website still serves the revision the Runbook keeps (HTTP 304)."""
 
 
-def fetch(name, base=None, *, revision=None):
+def fetch(name, base=None, *, revision=None, limit=MAX_BYTES):
     """GET one package. Returns the parsed JSON or raises OSError/ContentError. With the revision of the kept
     copy the website answers 304 while it is current: NotModified, without sending the package again."""
     url = urlsplit(f"{base or api_base()}/{name}")
@@ -481,12 +533,12 @@ def fetch(name, base=None, *, revision=None):
         request_path = url.path + ("?" + url.query if url.query else "")
         connection.request("GET", request_path, headers=headers)
         response = connection.getresponse()
-        body = response.read(MAX_BYTES + 1)
+        body = response.read(limit + 1)
     if response.status == 304 and revision:
         raise NotModified(name)
     if response.status != 200:
         raise ContentError(f"HTTP {response.status}")
-    if len(body) > MAX_BYTES:
+    if len(body) > limit:
         raise ContentError("Antwort ist zu groß.")
     try:
         return json.loads(body.decode("utf-8"))
@@ -512,6 +564,25 @@ class WebsiteContent:
             except (OSError, ValueError) as error:
                 logging.warning("Website-Inhalt %s im Cache ungültig, wird ignoriert: %s", name, error)
                 self.status[name] = ("bundled", "")
+        # The planner guides: their list and a full copy of each, read once here and replaced on download.
+        self.guide_index = None
+        self.guides = {}
+        # When the website last answered for the guide list, also with "unchanged"; None until it did.
+        self.guides_checked = None
+        try:
+            self.guide_index = validate_guide_index(json.loads((self.folder / "guides.json").read_text(encoding="utf-8")))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as error:
+            logging.warning("Guide-Liste der Website im Cache ungültig, wird ignoriert: %s", error)
+        for entry in (self.guide_index or {}).get("guides", ()):
+            path = self.folder / "guides" / f"{entry['id']}.json"
+            try:
+                self.guides[entry["id"]] = validate_guide(json.loads(path.read_text(encoding="utf-8")), entry["id"])
+            except FileNotFoundError:
+                pass
+            except (OSError, ValueError) as error:
+                logging.warning("Guide %s im Cache ungültig, wird ignoriert: %s", entry["id"], error)
 
     def get(self, name):
         with self.lock:
@@ -544,9 +615,97 @@ class WebsiteContent:
                 self.packages[name] = data
                 self.status[name] = ("current", data["source"]["revision"])
 
+    def _store(self, relative, data):
+        path = self.folder / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
+        replace_file(temporary, path)
+
+    def refresh_guides(self, base=None):
+        """Download the guide list and every guide whose revision changed; keep the last valid copies on any
+        failure. A guide the website no longer lists leaves the cache. Returns the IDs that changed."""
+        with self.lock:
+            kept = self.guide_index
+        try:
+            index = validate_guide_index(fetch("guides", base, revision=kept["source"]["revision"] if kept else None))
+        except NotModified:
+            index = kept
+        except (OSError, HTTPException, ContentError) as error:
+            logging.info("Guide-Liste der Website nicht aktualisiert (%s).", error)
+            return set()
+        else:
+            self._store("guides.json", index)
+            with self.lock:
+                self.guide_index = index
+        with self.lock:
+            self.guides_checked = time.time()
+        changed = set()
+        for entry in index["guides"]:
+            ident = entry["id"]
+            with self.lock:
+                copy = self.guides.get(ident)
+            if copy and copy["source"]["revision"] == entry["revision"]:
+                continue
+            try:
+                data = validate_guide(fetch(f"guides/{ident}", base, limit=GUIDE_MAX_BYTES,
+                                            revision=copy["source"]["revision"] if copy else None), ident)
+            except NotModified:
+                continue
+            except (OSError, HTTPException, ContentError) as error:
+                logging.info("Guide %s nicht aktualisiert (%s), behalte den letzten gültigen Stand.", ident, error)
+                continue
+            self._store(f"guides/{ident}.json", data)
+            with self.lock:
+                self.guides[ident] = data
+            changed.add(ident)
+        listed = {entry["id"] for entry in index["guides"]}
+        with self.lock:
+            gone = set(self.guides) - listed
+            for ident in gone:
+                del self.guides[ident]
+        for ident in gone:
+            try:
+                (self.folder / "guides" / f"{ident}.json").unlink()
+            except OSError:
+                pass
+        return changed | gone
+
+    def guide_updated(self, ident, plan):
+        """When the website released the guide version `plan`, as a timestamp; None if that copy is not the
+        website's. The list's time is the newer one while the revisions match."""
+        with self.lock:
+            copy, index = self.guides.get(ident), self.guide_index
+        if not copy or copy["build"] is not plan:
+            return None
+        entry = next((entry for entry in (index or {}).get("guides", ())
+                      if entry["id"] == ident and entry["revision"] == copy["source"]["revision"]), {})
+        return utc_time(entry.get("updatedAt")) or utc_time(copy["source"].get("updatedAt"))
+
+    def official_plans(self, bundled):
+        """The official guides: the package's own, replaced by the website's copy of the same guide and joined by
+        its newer guides in the website's order. Once the website has listed its guides, a packaged website guide
+        it no longer lists is gone. Plans stay the same objects until a download replaces them."""
+        with self.lock:
+            index, guides = self.guide_index, dict(self.guides)
+        if index is None:
+            return dict(bundled)
+        listed = [entry["id"] for entry in index["guides"]]
+        plans = {key: plan for key, plan in bundled.items() if not GUIDE_ID.fullmatch(key) or key in listed}
+        for ident in listed:
+            if ident in guides:
+                plans[ident] = guides[ident]["build"]
+        return plans
+
+    def refresh_guides_in_background(self):
+        thread = Thread(target=self.refresh_guides, name="website-guides", daemon=True)
+        thread.start()
+        return thread
+
     def refresh_in_background(self, on_done=None):
         def work():
             self.refresh()
+            self.refresh_guides()
             if on_done:
                 on_done()
         thread = Thread(target=work, name="website-content", daemon=True)

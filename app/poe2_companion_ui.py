@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from datetime import datetime
 from functools import partial
 import json
 import logging
@@ -29,6 +31,7 @@ from poe2_language import BOSS_LANGUAGES, area_label, boss_text, display_label, 
 from poe2_lexicon import catalogue
 from poe2_shared_content import project
 from poe2_overlay_controls import FlowRow, WHEEL_EVENTS, detail_action, detail_variant
+from poe2_overlay_theme_art import mix_color
 from poe2_overlay_lookup import make
 from poe2_r18_features import GUIDE, hud_check_id
 from poe2_website_content import BUILD_PLANNER_URL, LEGACY_BUILD_CLASSES, build_planner_url
@@ -62,6 +65,8 @@ BUILD_TILE_SHORT_LABELS = {
 }
 ROTATION_TITLES = {"clear": ("Gebiete", "Clear", "Clear"), "boss": ("Boss", "Boss", "Boss")}
 GUIDE_FOLD_LINES = 6  # longer guide lists (target bases, reference items) start folded
+# Authors of the Buildschmiede's own guides; their titles name no creator of their own.
+HOUSE_AUTHORS = frozenset(("buildschmiede", "terence"))
 PHASE_RATINGS = (
     ("tempo", "Tempo", "Pace"), ("clear", "Gebietskampf", "Area clear"),
     ("boss", "Bosskampf", "Bossing"), ("defense", "Defensive", "Defence"),
@@ -104,6 +109,14 @@ def build_entry_class(build):
          if (setup := stage.get("passiveSetup") or {}).get("className")), "")
 
 
+def build_creator(build):
+    """The creator a build's title names: anyone but the Buildschmiede, unless the name already says who."""
+    author = str(build.get("author") or "").strip()
+    if not author or author.casefold() in HOUSE_AUTHORS or author.casefold() in str(build.get("name", "")).casefold():
+        return ""
+    return author
+
+
 def load_companion(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -112,6 +125,33 @@ def load_companion(path: Path) -> dict:
     except (OSError, ValueError, KeyError, AttributeError):
         pass
     return {}
+
+
+def _stage_upgrades(build, stage):
+    return [row for row in GUIDE.get("upgrades", ()) if row["scope"] == build["id"] and row.get("stage") == stage["id"]]
+
+
+def carried_build_checks(old, new, checked, language):
+    """Ticks to set when a guide changes to a newer version: {check id: checked}. Build ticks belong to a line's
+    position in its phase; matching the old and new lines by text lets each tick follow its line."""
+    before = {stage["id"]: stage for stage in old["stages"]}
+    changes = {}
+    for raw in new["stages"]:
+        previous = before.get(raw["id"])
+        if previous is None:
+            continue
+        context = ("build", new["id"], raw["id"])
+        earlier, current = (CompanionPanel._build_tasks(context, stage_view(stage, language, keep_references=True),
+                                                        _stage_upgrades(build, stage), language)
+                            for build, stage in ((old, previous), (new, raw)))
+        for kind, rows in current.items():
+            done = Counter(text for text, ident in earlier.get(kind, ()) if checked.get(ident))
+            for text, ident in rows:
+                tick = done[text] > 0
+                done[text] -= tick
+                if bool(checked.get(ident)) != tick:
+                    changes[ident] = tick
+    return changes
 
 
 class CompanionPanel:
@@ -791,7 +831,7 @@ class CompanionPanel:
         tk.Frame(parent, bg=window.divider_color, height=px(1)).pack(fill="x", pady=(px(7), 0))
         title_row = window._favorite_heading(parent, ("builds", key), build["name"], with_content=True)
         overview = self.build_topic == "overview"
-        caption = " · ".join(filter(None, (build["name"], source)))
+        caption = " · ".join(filter(None, (build["name"], build_creator(build), source)))
         heading = window.build_guide_button(title_row, f"{caption}  {'▴' if overview else '▾'}",
                                             lambda: self._open_build_page(None if overview else "overview"),
                                             selected=overview)
@@ -834,8 +874,55 @@ class CompanionPanel:
         if not window.desktop_mode:
             heading.pack(side="left", fill="x", expand=True)
         self._wrap_build_button(heading, window.layout.px(18) + (icon_size if photo else 0))
+        self._build_stamp(parent, build)
         rule = tk.Frame(parent, bg=window.divider_color, height=px(1))
         rule.pack(fill="x", pady=(0, px(8)))
+
+    def _build_stamp(self, parent, build):
+        """A small line under the title, styled like the market's price stand: when the open build last changed
+        and, for a website guide, when the Runbook last asked the website for a newer version."""
+        window = self.overlay
+        texts = self._build_stamp_texts(build["id"])
+        if texts is None:
+            return
+        px = window.layout.px
+        label = self.build_stamp = tk.Label(parent, bg=window.hud_bg, fg=mix_color(window.theme.text, window.hud_bg, .18),
+                                            font=window.ui_font(8), bd=0, padx=px(2), pady=px(1), anchor="e",
+                                            justify="right", text=texts[0][0])
+        label.build_id, label.texts = build["id"], texts
+        label.bind("<Configure>", lambda event: self._fit_build_stamp(label, event.width))
+        label.pack(fill="x", pady=(px(1), px(2)))
+
+    def _build_stamp_texts(self, key):
+        """[(text, width)] from the full line to the shortest, None without a time."""
+        window, app = self.overlay, self.overlay.app
+        stamp, checked = app.build_updated(key)
+        if stamp is None:
+            return None
+        en = app.language == "en"
+        changed = (f"{'Updated' if en else 'Geändert'} "
+                   + datetime.fromtimestamp(stamp).strftime("%Y-%m-%d · %H:%M" if en else "%d.%m.%Y · %H:%M"))
+        lines = [changed]
+        if checked is not None:
+            lines.insert(0, f"{changed} · {'Checked' if en else 'Geprüft'} {datetime.fromtimestamp(checked):%H:%M}")
+        font = window.ui_font(8)
+        return [(text, font.measure(text)) for text in lines]
+
+    def _fit_build_stamp(self, label, width):
+        available = max(1, width - 2 * self.overlay.layout.px(2))
+        text = next((text for text, length in label.texts if length <= available), label.texts[-1][0])
+        if label.cget("text") != text or label.cget("wraplength") != available:
+            label.configure(text=text, wraplength=available)
+
+    def update_build_stamp(self):
+        """Show the time of the latest website check on the open build's line."""
+        label = getattr(self, "build_stamp", None)
+        if label is None or not label.winfo_exists():
+            return
+        texts = self._build_stamp_texts(label.build_id)
+        if texts:
+            label.texts = texts
+            self._fit_build_stamp(label, label.winfo_width() if label.winfo_ismapped() else 10 ** 6)
 
     def _build_choices(self, parent, builds, *, manage_local=False):
         window, app = self.overlay, self.overlay.app
@@ -914,8 +1001,7 @@ class CompanionPanel:
         self.overlay.build_reference_context = (build["id"], stage["id"])
         self.overlay.build_gem_ids = phase_gem_ids(stage)
         context = ("build", build["id"], stage["id"])
-        upgrades = [row for row in GUIDE.get("upgrades", [])
-                    if row["scope"] == build["id"] and row.get("stage") == stage["id"]]
+        upgrades = _stage_upgrades(build, stage)
         tasks = self._build_tasks(context, stage, upgrades, language)
         tiles = self._build_tiles_for_stage(build, context, stage, upgrades, tasks, language)
         if self.build_topic != "overview" and self.build_topic not in tiles:
@@ -1186,7 +1272,7 @@ class CompanionPanel:
             for raw_stage in build["stages"]:
                 stage = stage_view(raw_stage, language, keep_references=True)
                 context = ("build", build["id"], stage["id"])
-                upgrades = [row for row in GUIDE.get("upgrades", ()) if (row["scope"], row.get("stage")) == context[1:]]
+                upgrades = _stage_upgrades(build, stage)
                 tasks = self._build_tasks(context, stage, upgrades, language)
                 tiles = self._build_tiles_for_stage(build, context, stage, upgrades, tasks, language, search_terms=True)
                 for topic, (title, _, _, terms, _) in tiles.items():

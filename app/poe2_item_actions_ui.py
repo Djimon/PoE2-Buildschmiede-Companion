@@ -21,8 +21,8 @@ from poe2_hud_icons import hud_icon
 from poe2_item_actions import (AFFIX_LIMITS, TradeFilter, TradeOfferError, crafter_url, fetch_trade_offers,
                                item_clipboard_text, listing_age, listing_time,
                                market_affix_choices, market_affix_details, market_affix_slots,
-                               market_default_filters, market_dps_covers, market_preselected_totals, market_pseudo_totals, market_row_lines, market_search_payload,
-                               market_summed_parts, market_summed_slots, market_total_label, market_weapon_filters,
+                               market_default_filters, market_dps_covers, market_key_rows, market_preselected_totals, market_pseudo_totals, market_row_lines, market_search_payload,
+                               market_summed_parts, market_summed_slots, market_total_label, market_weapon_filters, market_map_filters,
                                market_trade_bases, market_trade_bounds, market_trade_filters, market_trade_unmatched,
                                market_level_bounds, market_runes, market_sockets, market_trade_url,
                                item_levels, trade_item, trade_league_name, trade_leagues)
@@ -97,10 +97,52 @@ def open_trade_dialog(parent, theme, language, px, app=None, *, listing=None, ca
         if item_text and (dialog := getattr(active, "trade_dialog", None)):
             dialog.load_item_text(item_text)
         return active
+    if item_text and not listing and (copied := TradeDialog._copied_gear(item_text)) and (found := trade_item(copied)):
+        # The copied item is laid out before the window shows: it opens complete instead of filling in on screen.
+        dialog = TradeDialog(parent, found, theme, language, px, app, item_card(copied, language), guide=guide,
+                             gear=copied, checked=True)
+        dialog.search_button.invoke()
+        return dialog.window
     dialog = TradeDialog(parent, listing, theme, language, px, app, card, guide=guide, gear=gear)
     if item_text:
         dialog.load_item_text(item_text)
     return dialog.window
+
+
+# A rare weapon with prefixes, suffixes and damage lines: checking it reads every table "Item prüfen" needs.
+WARM_ITEM = """Item Class: Daggers
+Rarity: Rare
+Gloom Sliver
+Parrying Dagger
+--------
+Physical Damage: 59-102 (augmented)
+Elemental Damage: 22-43 (lightning)
+Critical Hit Chance: 6.50%
+Attacks per Second: 1.45
+--------
+Item Level: 79
+--------
+120% increased Physical Damage
+Adds 22 to 43 Lightning Damage
++24% to Cold Resistance
++60 to maximum Life"""
+
+
+def warm_item_check(language):
+    """Read the lexicon, the affix database and the trade tables ahead of the first item check, so the first
+    copied item opens as fast as the ones after it. Touches no widget: it may run off the Tk thread."""
+    gear = TradeDialog._copied_gear(WARM_ITEM)
+    listing = trade_item(gear) if gear else None
+    if not listing:
+        return
+    item_card(gear, language)
+    market_trade_bases(listing, language)
+    market_default_filters(listing)
+    market_key_rows(listing)
+    market_pseudo_totals(listing)
+    for side in ("Prefix", "Suffix"):
+        market_affix_slots(listing, side)
+        market_affix_choices(listing, side, language)
 
 
 def render_item_actions(parent, gear, theme, language, px, app=None, *, card=None, footer=False):
@@ -218,8 +260,10 @@ class TradeDialog:
               ("2months", "Gelistet: letzte 2 Monate", "Listed: last 2 months"))
     RARITIES = (("normal", "Normal", "Normal"), ("magic", "Magisch", "Magic"), ("rare", "Selten", "Rare"),
                 ("nonunique", "Beliebig", "Any"))
-    # Weapon DPS and pseudo totals come first, as in Exiled Exchange 2: each can stand in for several lines below.
-    SECTIONS = (("weapon", "Waffen-DPS", "Weapon DPS"), ("pseudo", "Summen (Pseudo)", "Totals (pseudo)"),
+    # Waystone properties, weapon DPS and pseudo totals come first, as in Exiled Exchange 2: each can stand in for
+    # several lines below.
+    SECTIONS = (("map", "Wegstein", "Waystone"), ("weapon", "Waffen-DPS", "Weapon DPS"),
+                ("pseudo", "Summen (Pseudo)", "Totals (pseudo)"),
                 ("implicit", "Implizit", "Implicit"), ("Prefix", "Präfixe", "Prefixes"),
                 ("Suffix", "Suffixe", "Suffixes"), ("rune", "Runen", "Runes"),
                 ("other", "Weitere Mods", "Other modifiers"))
@@ -227,13 +271,15 @@ class TradeDialog:
     TRAITS = (("sockets", "Sockel", "Sockets"), ("quality", "Qualität", "Quality"))
     # Item states as the game prints them; each narrows the search to listings in the same state.
     STATES = (("corrupted", "Verderbt", "Corrupted"), ("twice_corrupted", "Doppelt verderbt", "Twice Corrupted"),
-              ("sanctified", "Geheiligt", "Sanctified"))
+              ("sanctified", "Geheiligt", "Sanctified"), ("fractured_item", "Brüchig", "Fractured"))
     CORRUPTED = "#e04848"
+    # The game's colour of fractured modifiers; their tier shows in it.
+    FRACTURED = "#e4c782"
     # Tier column for rows the affix database does not rank.
     TIERS = {"implicit": ("Impl.", "Impl."), "corrupted": ("Verd.", "Corr."), "sanctified": ("Heil.", "Sanct."),
              "pseudo": ("Σ", "Σ")}
 
-    def __init__(self, parent, listing, theme, language, px, app, card, *, guide=None, gear=None):
+    def __init__(self, parent, listing, theme, language, px, app, card, *, guide=None, gear=None, checked=False):
         self.listing, self.card = listing, card
         # The item as imported; the website's crafting workbench takes its text.
         self.gear = gear
@@ -266,7 +312,7 @@ class TradeDialog:
         window = self.window = tk.Toplevel(parent)
         window.trade_dialog = self
         window.withdraw()
-        window.title(self.text("Ähnliches Item finden", "Find a similar item") if listing else
+        window.title(self.text("Ähnliches Item finden", "Find a similar item") if listing and not checked else
                      self.text("Item prüfen", "Check item"))
         if owner.winfo_viewable():
             window.transient(owner)
@@ -758,7 +804,7 @@ class TradeDialog:
         self.canvas.yview_moveto(max(0.0, offset / max(1, self.body.winfo_height())))
 
     def _item_states(self, parent):
-        """Corrupted or sanctified, only when the item says so; checked, the search keeps to the same state."""
+        """Corrupted, sanctified or fractured, only when the item says so; checked, the search keeps to the same state."""
         px, theme = self.px, self.theme
         self.state_filters = {}
         if not self.listing.states:
@@ -768,7 +814,8 @@ class TradeDialog:
         for key, german, english in self.STATES:
             if key not in self.listing.states:
                 continue
-            color = theme.accent if key == "sanctified" else self.CORRUPTED
+            color = (theme.accent if key == "sanctified" else self.FRACTURED if key == "fractured_item" else
+                     self.CORRUPTED)
             checked = self.state_filters[key] = tk.BooleanVar(self.window, value=True)
             ttk.Checkbutton(badges, text=self.text(german, english), variable=checked, command=self._query_changed,
                             style=self._check(self.panel, color, points=9, bold=True), cursor="hand2",
@@ -827,7 +874,7 @@ class TradeDialog:
         if summary is None:
             return
         parts = []
-        if self.base_field and self.base_field.current() > 0:
+        if self.base_field and self.base_values[self.base_field.current()][0]:
             parts.append(self.base_field.get())
         if not self.listing.unique and self.rarity.get() != self.initial_rarity:
             parts.append(self.rarity.get())
@@ -979,6 +1026,7 @@ class TradeDialog:
         self.mod_box = tk.Frame(parent, bg=self.panel)
         self.mod_box.pack(fill="x", pady=(px(3), 0))
         self.affix_details = market_affix_details(self.listing)
+        self.key_rows = market_key_rows(self.listing)
         # {rune line: (rune, whether it is the rune's first line)}; the first line names the rune.
         self.rune_lines = {line: (rune, index == 0) for rune in market_runes(self.listing)
                            for index, line in enumerate(rune.lines)}
@@ -1006,6 +1054,9 @@ class TradeDialog:
         # Computed from the item; created last, so the modifier rows keep their order. As in Exiled Exchange 2,
         # total elemental resistance, total life and total DPS start checked and stand in for their lines.
         preset = market_preselected_totals(self.listing)
+        for row in market_map_filters(self.listing):
+            self._filter_row(self.affix_sections["map"].rows, replace(row, selected=row.id in preset), side="map",
+                             tier="")
         for row in market_weapon_filters(self.listing):
             covers = market_dps_covers(self.listing) if row.id == "dps" else ()
             controls = self._filter_row(self.affix_sections["weapon"].rows, replace(row, selected=row.id in preset),
@@ -1051,10 +1102,10 @@ class TradeDialog:
             return self.text(*self.TIERS[tier]), color
         return ("–" if tier is None else ""), muted
 
-    def _row_start(self, tile, checked, tier, art=None):
+    def _row_start(self, tile, checked, tier, art=None, *, fractured=False):
         """Checkbox and tier column, shared by modifier rows and free slots so their texts line up.
 
-        A rune row shows the rune's art in the tier column."""
+        A rune row shows the rune's art in the tier column, a fractured modifier its tier in the fractured colour."""
         px = self.px
         tile.columnconfigure(1, minsize=px(42))
         tile.columnconfigure(2, weight=1)
@@ -1063,7 +1114,7 @@ class TradeDialog:
                                  state="normal" if checked else "disabled", takefocus=False)
         toggle.grid(row=0, column=0, sticky="w", pady=px(3))
         text, color = self._tier_text(tier)
-        column = tk.Label(tile, text=text, anchor="w", bg=self.panel, fg=color, bd=0, padx=0, pady=0,
+        column = tk.Label(tile, text=text, anchor="w", bg=self.panel, fg=self.FRACTURED if fractured else color, bd=0, padx=0, pady=0,
                           font=(self.family, 9, "bold"))
         if art:
             column.configure(image=art, text="")
@@ -1336,14 +1387,33 @@ class TradeDialog:
         art = build_icon(tile, rune.icon, self.px(22)) if rune and rune.icon else None
         if tier is None:
             tier = "" if added else "pseudo" if row.sources else self.affix_details.get(row.id, ("other", ""))[1]
-        toggle = self._row_start(tile, checked, tier, art)
-        shown = (market_total_label(row, self.language) if row.group in ("pseudo", "weapon")
+        toggle = self._row_start(tile, checked, tier, art, fractured=row.id.startswith("fractured."))
+        shown = (market_total_label(row, self.language) if row.group in ("pseudo", "weapon", "map")
                  else _display_line(row.text, self.language))
-        caption = self._label(tile, shown)
+        key = row.id in self.key_rows
+        cell = tk.Frame(tile, bg=self.panel) if key else tile
+        caption = self._label(cell, shown)
         caption.configure(cursor="hand2")
-        caption.grid(row=0, column=2, sticky="ew")
         caption.bind("<Button-1>", lambda _: toggle.invoke())
-        self._wrap(caption)
+        if key:
+            # A modifier buyers pay extra for (poe2_trade_interest.KEY_MODIFIERS): a filled gold "TOP" tag right after
+            # its text. A tag, not a star, so it does not read as a favourite to click.
+            tag = cell.key_tag = tk.Label(cell, text="TOP", bg=mix_color(theme.accent, self.panel, .62),
+                                          fg=mix_color(theme.accent, "#ffffff", .3), bd=0, padx=px(4), pady=0,
+                                          font=(self.family, 7, "bold"), cursor="hand2")
+            tag.bind("<Button-1>", lambda _: toggle.invoke())
+            caption.pack(side="left", anchor="n")
+            tag.pack(side="left", anchor="n", padx=(px(6), 0), pady=(px(2), 0))
+            cell.grid(row=0, column=2, sticky="ew")
+
+            def fit(event, room=tag.winfo_reqwidth() + px(6)):
+                width = max(1, event.width - room)
+                if caption.winfo_pixels(caption["wraplength"]) != width:
+                    caption.configure(wraplength=width)
+            cell.bind("<Configure>", fit)
+        else:
+            caption.grid(row=0, column=2, sticky="ew")
+            self._wrap(caption)
         if rune and rune.ident and first:
             name = self.text(rune.german or rune.name, rune.name)
             note = self._label(tile, f"{rune.count}× {name}" if rune.count > 1 else name, color=self.colors.muted,
@@ -1394,7 +1464,7 @@ class TradeDialog:
             if exact_low is not None and exact_low == exact_high:
                 controls.roll = exact_low
                 controls.lock = self._button(tile, "", lambda: self._toggle_lock(controls))
-                controls.lock.configure(padding=(px(8), px(2)))
+                controls.lock.configure(padding=(px(9), px(4)))
                 controls.lock.grid(row=0, column=4, sticky="e", padx=(px(4), 0))
             reset = self._button(bounds.body, self.text("Standard", "Default"), lambda: controls.tolerance.set(""))
             reset.pack(side="left", anchor="s")
@@ -1515,12 +1585,12 @@ class TradeDialog:
             locked = controls.saved_bounds is not None
             checked = controls.checked.get()
             if lock := controls.lock:
-                caption = self.text("Fixiert", "Locked") if locked else self.text("Fix", "Lock")
+                # The padlock alone says it: open to fix the roll, closed while fixed.
                 symbol = "locked" if locked else "unlocked"
                 if getattr(lock, "symbol", "") != symbol:
                     lock.symbol = symbol
                     lock.image = hud_icon(lock, symbol, self.px(14), self.theme.accent if locked else self.theme.text)
-                lock.configure(text=caption, image=lock.image, compound="left", width=8,
+                lock.configure(text="", image=lock.image, compound="image",
                                style=self.looks.button("selected" if locked else "card", self.panel, size=9),
                                state="normal" if checked else "disabled")
             for entry in controls.inputs:
@@ -2043,6 +2113,10 @@ class TradeDialog:
 
     def _work_area(self, anchor):
         native = getattr(self.app, "native", None)
+        if native and not anchor.winfo_viewable():
+            # A hidden HUD ("Nur Preis-Check") has no place of its own: the check opens where the mouse is, in game.
+            return native.work_area(point=anchor.winfo_pointerxy()) or (
+                0, 0, anchor.winfo_screenwidth(), anchor.winfo_screenheight())
         x, y = anchor.winfo_rootx(), anchor.winfo_rooty()
         w, h = anchor.winfo_width(), anchor.winfo_height()
         workarea = native.work_area(rect=(x, y, x + w, y + h)) if native else None

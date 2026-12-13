@@ -42,6 +42,8 @@ SUCCESS = "#a0ee7d"
 DANGER = "#ffbdb0"
 HUD_COLLAPSED_RED = "#ff615b"
 HUD_UNLOCK_REMINDER_SECONDS = 60
+# A running Runbook asks the website for newer planner guides this often.
+GUIDE_CHECK_SECONDS = 3600
 ATLAS_TABLET_TONE = "#c5b49b"
 ATLAS_WAYSTONE_TONE = "#b6cadb"
 ATLAS_LOOKUP_ACCENT = "#d8aeae"

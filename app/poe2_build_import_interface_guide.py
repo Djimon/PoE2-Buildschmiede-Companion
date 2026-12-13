@@ -12,6 +12,7 @@ from poe2_build_loadout import SLOTS, slot_label
 from poe2_build_terms import gem_color, gem_entry, gem_spans
 from poe2_overlay_theme_art import status_color, theme_family
 from poe2_r18_features import ITEM_COLORS, term_key, term_matches
+from poe2_spectre import spectre_title, unbound_name
 from poe2_website_content import LIMITS
 
 
@@ -125,7 +126,7 @@ def guide_links(phase, setup, data, language, fields=()):
             return
         row = next((data[group][ident] for group in ("skills", "supports", "previewSkills", "previewSupports")
                     if ident in data.get(group, {})), {})
-        name = (row.get("de") if language == "de" else None) or row.get("name") or fallback
+        name = unbound_name((row.get("de") if language == "de" else None) or row.get("name") or fallback)
         if name:
             names = tuple(x for x in (row.get("name"), row.get("de")) if isinstance(x, str))
             links[f"gem:{ident}"] = GuideLink("gem", ident, name, names)
@@ -138,7 +139,8 @@ def guide_links(phase, setup, data, language, fields=()):
         link = links.get(f"gem:{ident}")
         if link:
             key = f"group:{ident}-{counts[ident]}"
-            links[key] = GuideLink("group", index, f"{link.name} · Setup {index + 1}")
+            title = spectre_title(data, ident, group.get("monster"), language) or link.name
+            links[key] = GuideLink("group", index, f"{title} · Setup {index + 1}")
         counts[ident] += 1
         for socket in group.get("sockets", []):
             gem(socket.get("id") if isinstance(socket, dict) else socket)

@@ -64,7 +64,7 @@ def draw_line(canvas, series, start, end, box, color, ground, *, width=1, dot=2,
 def render_row_trend(guide, row, item, series, ground, language, open_detail):
     """The 48-hour graph left of a row's price. Returns (canvas, hover hint)."""
     px = guide.layout.px
-    width, height, margin = px(58), px(20), px(3)
+    width, height = px(58), px(22)
     chart = tk.Canvas(row, width=width, height=height, bd=0, highlightthickness=0, bg=ground)
     chart.pack(side="right", padx=(px(6), 0))
     english = language == "en"
@@ -73,8 +73,9 @@ def render_row_trend(guide, row, item, series, ground, language, open_detail):
     chart.configure(cursor="hand2")
     stats = series_stats(series)
     color = trend_color(guide, trend_direction(stats))
-    start = series[-1][0] - ROW_HOURS * HOUR
-    draw_line(chart, series, start, series[-1][0], (margin, margin, width - margin, height - margin), color, ground,
+    # From the first stand on, as on the website: a history shorter than 48 hours fills the graph instead of
+    # sitting at its right edge.
+    draw_line(chart, series, series[0][0], series[-1][0], (px(3), px(2), width - px(3), height - px(2)), color, ground,
               width=max(1.0, px(15) / 10), dot=max(1.5, px(2)))
     # The HUD's click layer calls invoke() when the HUD lets clicks through to the game.
     chart.invoke = open_detail
@@ -285,7 +286,8 @@ class MarketHistoryWindow:
             chart.create_text((left + right) / 2, (top + bottom) / 2, text=message, fill=muted,
                               font=self.guide.ui_font(10), tags="message")
             return
-        start, end = series[-1][0] - self.hours * HOUR, series[-1][0]
+        # The range's start, or the first stand while the history is still shorter than the range.
+        start, end = series[0][0], series[-1][0]
         low = min(value for _, value in series)
         high = max(value for _, value in series)
         pad = (high - low) * .08 or abs(high) * .05 or 1

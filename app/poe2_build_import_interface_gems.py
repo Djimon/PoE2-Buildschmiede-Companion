@@ -9,6 +9,7 @@ from poe2_lexicon import public_name
 from poe2_overlay_controls import AutoHideScrollbar
 from poe2_overlay_lookup import search_text
 from poe2_overlay_theme_art import theme_family
+from poe2_spectre import monsters, spectre_skill, spectre_title, unbound_name
 from poe2_website_content import localized_text
 
 
@@ -49,7 +50,13 @@ def is_skill_socket(socket):
 
 
 def gem_name(record, language, fallback=""):
-    return (record.get("de") if language == "de" else "") or record.get("name") or fallback
+    return unbound_name((record.get("de") if language == "de" else "") or record.get("name") or fallback)
+
+
+def monster_records():
+    """The monsters Bind Spectre can bind as picker rows; the preview names each in the other language."""
+    return {name: {"name": name, "de": german, "description": {"de": name, "en": german, "hybrid": german}}
+            for name, german in monsters().items()}
 
 
 def socket_choices(data, gem_id):
@@ -316,6 +323,8 @@ class BuildImportGemsMixin:
             entry.bind("<FocusOut>", self.finish_gem_values)
             var.trace_add("write", lambda *_: self.update_gem_values())
             self.gem_vars.append(var)
+        # Bind Spectre binds a monster (website: spectreField in editor.js); the group keeps its English name.
+        self.gem_monster = ttk.Button(self.gem_values, command=self.choose_monster)
         self.socket_panel = ttk.Frame(right)
         self.socket_title = ttk.Label(self.socket_panel, style="Heading.BuildImport.TLabel")
         self.socket_title.pack(anchor="w", pady=(0, 5))
@@ -353,7 +362,9 @@ class BuildImportGemsMixin:
             record = dict(asset.record) if asset and asset.record else {}
         ref = (gem.get("overlayRef") or {}) if isinstance(gem, dict) else {}
         fallback = ref.get("name") or public_name(ident) or self.text("Importierte Gemme", "Imported gem")
-        return record, gem_name(record, self.language, fallback), ref.get("note", "")
+        monster = gem.get("monster") if group == "skills" and isinstance(gem, dict) else None
+        title = spectre_title(self.data, ident, monster, self.language) or gem_name(record, self.language, fallback)
+        return record, title, ref.get("note", "")
 
     def insert_gem(self, rows, index, title, record, *, empty=False):
         image = gem_icon(self.window, record.get("icon") or record.get("imageLocal"), size=30, empty=empty)
@@ -476,6 +487,27 @@ class BuildImportGemsMixin:
             self.gem_card.show({}, self.text("Erste Fertigkeit wählen", "Choose your first skill"),
                                self.text("Wähle links eine Fertigkeit. Danach siehst du, welche Supports zu ihr passen.",
                                          "Choose a skill on the left to see which supports can be socketed."), empty=True)
+        self.show_monster(None if socket else gem)
+
+    def show_monster(self, gem):
+        if gem and spectre_skill(self.data, catalog_id(gem, "skills", self.data)):
+            self.gem_monster.configure(text=self.text("Monster ändern", "Change monster") if gem.get("monster")
+                                       else self.text("Monster wählen", "Choose monster"))
+            self.gem_monster.grid(row=0, column=4, sticky="w")
+        else:
+            self.gem_monster.grid_remove()
+
+    def choose_monster(self):
+        index = self.selected_index(self.gems)
+        if index is None:
+            return
+        GemPicker(self, monster_records(), self.text("Monster für Schemen unterwerfen", "Monster for Bind Spectre"),
+                  lambda name: self.set_monster(index, name), self.setup["gems"][index].get("monster", ""),
+                  self.text("Monster binden", "Bind monster"))
+
+    def set_monster(self, index, name):
+        self.setup["gems"][index]["monster"] = name
+        self.refresh_gems(index)
 
     def inspect_skill(self, _event=None):
         self.socket_list.selection_remove(*self.socket_list.selection())

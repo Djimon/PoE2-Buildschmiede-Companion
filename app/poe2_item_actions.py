@@ -25,7 +25,7 @@ from poe2_build_items import (NUMBERS, RANGE, RARITY_HEADER, RUNE_LINE, SECTIONS
 from poe2_item_craft import english_imported_stats
 from poe2_lexicon import catalogue, german_stat_translations
 from poe2_overlay_version import BUILD_LABEL
-from poe2_trade_interest import preselected
+from poe2_trade_interest import key_modifier, preselected
 
 
 TRADE_HOST = "www.pathofexile.com"
@@ -41,8 +41,10 @@ MARKET_RARITIES = ("normal", "magic", "rare", "nonunique")
 # Prefixes and suffixes each rarity can hold.
 AFFIX_LIMITS = {"normal": 0, "magic": 1, "rare": 3}
 # Item states the game prints on their own line; each is also a Trade filter (misc_filters).
+# "Fractured Item" closes an item with fractured modifiers (ClientStrings ItemPopupFracturedItem).
 MARKET_STATES = {"corrupted": ("Corrupted", "Verderbt"), "twice_corrupted": ("Twice Corrupted", "Doppelt verderbt"),
-                 "sanctified": ("Sanctified", "Geheiligt")}
+                 "sanctified": ("Sanctified", "Geheiligt"),
+                 "fractured_item": ("Fractured Item", "Brüchiger Gegenstand")}
 STATE_LINES = {name.casefold(): key for key, names in MARKET_STATES.items() for name in names}
 # Modifier headers of advanced item text (Ctrl+Alt+C), e.g. { Präfix-Modifikator "Blauer" (Level: 4) — Mana }.
 ADVANCED_HEADER = re.compile(r'^\{\s*(?P<kind>[^"{}()—]+?)\s*(?:"(?P<name>[^"{}]*)"\s*)?'
@@ -86,6 +88,8 @@ TRADE_FRAMES = {0: "Normal", 1: "Magic", 2: "Rare", 3: "Unique", 9: "Relic"}
 # Without GGG's live list: the 1.0 launch league from 11 December 2026. The live list replaces it once it loads.
 OFFLINE_TRADE_LEAGUES = ("Conquerors of Wraeclast", "HC Conquerors of Wraeclast", "Standard", "Hardcore")
 TRADE_STATS = Path(__file__).with_name("poe2_trade_stats.json.gz")
+# GGG's German Trade texts under the same ids (tools/import_trade_stats.py --language de).
+TRADE_STATS_DE = Path(__file__).with_name("poe2_trade_stats_de.json.gz")
 RARITIES = {"normal": "Normal", "magic": "Magic", "rare": "Rare", "unique": "Unique", "relic": "Relic"}
 GAME_TAG = re.compile(r" (?P<tag>\((?:implicit|enchant|rune|fractured|crafted|desecrated|mutated)\))$")
 NUMERIC = re.compile(r"[+-]?\d+(?:\.\d+)?")
@@ -104,6 +108,11 @@ TRADE_CATEGORY = {
     "Two Hand Sword": "weapon.twosword", "Two Hand Axe": "weapon.twoaxe", "Two Hand Mace": "weapon.twomace",
     "Charm": "flask.charm", "Life Flask": "flask.life", "Mana Flask": "flask.mana", "Jewel": "jewel",
 }
+# Endgame items by the kind of their base record (poe2_build_items.ENDGAME_BASES and the catalogue). Keys, coins and
+# fragments keep no category: their Trade search goes by the exact base.
+ENDGAME_CATEGORY = {"tablet": "map.tablet", "waystone": "map.waystone", "relic": "sanctum.relic", "barya": "map.barya"}
+# Categories whose search starts on the item's own base rather than on every base of its class.
+OWN_BASE_FIRST = frozenset({"map.tablet", "map.waystone", "map.barya"})
 MARKET_CLASS_NAMES = {
     "accessory.amulet": ("Amulette", "amulets"), "accessory.belt": ("Gürtel", "belts"),
     "accessory.ring": ("Ringe", "rings"), "armour.chest": ("Körperrüstungen", "body armours"),
@@ -121,7 +130,8 @@ MARKET_CLASS_NAMES = {
     "weapon.twosword": ("Zweihandschwerter", "two hand swords"), "weapon.twoaxe": ("Zweihandäxte", "two hand axes"),
     "weapon.twomace": ("Zweihandstreitkolben", "two hand maces"), "flask.charm": ("Phiolen", "charms"),
     "flask.life": ("Lebensfläschchen", "life flasks"), "flask.mana": ("Manafläschchen", "mana flasks"),
-    "jewel": ("Juwelen", "jewels"),
+    "jewel": ("Juwelen", "jewels"), "map.tablet": ("Tafeln", "tablets"), "map.waystone": ("Wegsteine", "waystones"),
+    "sanctum.relic": ("Relikte", "relics"), "map.barya": ("Barya", "barya"),
 }
 EQUIPMENT_FILTERS = {"Armour": "ar", "Evasion Rating": "ev", "Evasion": "ev", "Energy Shield": "es",
                      "Spirit": "spirit", "Block Chance": "block"}
@@ -253,7 +263,7 @@ def _english_sections(gear, card, base):
         elif not plain or plain.startswith(("--", "{")):
             header_group = ""
         state = STATE_LINES.get(plain.casefold())
-        if re.fullmatch(r"[^{}:]+:", plain) or state == "sanctified":
+        if re.fullmatch(r"[^{}:]+:", plain) or state in ("sanctified", "fractured_item"):
             # Section captions such as "Anforderungen:" and states the item card does not list are no modifiers.
             continue
         if state == "twice_corrupted":
@@ -443,6 +453,8 @@ class TradeFilter:
     inverted: bool = False
     # The printed lines a row sums when several modifiers give the same stat (rarity as prefix and suffix).
     sources: tuple[str, ...] = ()
+    # Search only a minimum: on tablets, waystones and relics more is always better (AT_LEAST_CATEGORIES).
+    at_least: bool = False
 
 
 @dataclass(frozen=True)
@@ -458,7 +470,7 @@ class TradeItem:
     item_level: int | None = None
     required_level: int | None = None
     rarity: str = ""
-    # "corrupted", "twice_corrupted" and "sanctified" as the item text states them.
+    # "corrupted", "twice_corrupted", "sanctified" and "fractured_item" as the item text states them.
     states: tuple[str, ...] = ()
     # (group, side, affix name, corrupted, line) for each modifier line below an advanced header.
     headers: tuple[tuple[str, str, str, bool, str], ...] = ()
@@ -470,6 +482,8 @@ class TradeItem:
     rune_names: tuple[str, ...] = ()
     # Weapon DPS as GGG's Trade API indexes it, ((filter, value), ...) for "dps", "pdps" and "edps"; see _weapon_dps.
     dps: tuple[tuple[str, str], ...] = ()
+    # A waystone's properties as GGG's map filters, ((filter, value), ...); see MAP_FILTERS.
+    map_values: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -523,11 +537,12 @@ def _advanced_affixes(raw):
 
 
 def _trade_category(base):
-    base_record = _items().get(base, {}).get("item", {})
+    record = _items().get(base, {})
+    base_record = record.get("item", {})
     kind = base_record.get("type") or _gear_data()["bases"].get(base, {}).get("type")
     if kind == "Staff" and base_record.get("subType") == "Warstaff":
         kind = "Warstaff"
-    return TRADE_CATEGORY.get(kind, "")
+    return TRADE_CATEGORY.get(kind, "") or ENDGAME_CATEGORY.get(record.get("kind"), "")
 
 
 def _item_levels(gear, groups):
@@ -580,7 +595,7 @@ def trade_item(gear):
     market_modifiers = []
     for group in ("explicit", "implicit", "enchant", "rune", "desecrated", "crafted", "fractured", "mutated"):
         for line in groups.get(group, ()):
-            if RUNE_LINE.match(line):
+            if RUNE_LINE.match(line) or _comparison_text(line) in ITEM_DESCRIPTIONS:
                 continue
             market_modifiers.append((group, line))
             if RANGE.search(line):
@@ -628,7 +643,19 @@ def trade_item(gear):
     return TradeItem(card.title, base, category, unique, tuple(filters), unmatched,
                      league[1].strip() if league else "", tuple(market_modifiers), *_item_levels(gear, groups),
                      rarity=card.rarity if card.rarity in RARITIES else "", states=states,
-                     headers=_advanced_headers(raw), affixes=_advanced_affixes(raw), **sockets, dps=dps)
+                     headers=_advanced_headers(raw), affixes=_advanced_affixes(raw), **sockets, dps=dps,
+                     map_values=_map_values(groups) if category == "map.waystone" else ())
+
+
+def _map_values(groups):
+    """((filter, value), ...) of a waystone's properties ("Waystone Drop Chance: +75% (augmented)")."""
+    labels = {english.casefold(): key for key, english, _ in MAP_FILTERS}
+    values = {}
+    for line in groups.get("properties", ()):
+        label, _, value = line.partition(": ")
+        if (key := labels.get(label.casefold())) and key not in values and (match := NUMERIC.search(value)):
+            values[key] = match[0].lstrip("+")
+    return tuple((key, values[key]) for key, _, _ in MAP_FILTERS if key in values)
 
 
 # Weapon damage lines of the item text; elemental damage reads "27-36 (fire), 9-13 (cold)", large rolls "414-1,043".
@@ -755,10 +782,20 @@ def market_trade_bases(item, language):
         return ((item.base, label(item.base)),)
     bases = {_market_base_name(base) for base, record in _gear_data()["bases"].items()
              if record.get("release") != "unreleased" and _trade_category(base) == item.category}
+    # Tablets, waystones and relics are no gear bases; their records name them.
+    bases.update(key for key, record in _items().items() if key == record.get("name")
+                 and record.get("kind") in ENDGAME_CATEGORY and _trade_category(key) == item.category)
     bases.add(_market_base_name(item.base))
-    labels = sorted(((base, label(base)) for base in bases), key=lambda option: (option[1].casefold(), option[0]))
+    # Waystones by tier, the rest by name.
+    labels = sorted(((base, label(base)) for base in bases),
+                    key=lambda option: (_items().get(option[0], {}).get("mapTier", 0), option[1].casefold(), option[0]))
     german, english = MARKET_CLASS_NAMES[item.category]
-    return (("", f"Alle {german}" if language != "en" else f"All {english}"), *labels)
+    everything = ("", f"Alle {german}" if language != "en" else f"All {english}")
+    if item.category in OWN_BASE_FIRST:
+        # A Delirium Tablet sells unlike a Ritual Tablet and a waystone by its tier: the search starts on the base.
+        own = next(option for option in labels if option[0] == _market_base_name(item.base))
+        return (own, everything, *(option for option in labels if option is not own))
+    return (everything, *labels)
 
 
 @lru_cache(maxsize=1)
@@ -780,6 +817,133 @@ LISTED_STATS = {"# to spirit": "stat_3981240776", "# zu wille": "stat_3981240776
 
 def _market_roll_text(line):
     return ADVANCED_ROLL.sub("", line.replace("−", "-"))
+
+
+# GGG lists many endgame lines in their form for one: "Map contains an additional Rare Chest" for a tablet's "Map
+# contains 3 additional Rare Chests", "Adds Abysses to a Map # use remaining" for "10 uses remaining" (listings of
+# 13.12.2026). Lines of these categories also compare without numbers, articles and plurals.
+LOOSE_CATEGORIES = frozenset({"map.tablet", "map.waystone", "sanctum.relic", "map.barya", ""})
+# Categories whose modifiers GGG keeps apart as "sanctum.stat_…": relics and a Barya with Trials in progress.
+SANCTUM_CATEGORIES = frozenset({"sanctum.relic", "map.barya"})
+# More rerolls, uses, chests or honour is always better: these rows search from the rolled value down, without a
+# maximum. Small counts would else search exactly ("2 additional times" ±10% is 2 to 2) and miss better listings: a
+# Ritual Tablet with 2 rerolls and 7 uses found 0 of 172 listings (13.12.2026). Barya keep both ends; their trial
+# modifiers include drawbacks.
+AT_LEAST_CATEGORIES = frozenset({"map.tablet", "map.waystone", "sanctum.relic"})
+# Closing descriptions of items, no modifiers (descrText of GGG's listings, 13.12.2026; English and German).
+ITEM_DESCRIPTIONS = frozenset(_comparison_text(text) for text in (
+    "Can be used in a personal Map Device to add modifiers to a Map.",
+    "Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.",
+    "Place this item on the Relic Altar at the start of the Trial of the Sekhemas",
+    "Take this item to the Relic Altar at the Trial of the Sekhemas.",
+    "Take this item to The Temple of Chaos to participate in a Trial of Chaos.",
+    # German: GGG's listings and the client's ClientStrings 1.0.0.3 (two wordings for the Trial of Chaos).
+    "Kann in einem persönlichen Kartenapparat verwendet werden, um einer Karte Modifikatoren hinzuzufügen.",
+    "Kann in einem Kartenapparat verwendet werden und gewährt dir Zutritt zu einer Karte. Wegsteine können nur einmal "
+    "verwendet werden.",
+    "Platziere diesen Gegenstand beim Start jeder Prüfung der Sekhemas auf dem Reliktaltar",
+    "Bringe diesen Gegenstand zum Reliktaltar in der Prüfung der Sekhemas.",
+    "Bringe diesen Gegenstand zum Tempel des Chaos, um an der Prüfung des Chaos teilzunehmen.",
+    "Bringt diesen Gegenstand zum Tempel des Chaos, um an einer Prüfung des Chaos teilzunehmen.",
+    # Fragments and logbooks (CurrencyItems 1.0.0.3, Directions; German in two wordings).
+    "Can be placed in the door at the end of the Trial of Chaos to challenge the Trialmaster.",
+    "Kann in die Tür am Ende der Prüfung des Chaos platziert werden, um den Prüfungsmeister herauszufordern.",
+    "Travel to the Ruins of Kingsmarch and speak to Makoru to reach the Fallen Star where this item can be used.",
+    'Reist zu den Ruinen von Königsmark und sprecht mit Makoru, um zum "Gefallenen Stern" zu gelangen, wo ihr diesen '
+    "Gegenstand einsetzen könnt.",
+    'Reise zu den Ruinen von Königsmark und sprich mit Makoru, um zum "Gefallenen Stern" zu gelangen, wo du diesen '
+    "Gegenstand einsetzen kannst.",
+    "Required to reveal the Crux of Nothingness on the Atlas.",
+    "Erforderlich, um den Kern des Nichts im Atlas zu enthüllen.",
+    "Erforderlich zur Enthüllung des Kerns des Nichts auf dem Atlas.",
+    "Consumed via the Atlas at a Logbook Expedition node.",
+    "Wird über den Atlas bei einem Knotenpunkt einer Logbuch-Expedition verbraucht.",
+))
+# Endgame lines GGG words otherwise, by the line's template: {template: stat}, checked against live listings.
+ENDGAME_STAT_ALIASES = {
+    "#% increased gold found in map": "stat_1276056105",  # Trade: "#% increased Gold found in this Area (Gold Piles)"
+    "#% erhöhtes gefundenes gold in der karte": "stat_1276056105",  # "… in der Karte (Goldhaufen)"
+    # Trade has only the form for one: "Das erste freigelegte Runenmonster in der Karte wird ein seltenes Monster sein".
+    "die ersten # freigelegten runenmonster in der karte werden seltene monster sein": "stat_3963944561",
+}
+
+
+def _plain_word(word):
+    """A word without its plural ending: "abysses", "chests" and "uses" read as "abyss", "chest" and "use"."""
+    if len(word) > 4 and word.endswith(("sses", "xes", "ches", "shes")):
+        return word[:-2]
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us")):
+        return word[:-1]
+    return word
+
+
+def _loose_template(value):
+    return " ".join(_plain_word(word) for word in _stat_template(value).split() if word not in ("#", "a", "an"))
+
+
+@lru_cache(maxsize=1)
+def _loose_trade_stats():
+    index = defaultdict(lambda: defaultdict(set))
+    for entries in _trade_stats().values():
+        for group, rows in entries.items():
+            for ident, name in rows:
+                index[_loose_template(name)][group].add(ident)
+    return index
+
+
+GERMAN_FILLERS = frozenset({"#", "ein", "eine", "einen", "einem", "einer", "eines"})
+GERMAN_ENDINGS = ("en", "er", "es", "em", "e", "n", "s")
+
+
+def _plain_german(word):
+    """A German word without its inflection: "zusätzlichen" and "zusätzliche", "Schreine" and "Schrein" agree."""
+    while ending := next((ending for ending in GERMAN_ENDINGS
+                          if word.endswith(ending) and len(word) - len(ending) >= 4), None):
+        word = word[:-len(ending)]
+    return word
+
+
+def _german_template(value):
+    return " ".join(_plain_german(word) for word in _stat_template(value).split() if word not in GERMAN_FILLERS)
+
+
+@lru_cache(maxsize=1)
+def _german_trade_stats():
+    """({template: {group: ((id, German text), ...)}}, {template without inflection: {group: ids}})."""
+    exact, loose = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(set))
+    try:
+        with gzip.open(TRADE_STATS_DE, "rt", encoding="utf-8") as file:
+            stats = json.load(file)["stats"]
+    except (OSError, ValueError, KeyError):
+        return exact, loose
+    for ident, name in stats:
+        group = ident.split(".", 1)[0]
+        exact[_stat_template(name)][group].append((ident, name))
+        loose[_german_template(name)][group].add(ident)
+    return exact, loose
+
+
+def _german_stat_ids(line, group):
+    """Trade ids of a German endgame line by GGG's German texts: the exact text and the text without numbers,
+    articles and inflection ("Karte enthält 2 zusätzliche Schreine", "Karte enthält einen zusätzlichen Schrein")."""
+    exact, loose = _german_trade_stats()
+    text = _comparison_text(line)
+    entries = exact.get(_stat_template(line))
+    found = ({ident for ident, name in entries.get(group, ()) if _trade_matcher(name).fullmatch(text)}
+             if entries else set())
+    near = loose.get(_german_template(line))
+    return found | (set(near.get(group, ())) if near else set())
+
+
+def _loose_stat_ids(line, group):
+    """Trade ids of an endgame line GGG lists in another number form or wording (LOOSE_CATEGORIES)."""
+    if stat := ENDGAME_STAT_ALIASES.get(_stat_template(line)):
+        ident = f"{group}.{stat}"
+        return {ident} if ident in _trade_stat_names() else set()
+    loose = _loose_trade_stats().get(_loose_template(line))
+    return set(loose.get(group, ())) if loose else set()
 
 
 # A weapon's own attack lines and an armour piece's own defence lines are local. GGG keeps them under stats of their
@@ -834,11 +998,21 @@ def _market_modifier_text(group, printed, category):
     line = RANGE.sub("1", _market_roll_text(printed))
     key = _stat_template(line)
     group = "explicit" if group == "mutated" else group
+    if category in SANCTUM_CATEGORIES and group == "explicit":
+        # "+10% to Honour Resistance" on a relic, "21% increased maximum Life" on a Barya in progress.
+        group = "sanctum"
     text = _comparison_text(line)
     direct = {ident for ident, pattern in _trade_stats().get(key, {}).get(group, ())
               if _trade_matcher(pattern).fullmatch(text)}
     curated = {(refs[group], option, inverted) for pattern, refs, option, inverted in _market_stat_patterns().get(key, ())
                if group in refs and _trade_matcher(pattern).fullmatch(text)}
+    if category in LOOSE_CATEGORIES and not any(option is not None or inverted for _, option, inverted in curated):
+        # "Map contains an additional Strongbox" is the text of one stat and the form for one of "Map contains #
+        # additional Strongboxes"; tablets roll both. The search counts a listing with either. A German line goes by
+        # GGG's German texts, also where the catalogue does not translate it (most tablet modifiers).
+        if loose := _loose_stat_ids(line, group) | _german_stat_ids(line, group):
+            direct |= loose | {ident for ident, _, _ in curated}
+            curated = set()
     if category == "weapon.sceptre" and key in ("#% increased spirit", "#% erhöhter wille"):
         candidates = direct | {ident for ident, _, _ in curated}
         if len(candidates) > 1:
@@ -871,6 +1045,11 @@ def _market_modifier_text(group, printed, category):
 @lru_cache(maxsize=128)
 def market_trade_filters(item):
     """Expose the actual item modifiers supported by the marketplace proxy."""
+    rows = _market_trade_rows(item)
+    return tuple(replace(row, at_least=True) for row in rows) if item.category in AT_LEAST_CATEGORIES else rows
+
+
+def _market_trade_rows(item):
     if item.market_modifiers is None:
         return tuple(TradeFilter(row.id, row.text, row.value, row.group, not item.unique)
                      for row in item.filters if row.group == "stat" and not row.id.startswith("pseudo."))
@@ -1238,6 +1417,22 @@ def market_default_filters(item):
     return tuple(replace(row, selected=row.id in chosen) for row in rows)
 
 
+@lru_cache(maxsize=128)
+def market_key_rows(item):
+    """Filter ids of the item's own key modifiers (poe2_trade_interest.KEY_MODIFIERS), starred in the item check.
+
+    Implicit and enchanted lines count as well: a corrupted "+1 to Level of all Spell Skills" sells like a rolled one.
+    Runes, totals and DPS stay out; they are no modifier of the item itself."""
+    keys = set()
+    for row in market_trade_filters(item):
+        if row.id.partition(".")[0] not in (*EXPLICIT_GROUPS, "implicit", "enchant") or "|" in row.id:
+            continue
+        roll = market_trade_bounds(row, 0)[0]
+        if key_modifier(item.category, trade_stat_name(row.id) or row.text, roll):
+            keys.add(row.id)
+    return frozenset(keys)
+
+
 # Pseudo totals sum several modifier lines into one Trade stat, as Exiled Exchange 2 offers them. GGG's sums, checked
 # with exact totals on ten listings each on 13.12.2026: life counts 2 per Strength and mana 2 per Intelligence,
 # "+# to all Attributes" counts as every attribute and "all Elemental Resistances" as every element; implicit and
@@ -1284,8 +1479,18 @@ WEAPON_FILTERS = (("dps", "Total DPS", "Gesamt-DPS"), ("pdps", "Physical DPS", "
                   ("edps", "Elemental DPS", "Elementarer DPS"))
 TOTAL_LABELS = {**{f"pseudo.{stat}": (english, german) for _, stat, english, german, *_ in PSEUDO_TOTALS},
                 **{key: (f"{english}: #", f"{german}: #") for key, english, german in WEAPON_FILTERS}}
-# Checked from the start, as in Exiled Exchange 2: total elemental resistance, total life and a weapon's total DPS.
-PRESELECTED_TOTALS = ("dps", "pseudo.pseudo_total_elemental_resistance", "pseudo.pseudo_total_life")
+# Waystone properties as GGG's map filters (trade2/data/filters, 13.12.2026; GGG labels map_magic_monsters "Monster
+# Effectiveness" and map_rare_monsters "Monster Rarity"): (filter, English line label, German line label).
+MAP_FILTERS = (("map_bonus", "Waystone Drop Chance", "Chance auf fallen gelassene Wegsteine"),
+               ("map_iir", "Item Rarity", "Gegenstandsseltenheit"), ("map_packsize", "Pack Size", "Monstergruppengröße"),
+               ("map_rare_monsters", "Monster Rarity", "Monsterseltenheit"),
+               ("map_magic_monsters", "Monster Effectiveness", "Monster-Schlagkraft"),
+               ("map_revives", "Revives Available", "Wiederbelebungen verfügbar"))
+TOTAL_LABELS.update({key: tuple(f"{label}: #" + ("" if key == "map_revives" else "%") for label in (english, german))
+                     for key, english, german in MAP_FILTERS})
+# Checked from the start, as in Exiled Exchange 2: total elemental resistance, total life and a weapon's total DPS;
+# on a waystone its drop chance for waystones.
+PRESELECTED_TOTALS = ("dps", "pseudo.pseudo_total_elemental_resistance", "pseudo.pseudo_total_life", "map_bonus")
 # Weapon lines that total DPS counts (added damage, increased physical damage, attack speed); chaos damage it does not.
 DPS_LINES = re.compile(r"Adds # to # (?:Physical|Fire|Cold|Lightning) Damage|#% increased (?:Physical Damage|Attack Speed)")
 
@@ -1355,11 +1560,19 @@ def market_weapon_filters(item):
                  for key, english, _ in WEAPON_FILTERS if key in values)
 
 
+def market_map_filters(item):
+    """The waystone's properties as Trade filters of GGG's map filters."""
+    values = dict(item.map_values)
+    return tuple(TradeFilter(key, f"{english}: {values[key]}" + ("" if key == "map_revives" else "%"), group="map",
+                             at_least=True) for key, english, _ in MAP_FILTERS if key in values)
+
+
 def market_preselected_totals(item):
     """Ids of the DPS and pseudo filters checked from the start. A unique keeps its search by name."""
     if item.unique or item.market_modifiers is None:
         return frozenset()
-    return frozenset(row.id for row in market_total_filters(item) if row.id in PRESELECTED_TOTALS)
+    return frozenset(row.id for row in (*market_total_filters(item), *market_map_filters(item))
+                     if row.id in PRESELECTED_TOTALS)
 
 
 def market_dps_covers(item):
@@ -1440,7 +1653,7 @@ def market_trade_bounds(row, tolerance=10):
         lower, upper = map(Decimal, ranges[0])
         if row.inverted:
             lower, upper = -upper, -lower
-        return _market_json_number(lower), _market_json_number(upper)
+        return _market_json_number(lower), None if row.at_least else _market_json_number(upper)
     numbers = NUMERIC.findall(printed)
     if ranges or not numbers:
         return None, None
@@ -1451,6 +1664,8 @@ def market_trade_bounds(row, tolerance=10):
     precision = Decimal(1).scaleb(-places)
     delta = abs(roll) * percent / 100
     minimum = (roll - delta).quantize(precision, rounding=ROUND_CEILING)
+    if row.at_least:
+        return _market_json_number(minimum), None
     maximum = (roll + delta).quantize(precision, rounding=ROUND_FLOOR)
     return _market_json_number(minimum), _market_json_number(maximum)
 
@@ -1521,6 +1736,14 @@ def market_search_payload(item, selected, tolerance=10, *, base=None, status="an
                 equipment[row.id] = value
     if equipment:
         filters["equipment_filters"] = {"filters": equipment}
+    waystone = {}
+    for row in market_map_filters(item):
+        if row.id in selected:
+            override = bounds.get(row.id) if bounds else None
+            if value := _market_bounds(*(override if override is not None else market_trade_bounds(row, percent))):
+                waystone[row.id] = value
+    if waystone:
+        filters["map_filters"] = {"filters": waystone}
     if required_level := market_level_bounds(required_level):
         filters["req_filters"] = {"filters": {"lvl": required_level}}
     trade_filters = {}

@@ -22,7 +22,7 @@ from poe2_affix_ui import AffixBrowser
 from poe2_crafting_helper import CraftingHelperState
 from poe2_build_import_interface import (BuildImportStore, bundled_plans, guide_build, guide_sources, import_plans,
                                         import_text, plan_from_guide)
-from poe2_companion_ui import CompanionPanel, load_companion
+from poe2_companion_ui import CompanionPanel, carried_build_checks, load_companion
 from poe2_boss_clips import BossClipStore
 from poe2_endgame_atlas_ui import ATLAS_TABS, EndgamePanel
 from poe2_experience import (DEFAULT_GUIDE_MODE, EXPERIENCE_LEVELS, experience_allows,
@@ -79,7 +79,7 @@ from poe2_overlay_base import (
     BUILD_LAYOUT_SETTLE_MS, CARD_ACCENTS, CARD_BACKGROUNDS, CARD_TRANSLUCENT_OPACITY, COLOR_INTENSITY,
     COMPANION_FILE, DANGER, DATA_DIR, DEFAULT_FONT_STYLE, DEFAULT_THEME, DESKTOP_RESIZE_SETTLE_MS,
     DETAILED_DEFAULT_ZOOM, ENDGAME_READER_PAGES, ENDGAME_TOOL_ALIASES, ERROR_LOG, ERROR_LOG_LIMIT, FONT_STYLES,
-    GAMEPLAY_TITLE, GOLD, GUIDE_BLUE, GUIDE_SECTIONS, HUD_COLLAPSED_RED, HUD_HEIGHT_LIMIT, HUD_ICON_ART, HUD_LAYOUTS,
+    GAMEPLAY_TITLE, GOLD, GUIDE_BLUE, GUIDE_CHECK_SECONDS, GUIDE_SECTIONS, HUD_COLLAPSED_RED, HUD_HEIGHT_LIMIT, HUD_ICON_ART, HUD_LAYOUTS,
     HUD_QUICK, HUD_TABS, HUD_UNLOCK_REMINDER_SECONDS, INFO, LEGACY_RED_GREEN_THEME, LEXICON_ROLE_COLORS,
     LEXICON_TERM_COLORS, LIVE_TRACKER_FEEDBACK_MS, LOOKUP_TOOL_TITLES, MENU_BACKGROUNDS, MENU_LAYOUT_SETTLE_MS,
     MENU_TRANSLUCENT_OPACITY, MODE_LABELS, MUTED, OBJECTIVE_INSET, OPTIONAL, PANEL_POLL_MS, PANEL_VISIBILITY_MODES,
@@ -261,7 +261,7 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
         targets = ClickTargets if self.app.color_key else InputRegion
         self.click_targets = targets(self, locked_controls=(self.lock_button, self.options_button, self.eye_button,
                                                              self.vertical_reader_close,
-                                                             self.vertical_reader_expand))
+                                                             self.vertical_reader_expand, self.guide_update_bar))
 
     def _window_background(self):
         if self.desktop_mode:
@@ -798,6 +798,18 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
                                      font=self.ui_font(9, "bold"), padx=4, pady=2)
         self.feedback = tk.Label(self.shell, bg=self.theme.control, fg=self.theme.accent, font=self.ui_font(9), padx=5, pady=2)
         self.feedback.bind("<Configure>", self._fit_lock_reminder)
+        # A newer version of the guide being played waits here until the player takes it over.
+        self.guide_update_bar = tk.Frame(self.shell, bg=self.theme.control)
+        self.guide_update_bar.columnconfigure(0, weight=1)
+        self.guide_update_text = tk.Label(self.guide_update_bar, bg=self.theme.control, fg=self.theme.accent,
+                                          font=self.ui_font(9), padx=5, pady=2, width=1, anchor="w", justify="left")
+        self.guide_update_text.grid(row=0, column=0, sticky="ew")
+        self.guide_update_text.bind("<Configure>", self._fit_guide_update)
+        self.guide_update_button = self.small_button(self.guide_update_bar, "", self._take_guide_update)
+        self.guide_update_button.grid(row=0, column=1, sticky="e", padx=(0, 2), pady=2)
+        self.guide_later_button = self.small_button(self.guide_update_bar, "", self._put_off_guide_update)
+        self.guide_later_button.grid(row=0, column=2, sticky="e", padx=(0, 2), pady=2)
+        self.guide_update_shown = self.guide_update_key = None
 
         self.body = tk.Frame(self.shell, bg=self.hud_bg)
         self.body.grid(row=self._hud_row(6), column=0, sticky="nsew")
@@ -907,7 +919,9 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
         return 6 - row if self.vertical_hud_at_bottom else row
 
     def _place_hud_rows(self):
-        for widget, row in ((self.header, 0), (self.telemetry, 4), (self.feedback, 5), (self.body, 6)):
+        # Navigation (2) and the lookup bar (3) keep their rows; row 1 is the guide update line's own.
+        for widget, row in ((self.header, 0), (self.guide_update_bar, 1), (self.telemetry, 4), (self.feedback, 5),
+                            (self.body, 6)):
             if widget.winfo_manager() == "grid":
                 widget.grid_configure(row=self._hud_row(row))
         for row in (0, 6):
@@ -967,7 +981,7 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
     def _bottom_chrome_height(self):
         height = self.layout.px(VERTICAL_SHELL_PADDING if self.vertical_hud else 5)
         if self.vertical_hud_at_bottom:
-            for widget in (self.header, self.lookup_bar, self.telemetry, self.feedback):
+            for widget in (self.header, self.lookup_bar, self.guide_update_bar, self.telemetry, self.feedback):
                 if widget.winfo_manager() == "grid":
                     padding = widget.grid_info()["pady"]
                     pixels = widget.winfo_pixels
@@ -1234,6 +1248,10 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
         self.boss_metric.configure(fg=theme.accent, font=self.ui_font(9, "bold"))
         self.level_status.configure(font=self.ui_font(9, "bold"))
         self.feedback.configure(bg=theme.control, fg=theme.accent, font=self.ui_font(9))
+        self.guide_update_bar.configure(bg=theme.control)
+        self.guide_update_text.configure(bg=theme.control, fg=theme.accent, font=self.ui_font(9))
+        for button in (self.guide_update_button, self.guide_later_button):
+            button.configure(font=self.ui_font(9, "bold"), **self._button_colors())
         self.route_scroll.colors(theme.control, theme.accent)
         self._style_endgame()
         self._draw_header()
@@ -1552,6 +1570,48 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
             return
         if self.layout.top_bar:
             self._fit_objective_bar()
+
+    def _fit_guide_update(self, event):
+        width = max(1, event.width - 2 * self.guide_update_text.winfo_pixels(self.guide_update_text.cget("padx")))
+        if self.guide_update_text.winfo_pixels(self.guide_update_text.cget("wraplength")) != width:
+            self.guide_update_text.configure(wraplength=width)
+
+    def sync_guide_update(self):
+        """Offer the newer version of the guide being played while the Runbook is expanded."""
+        waiting = None if self.content_hidden or self.welcome_sample else self.app.waiting_guide()
+        shown = (*waiting, self.display_language) if waiting else None
+        if shown == self.guide_update_shown and bool(shown) == (self.guide_update_bar.winfo_manager() == "grid"):
+            return
+        self.guide_update_shown = shown
+        if shown:
+            key, name, language = shown
+            english = language == "en"
+            self.guide_update_key = key
+            self.guide_update_text.configure(text=f"Update available for the build guide “{name}”." if english else
+                                             f"Update für den Build-Guide „{name}“ verfügbar.")
+            self.guide_update_button.configure(text="Update" if english else "Aktualisieren")
+            self.guide_later_button.configure(text="Later" if english else "Später")
+            self.guide_update_bar.grid(row=self._hud_row(1), column=0, sticky="ew", pady=(0, 3))
+        else:
+            self.guide_update_key = None
+            self.guide_update_bar.grid_remove()
+        if self.layout.top_bar:
+            self._fit_objective_bar()
+        self._schedule_targets()
+
+    def _take_guide_update(self):
+        key = self.guide_update_key
+        if key and self.app.take_website_guide(key):
+            self.sync_guide_update()
+            self.flash("Build guide updated." if self.display_language == "en" else "Build-Guide aktualisiert.")
+
+    def _put_off_guide_update(self):
+        key = self.guide_update_key
+        if key:
+            self.app.put_off_website_guide(key)
+            self.sync_guide_update()
+            self.flash("The new version applies from the next start." if self.display_language == "en" else
+                       "Die neue Fassung gilt ab dem nächsten Start.")
 
     def _configured(self, event):
         self._schedule_targets()
@@ -4042,6 +4102,8 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
             self._undock_header_bar(self.lookup_bar)
             self.telemetry.grid_remove()
             self.feedback.grid_remove()
+            self.guide_update_bar.grid_remove()
+            self.guide_update_shown = None
             self.shell.grid_rowconfigure(self._hud_row(6), weight=0)
             self._draw_header()
             self.window.update_idletasks()
@@ -4057,6 +4119,7 @@ class GuideWindow(CampaignViewMixin, LookupViewMixin, MarketViewMixin):
             self.body.grid(row=self._hud_row(6))
             self.layout.place(self.layout.x, self.layout.y, self.layout.width, self.expanded_height or self.layout.height)
             self.update(self.app.state, force=True)
+            self.sync_guide_update()
             if self.showing_atlas:
                 self.endgame._fit()
         self._schedule_targets()
@@ -4148,6 +4211,12 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         self.clip_job = False
         self.companion_update_busy = False
         self.startup_update_checked = False
+        # Newer versions of a full guide in use, taken over with "Update" in the HUD (or on the next start).
+        self.waiting_guides = {}
+        # The waiting version the player put off with "Later": its line stays hidden until a newer one arrives.
+        self.dismissed_guides = {}
+        self.guide_check_job = None
+        self.item_check_warmed = False
         if self.prefs.get("card_background") == "glass":
             self.prefs["card_background"] = "translucent"
         self.prefs.pop("level_warnings", None)
@@ -4199,7 +4268,11 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         self.build_import_interface = None
         self._lexicon_snapshot = (None, None)
         self.term_tips = TermTooltips(self)
-        self.bundled_plans = bundled_plans()
+        self.package_stamps = {}
+        self.package_plans = bundled_plans(stamps=self.package_stamps)
+        # Official guides: the website's last downloaded copy replaces the package's, a withdrawn one is gone.
+        self.bundled_plans = (self.website.official_plans(self.package_plans) if self.website_enabled
+                              else dict(self.package_plans))
         for key, plan in self.bundled_plans.items():
             self._register_editor_build(key, plan)
         if self.website_enabled:
@@ -4330,6 +4403,23 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
             # it after restoring the native styles and the Options stacking.
             guide.window.lift()
             guide.window.focus_force()
+
+    @property
+    def price_check_only(self):
+        """Only "Item prüfen" shows by itself, as in Exiled Exchange: the HUD waits for its key or the tray."""
+        return self.prefs.get("price_check_only") is True
+
+    def set_price_check_only(self, enabled):
+        enabled = bool(enabled)
+        if enabled == self.price_check_only:
+            return
+        self.save_preferences(price_check_only=enabled)
+        if enabled and self.visible:
+            self.visible = False
+            self._sync_game_panels()
+            self._sync_hud_visibility()
+        elif not enabled and not self.visible and self.welcome is None:
+            self.toggle_visibility()
 
     def set_hud_layout(self, layout):
         if layout not in HUD_LAYOUTS or layout == self.hud_layout:
@@ -5584,6 +5674,110 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         guide._scroll_widget().yview_moveto(0)
         guide._lookup_controls()
 
+    def _await_website(self, worker):
+        """Wait in the Tk loop for the background download, then take over the guides it brought."""
+        if self.closed:
+            return
+        if worker.is_alive():
+            self.root.after(500, self._await_website, worker)
+            return
+        self.apply_website_guides()
+        # "Geprüft 18:31" under the guide's title follows each check, also when nothing changed.
+        if self.current:
+            self.current.companion.update_build_stamp()
+
+    def _check_website_guides(self):
+        """Hourly: ask the website for newer guides while the Runbook runs."""
+        self.guide_check_job = None
+        if self.closed:
+            return
+        if self.website_enabled:
+            self._await_website(self.website.refresh_guides_in_background())
+        self.guide_check_job = self.root.after(GUIDE_CHECK_SECONDS * 1000, self._check_website_guides)
+
+    def apply_website_guides(self):
+        """Take over new and updated planner guides from the website at once. A full guide in use never changes
+        under the player: its newer version waits for "Update" in the HUD or the next start. Withdrawn guides
+        leave on the next start."""
+        plans = self.website.official_plans(self.package_plans)
+        changed = [key for key, plan in plans.items() if self.bundled_plans.get(key) is not plan
+                   and self.waiting_guides.get(key) is not plan]
+        # The version on show, downloaded again (first start after an update, a cleared cache), is no new version:
+        # it replaces its twin without a notice and ends any offer of another version.
+        for key in [key for key in changed if plans[key] == self.bundled_plans.get(key)]:
+            self.bundled_plans[key] = plans[key]
+            self.waiting_guides.pop(key, None)
+            self.dismissed_guides.pop(key, None)
+            changed.remove(key)
+        waiting = {key for key in changed if key == self.build_id and key in self.bundled_plans}
+        for key in waiting:
+            self.waiting_guides[key] = plans[key]
+        changed = [key for key in changed if key not in waiting]
+        for key in changed:
+            self.waiting_guides.pop(key, None)
+            self.dismissed_guides.pop(key, None)
+            self._replace_guide(key, plans[key])
+        if changed and self.current:
+            entry = self.current.lookup_entry
+            if entry and entry.category == "builds" and isinstance(entry.target, dict) and entry.target.get("id") in changed:
+                self.current.lookup_entry = None
+            self.current.refresh_guide()
+        return changed
+
+    def waiting_guide(self):
+        """(key, name) of the newer version that waits for the guide in use. A guide no longer in use takes
+        its waiting version at once."""
+        for key in [key for key in self.waiting_guides if key != self.build_id]:
+            self.take_website_guide(key)
+        plan = self.waiting_guides.get(self.build_id)
+        if plan is None or self.dismissed_guides.get(self.build_id) is plan:
+            return None
+        return self.build_id, plan.get("name") or self.build_id
+
+    def put_off_website_guide(self, key):
+        """Hide the offer for this waiting version; it still applies on the next start or another build."""
+        if key in self.waiting_guides:
+            self.dismissed_guides[key] = self.waiting_guides[key]
+
+    def build_updated(self, key):
+        """(changed, checked) of the build version on show: the website's release time of an official guide
+        (or of the package's copy), the last save of a local plan; and for a website guide while the hourly check
+        runs, when the website last answered for it (None before that)."""
+        plan = self.bundled_plans.get(key)
+        if plan is not None:
+            stamp = self.website.guide_updated(key, plan)
+            if stamp is None and self.package_plans.get(key) is plan:
+                stamp = self.package_stamps.get(key)
+            checked = self.website.guides_checked if self.website_enabled and key.startswith("editor-guide-") else None
+            return stamp, checked
+        return self.build_import_store.updated_at(key), None
+
+    def _replace_guide(self, key, plan):
+        """Register a newer version of an official guide. Ticks follow their lines by text within each phase, so
+        an inserted or removed line does not move them onto another task."""
+        old = next((build for build in self.companion.get("builds", ()) if build["id"] == key), None)
+        self.bundled_plans[key] = plan
+        self._register_editor_build(key, plan)
+        new = next((build for build in self.companion.get("builds", ()) if build["id"] == key), None)
+        if old is not None and new is not None and self.checklist_enabled:
+            for ident, checked in carried_build_checks(old, new, self.checklist["checked"], self.language).items():
+                if not self.check_item(ident, checked):
+                    break
+
+    def take_website_guide(self, key):
+        """Switch to the waiting version of a guide."""
+        plan = self.waiting_guides.pop(key, None)
+        self.dismissed_guides.pop(key, None)
+        if plan is None:
+            return False
+        self._replace_guide(key, plan)
+        if self.current:
+            entry = self.current.lookup_entry
+            if entry and entry.category == "builds" and isinstance(entry.target, dict) and entry.target.get("id") == key:
+                self.current.lookup_entry = None
+            self.current.refresh_guide()
+        return True
+
     def update_imported_build(self, key):
         self._register_editor_build(key, self.build_import_store.plans[key])
         if self.current:
@@ -5830,6 +6024,7 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
         try:
             self.sync_state()
             self.current.sync_lock_reminder()
+            self.current.sync_guide_update()
         finally:
             if not self.closed:
                 self.update_job = self.root.after(500, self.update)
@@ -6455,6 +6650,7 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
             return
         self.settings.destroy()
         self.set_second_monitor_mode(False)
+        self.set_price_check_only(False)
         self.set_hud_layout("standard")
         self.set_top_bar_edge("top")
         self.set_vertical_page_height("compact")
@@ -6585,7 +6781,7 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
     def finish_startup(self):
         if self.closed:
             return
-        if not self.visible:
+        if not self.visible and not self.price_check_only:
             self.toggle_visibility()
         if IS_WINDOWS:
             self._open_taskbar_window()
@@ -6600,12 +6796,32 @@ class StandaloneOverlay(OnboardingMixin, SettingsDialogMixin):
             self.settings_on_start = False
             self.open_settings()
         if self.website_enabled:
-            self.website.refresh_in_background()
+            self._await_website(self.website.refresh_in_background())
+        if self.guide_check_job is None:
+            self.guide_check_job = self.root.after(GUIDE_CHECK_SECONDS * 1000, self._check_website_guides)
         if not self.startup_update_checked:
             self.startup_update_checked = True
             self._sync_appimage_menu_entry()
             self.check_companion_update()
         self.term_tips.start()
+        self.root.after(1500, self._warm_item_check)
+
+    def _warm_item_check(self):
+        """Read the item tables once in the background, so the first "Item prüfen" opens without a wait."""
+        if self.closed or self.item_check_warmed or not (self.keys.get(ITEM_CHECK_ACTION)
+                                                         or self.keys.get(ITEM_COPY_ACTION)):
+            return
+        self.item_check_warmed = True
+        from poe2_item_actions_ui import warm_item_check
+        language = self.language
+
+        def work():
+            try:
+                warm_item_check(language)
+            except Exception:
+                logging.warning("Item prüfen: Vorladen fehlgeschlagen.", exc_info=True)
+
+        Thread(target=work, name="item-check-warm", daemon=True).start()
 
     def _show_startup_tutorial(self):
         self.open_tutorial(on_done=self._finish_startup_after_tutorial, startup=True)

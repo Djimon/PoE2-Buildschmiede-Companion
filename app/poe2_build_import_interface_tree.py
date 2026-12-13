@@ -9,7 +9,7 @@ from tkinter import ttk
 from poe2_build_art import backdrop_icon, build_icon, disc_icon
 from poe2_build_tree_routes import ATTRIBUTES_DE, SCOPES, TreeRoutes, node_effective_record
 from poe2_build_tree_ui import (ASCENDANCY_MARGIN, ASCENDANCY_POINTS, BACKDROP_COVER, _arc, _edge_key, _edge_walks,
-                                _geometry, _orbits, ascendancy_points)
+                                _geometry, _orbits, ascendancy_points, weapon_set_colours)
 from poe2_language import display_label
 from poe2_lexicon import display_stats
 from poe2_overlay_lookup import search_text
@@ -22,7 +22,10 @@ GOLD = "#e7bd75"
 PREVIEW = "#87d6bf"
 # Passives this phase adds to the phase before it.
 NEW = "#fff1c5"
-COLORS = {"main": GOLD, "I": "#79c8f4", "II": "#ec997e", "asc": "#c5a1eb"}
+COLORS = {"main": GOLD, "asc": "#c5a1eb"}
+# The weapon sets take the colours of the build guide's tree: red and green as in the game, pink and blue with the
+# red-green aid.
+WEAPON_SET_KEYS = {"I": "weaponSet1", "II": "weaponSet2"}
 RADII = {"small": 31, "attribute": 31, "jewel": 45, "notable": 56, "keystone": 81, "root": 85}
 FRAME_KIND = {"small": "Normal", "attribute": "Normal", "jewel": "Socket", "notable": "Notable", "keystone": "Keystone"}
 KIND = {"small": ("Kleine Passive", "Small passive"), "attribute": ("Attribut", "Attribute"),
@@ -218,6 +221,12 @@ class BuildImportTree:
         self.history.clear()
         self.set_scope(self.scope, home=True)
 
+    def scope_color(self, scope):
+        """Chip, route and ring colour of a scope."""
+        if scope in WEAPON_SET_KEYS:
+            return weapon_set_colours(self.theme)[WEAPON_SET_KEYS[scope]]
+        return COLORS[scope]
+
     def change_scope(self, key):
         if key == self.scope:
             return
@@ -243,7 +252,7 @@ class BuildImportTree:
         self.search.set(self.placeholder)
         self.search.configure(values=())
         for scope, button in self.buttons.items():
-            color = COLORS[scope]
+            color = self.scope_color(scope)
             button.configure(bg=color if scope == key else self.theme.control,
                              fg=SURFACE if scope == key else self.theme.text,
                              activebackground=color, activeforeground=SURFACE)
@@ -765,7 +774,7 @@ class BuildImportTree:
         key, pending = self.warm_queue
         if key != self.scene_key:
             return
-        color = COLORS[self.scope]
+        color = self.scope_color(self.scope)
         started = time.perf_counter()
         # Short slices keep the map answering the mouse while pictures are prepared.
         while pending and time.perf_counter() - started < .006:
@@ -860,7 +869,7 @@ class BuildImportTree:
                 del self.arc_levels[next(iter(self.arc_levels))]
             self.arcs, self.arc_step = self.arc_levels.setdefault(step, {}), step
         owned, active = self.routes.owned, self.routes.active
-        color = COLORS[self.scope]
+        color = self.scope_color(self.scope)
         root = self.routes.root
         coords = {i: (n["x"] * zoom + dx, n["y"] * zoom + dy) for i, n in self.visible.items()}
         # The class art lies around its start; the ascendancy's art lies behind the whole view instead.

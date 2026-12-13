@@ -6,6 +6,8 @@ the theme counts more than the tier. The item check starts with the few best sco
 others stay listed for the user to add.
 """
 
+import json
+from pathlib import Path
 import re
 from functools import lru_cache
 
@@ -54,7 +56,13 @@ CLASSES = {
     "armour.shield": "shield", "armour.buckler": "shield", "armour.quiver": "quiver",
     "accessory.ring": "ring", "accessory.amulet": "amulet", "accessory.belt": "belt", "jewel": "jewel",
     "flask.life": "flask", "flask.mana": "flask", "flask.charm": "flask",
+    "map.tablet": "tablet", "map.waystone": "waystone", "sanctum.relic": "relic", "map.barya": "barya",
 }
+# Relics are bought for every rolled line, waystones and Barya for none: a waystone sells by tier and its properties
+# (Waystone Drop Chance), which the item check offers as filters of their own, a Barya by its kind. Tablets see
+# preselected().
+ALL_LINES = frozenset({"relic"})
+NO_LINES = frozenset({"waystone", "barya"})
 _DEFENCES = {"life": 3, "energy_shield": 3, "defence": 3, "resistance": 3, "attributes": 2, "mana": 1, "regen": 1,
              "rarity": 1, "ailment": 1, "thorns": 1}
 MATRIX = {
@@ -93,6 +101,70 @@ UNRANKED_QUALITY = .6
 CHECK_SCORE = 3.2
 CHECK_LIMIT = 4
 EXPLICIT_GROUPS = frozenset({"explicit", "desecrated", "fractured", "crafted", "mutated"})
+# Key modifiers: buyers pay extra for them whatever else the item rolled, so the item check marks them with a star.
+# (pattern on the English Trade text, item classes or None for every class, lowest roll or None for any roll).
+# Kept short on purpose: a star on every good line would say nothing, and the tier column already shows the best rolls.
+KEY_MODIFIERS = (
+    (r"\blevel of all\b.*\bskill", None, None),           # "+# to Level of all Melee Skills" and the like
+    (r"^#% increased movement speed$", ("boots",), 25),    # boots from 25% on, tier 3 of 6 and better
+    (r"^\+?# to spirit$", None, None),                     # flat Spirit: every build reserves it
+)
+_KEY_MODIFIERS = tuple((re.compile(pattern, re.I), classes, lowest) for pattern, classes, lowest in KEY_MODIFIERS)
+# Tablet modifiers of the endgame atlas pool (poe2_endgame_atlas.json, tablets.types[].affixes[]) by pool id, as
+# patterns on GGG's English Trade text. Those the pool ranks TOP_TABLET_RANKS carry the TOP tag on a tablet; a new
+# pool id needs its pattern here.
+ATLAS = Path(__file__).with_name("poe2_endgame_atlas.json")
+TOP_TABLET_RANKS = frozenset({"Jackpot"})
+TABLET_POOL_PATTERNS = {
+    "waystone-quantity": r"increased quantity of waystones found in map",
+    "effectiveness": r"^monsters have #% increased effectiveness$",
+    "random-mods": r"^map has (?:#|an) additional random modifiers?$",
+    "rare-monsters": r"^map has #% increased number of rare monsters$",
+    "magic-monsters": r"^map has #% increased magic monsters$",
+    "pack-size": r"^#% increased pack size in map$",
+    "experience": r"^#% increased experience gain in map$",
+    "ritual-rerolls": r"^ritual altars in map allow rerolling favours",
+    "ritual-omens": r"^ritual favours in map have #% increased chance to be omens$",
+    "ritual-tribute": r"^rerolling favours at ritual altars in map costs",
+    "ritual-deferrals": r"^deferring favours at ritual altars in map costs",
+    "ritual-more-tribute": r"sacrificed at ritual altars in map grant #% increased tribute",
+    "delirium-mirrors": r"fracturing mirrors",
+    "delirium-splinters": r"simulacrum splinters found in map$",
+    "delirium-bosses": r"more likely to spawn unique bosses$",
+    "breach-rares": r"^unstable breaches in map spawn .*rare monsters? when stabilised$",
+    "breach-vruun": r"chance to contain vruun",
+    "breach-packs": r"^breaches in map have #% increased pack size$",
+    "abyss-extra": r"^map contains (?:#|an) additional abyss(?:es)?$",
+    "abyss-rares": r"additional rare monsters? (?:are|is) spawned from abysses",
+    "abyss-currency": r"desecrated currency from abysses",
+    "abyss-pit-rewards": r"^abyss pits in map are twice as likely to have rewards$",
+    "overseer-spirits": r"additional azmeri spirits?$",
+    "overseer-xp": r"^map bosses grant #% increased experience$",
+    "overseer-loot": r"^#% increased quantity of items dropped by map bosses$",
+    "expedition-logbooks": r"quantity of expedition logbooks dropped by runic monsters",
+    "expedition-markers": r"runic monster markers",
+    "expedition-verisium": r"verisium remnant",
+    "temple-crystal": r"additional crystal from vaal beacons",
+    "temple-chests": r"vaal beacon chests are rare",
+}
+
+
+@lru_cache(maxsize=1)
+def _tablet_pool_patterns():
+    return tuple(re.compile(pattern, re.I) for pattern in TABLET_POOL_PATTERNS.values())
+
+
+@lru_cache(maxsize=1)
+def _tablet_key_patterns():
+    """Patterns of the tablet modifiers the atlas pool ranks among TOP_TABLET_RANKS."""
+    try:
+        tablets = json.loads(ATLAS.read_text(encoding="utf-8")).get("tablets", {})
+    except (OSError, ValueError):
+        return ()
+    ids = {affix.get("id") for kind in tablets.get("types", ()) for affix in kind.get("affixes", ())
+           if affix.get("rank") in TOP_TABLET_RANKS}
+    return tuple(re.compile(TABLET_POOL_PATTERNS[ident], re.I) for ident in sorted(ids)
+                 if ident in TABLET_POOL_PATTERNS)
 
 
 @lru_cache(maxsize=4096)
@@ -107,6 +179,17 @@ def interest(category, english):
     if key in WORTHLESS:
         return 0
     return MATRIX.get(CLASSES.get(category, ""), {}).get(key, 1)
+
+
+def key_modifier(category, english, roll=None):
+    """True for a modifier buyers pay extra for on the Trade category (KEY_MODIFIERS); roll is its first number."""
+    kind = CLASSES.get(category, "")
+    if kind == "tablet":
+        return any(pattern.search(english or "") for pattern in _tablet_key_patterns())
+    for pattern, classes, lowest in _KEY_MODIFIERS:
+        if pattern.search(english or "") and (classes is None or kind in classes):
+            return lowest is None or roll is not None and roll >= lowest
+    return False
 
 
 def desirable(category, english):
@@ -125,7 +208,20 @@ def preselected(category, rows):
     Base implicits, enchantments and runes stay unchecked: every item of the base or any socket can have them.
     The best modifier of each main theme goes first, so a second energy shield line does not crowd out life.
     At least one modifier is checked when the item has any explicit one worth something.
+    A tablet checks its uses left (implicit) and its lines from the atlas pool (TABLET_POOL_PATTERNS), with none of
+    them every rolled line; relics check every line, waystones none (ALL_LINES, NO_LINES).
     """
+    kind = CLASSES.get(category, "")
+    rows = tuple(rows)
+    if kind in NO_LINES:
+        return frozenset()
+    if kind in ALL_LINES:
+        return frozenset(ident for ident, _, group, _, _ in rows if group in EXPLICIT_GROUPS or group == "sanctum")
+    if kind == "tablet":
+        rolled = {ident: english for ident, english, group, _, _ in rows if group in EXPLICIT_GROUPS}
+        pooled = {ident for ident, english in rolled.items() if any(pattern.search(english or "")
+                                                                      for pattern in _tablet_pool_patterns())}
+        return frozenset((pooled or set(rolled)) | {ident for ident, _, group, _, _ in rows if group == "implicit"})
     scored = []
     for ident, english, group, section, tier in rows:
         if not (group in EXPLICIT_GROUPS or group == "implicit" and tier == "corrupted"):

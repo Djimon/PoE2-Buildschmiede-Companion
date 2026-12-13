@@ -44,6 +44,13 @@ WHOLE_TREE_SPAN = 2.5
 # Colours and sizes follow the website planner. The route runs in gold over a dark underlay.
 EDGE_STYLES = (("#4e4a42", 1), ("#8b774c", 1), ("#ffd270", 3))
 ROUTE_UNDERLAY = "#472b0c"
+# Weapon set points as in the game: set I red, set II green. With the red-green aid pink and blue instead, which
+# stay apart from each other and from the gold route under every colour vision deficiency.
+WEAPON_SETS = ("weaponSet1", "weaponSet2")
+WEAPON_SET_COLOURS = {"weaponSet1": "#ec4a3c", "weaponSet2": "#52c45a"}
+RED_GREEN_WEAPON_SET_COLOURS = {"weaponSet1": "#f06bb0", "weaponSet2": "#4ea8ff"}
+# Edge kinds after idle, shared and own route: one per weapon set.
+SET_EDGE_KINDS = {key: 3 + index for index, key in enumerate(WEAPON_SETS)}
 # Without the node dots the plain lines carry the tree's outline.
 OUTLINE_EDGE = "#5d574c"
 NODE_FILL = "#14171a"
@@ -76,6 +83,11 @@ def ascendancy_shown(nodes, allocation, setup):
         return chosen.pop()
     name = (setup or {}).get("ascendancy")
     return name if planner_tree().get("ascRoots", {}).get(name) in nodes else None
+
+
+def weapon_set_colours(theme):
+    """Colour of each weapon set's points: red and green as in the game, pink and blue with the red-green aid."""
+    return RED_GREEN_WEAPON_SET_COLOURS if getattr(theme, "red_green_aid", False) else WEAPON_SET_COLOURS
 
 
 def _edge_walks(edges, allowed, style):
@@ -353,6 +365,8 @@ class _PassiveTree:
         self.shift = (0, 0)
         self.culled = True
         self.chains = {}
+        # Per path: the weapon set points it colours, each with the sets that allocate it.
+        self.set_owners = {}
         self.candidates = {}
         # Per path: the tree's bounding box and its mean density of all nodes and of landmarks.
         self.spread = {}
@@ -548,11 +562,38 @@ class _PassiveTree:
         self.zoom = max(2, self.zoom)
         self._move(0)
 
+    def _shown_paths(self):
+        """The shown path and those it draws with it: a weapon set over the shared tree, the shared tree with both sets."""
+        keys = [self.path_key]
+        if self.path_key in WEAPON_SETS:
+            keys.append("main")
+        elif self.path_key == "main":
+            keys += [key for key in WEAPON_SETS if key in self.paths]
+        return keys
+
+    def _owner(self, ident):
+        """The path that allocates a node in this view, and its entry there."""
+        for key in self._shown_paths():
+            for node in self.paths.get(key, ()):
+                if node.id == ident:
+                    return key, node
+        return None, None
+
     def _asset(self, ident):
-        path = self.paths[self.path_key]
-        if self.path_key.startswith("weaponSet"):
-            path += self.paths.get("main", ())
-        return next((node for node in path if node.id == ident), None)
+        return self._owner(ident)[1]
+
+    def _set_nodes(self):
+        """Weapon set points of this view with their sets: both sets in the shared tree, else the shown set."""
+        key = self.path_key
+        if key not in self.set_owners:
+            owners = defaultdict(list)
+            for scope in self._shown_paths():
+                if scope in WEAPON_SETS:
+                    for node in self.paths[scope]:
+                        if scope not in owners[node.id]:
+                            owners[node.id].append(scope)
+            self.set_owners[key] = {ident: tuple(scopes) for ident, scopes in owners.items()}
+        return self.set_owners[key]
 
     def _nearest(self, x, y):
         candidates = self.canvas.find_overlapping(x - self.px(4), y - self.px(4), x + self.px(4), y + self.px(4))
@@ -636,8 +677,9 @@ class _PassiveTree:
             status = "Start" if self.language == "en" else "Startpunkt"
         if self.inspected:
             status = "Not allocated" if self.language == "en" else "Nicht zugewiesen"
-            if self._asset(ident):
-                status = display_label(PATH_LABELS["main"], self.language)
+            owner = self._owner(ident)[0]
+            if owner:
+                status = display_label(PATH_LABELS[owner], self.language)
         icon = build_icon(self.card, icon_ref, self.px(26)) if icon_ref else None
         self.card_icon.image = icon
         if icon:
@@ -655,10 +697,16 @@ class _PassiveTree:
         # Content beyond the edge lets a pan run without a redraw.
         return max(self.px(40), min(self.canvas.winfo_width(), self.canvas.winfo_height()) // 2)
 
-    def _path_chains(self, picked, shared, allowed):
+    def _path_chains(self, picked, shared, sets, allowed):
         key = self.path_key
         if key not in self.chains:
+            owned = picked | shared
+
             def style(first, second):
+                # A link belongs to a weapon set when it leads into the set's points from the tree they grow from.
+                for scope in (*sets.get(first, ()), *sets.get(second, ())):
+                    if all(node in owned or scope in sets.get(node, ()) for node in (first, second)):
+                        return SET_EDGE_KINDS[scope]
                 if first in picked and second in picked:
                     return 2
                 if (first in shared or first in picked) and (second in shared or second in picked):
@@ -667,13 +715,13 @@ class _PassiveTree:
             self.chains[key] = _edge_walks(self.edges, allowed, style)
         return self.chains[key]
 
-    def _walk_steps(self, picked, shared, allowed):
+    def _walk_steps(self, picked, shared, sets, allowed):
         """Each walk as (node, curved link or None, backwards) steps, prepared once per path."""
         key = self.path_key
         if key not in self.steps:
             orbits = _orbits()
             prepared = []
-            for kind, walk in self._path_chains(picked, shared, allowed):
+            for kind, walk in self._path_chains(picked, shared, sets, allowed):
                 steps, previous = [], None
                 for ident in walk:
                     edge = _edge_key(previous, ident) if previous is not None else None
@@ -750,6 +798,8 @@ class _PassiveTree:
         if start:
             # The route grows from its start, so its first links light up as well.
             (shared if shared else picked).add(start)
+        sets = self._set_nodes()
+        colours = weapon_set_colours(self.window.theme)
         focused = self.focused_id
         if self.path_key not in self.candidates:
             branches = {self.nodes[ident].get("asc") for ident in picked}
@@ -771,8 +821,9 @@ class _PassiveTree:
             bounds = box[0] - extra, box[1] - extra, box[2] + extra, box[3] + extra
             least = 1
         else:
-            x_coords = [self.nodes[ident]["x"] for ident in picked]
-            y_coords = [self.nodes[ident]["y"] for ident in picked]
+            # The shared tree's overview takes in the weapon sets branching off it.
+            x_coords = [self.nodes[ident]["x"] for ident in picked | sets.keys()]
+            y_coords = [self.nodes[ident]["y"] for ident in picked | sets.keys()]
             bounds = min(x_coords), min(y_coords), max(x_coords), max(y_coords)
             least = 700
         if self.center is None:
@@ -816,12 +867,12 @@ class _PassiveTree:
         if step != self.arc_step:
             self.arcs, self.arc_step = {}, step
         arcs = self.arcs
-        route = []
+        routes = defaultdict(list)
         # Which side of the drawn area each node lies beyond: 0 inside, one bit per edge.
         sides = {ident: (x < left) | (x > right) << 1 | (y < top) << 2 | (y > bottom) << 3
                  for ident, (x, y) in positions.items()}
 
-        for kind, steps in self._walk_steps(picked, shared, positions):
+        for kind, steps in self._walk_steps(picked, shared, sets, positions):
             runs, coords, previous, previous_side = [], [], None, 0
             for ident, curved, backwards in steps:
                 where = sides[ident]
@@ -846,23 +897,30 @@ class _PassiveTree:
                 previous, previous_side = ident, where
             if len(coords) > 2:
                 runs.append(coords)
-            if kind == 2:
-                route += runs
+            if kind >= 2:
+                routes[kind] += runs
                 continue
             colour, line_width = EDGE_STYLES[kind]
             if kind == 0 and not show_background:
                 colour = OUTLINE_EDGE
             for coords in runs:
                 canvas.create_line(*coords, fill=colour, width=line_width, joinstyle="round")
-        colour, line_width = EDGE_STYLES[2]
-        # All underlays first, so no dark edge crosses the gold where two route chains meet.
-        for fill, line in ((ROUTE_UNDERLAY, line_width + 2), (colour, line_width)):
-            for coords in route:
-                canvas.create_line(*coords, fill=fill, width=self.px(line), joinstyle="round", capstyle="round")
+        route_colours = {2: EDGE_STYLES[2][0], **{SET_EDGE_KINDS[key]: colours[key] for key in WEAPON_SETS}}
+        line_width = EDGE_STYLES[2][1]
+        # All underlays first, so no dark edge crosses a route where two route chains meet.
+        for kind in sorted(routes):
+            underlay = ROUTE_UNDERLAY if kind == 2 else mix_color(route_colours[kind], "#000000", .7)
+            for coords in routes[kind]:
+                canvas.create_line(*coords, fill=underlay, width=self.px(line_width + 2), joinstyle="round",
+                                   capstyle="round")
+        for kind in sorted(routes):
+            for coords in routes[kind]:
+                canvas.create_line(*coords, fill=route_colours[kind], width=self.px(line_width), joinstyle="round",
+                                   capstyle="round")
         self.culled = culled
         near = set()
         if detailed:
-            allocated = picked | shared
+            allocated = picked | shared | sets.keys()
             near = {other for ident in allocated for other in self.nodes[ident].get("links", ())} - allocated
         radii = {}
         for ident, x, y in inside:
@@ -881,7 +939,7 @@ class _PassiveTree:
                                    outline=NODE_OUTLINES[2], width=self.px(2))
                 radii[ident] = radius
                 continue
-            allocated = ident in picked or ident in shared
+            allocated = ident in picked or ident in shared or ident in sets
             if detailed:
                 if not allocated and not nearby:
                     self.culled = True
@@ -902,11 +960,25 @@ class _PassiveTree:
                     self.hits[item] = (ident, x, y)
                     if icon_ref and (image := self._image(icon_ref, 2 * radius * .96, ICON_SHADES[state], True)):
                         self.hits[canvas.create_image(x, y, image=image)] = (ident, x, y)
+                if ident in sets:
+                    # Close up a ring in the set's colour just outside the frame; one ring per set.
+                    ring = radius * 1.3 + self.px(1)
+                    for scope in sets[ident]:
+                        canvas.create_oval(x - ring, y - ring, x + ring, y + ring, outline=colours[scope],
+                                           width=self.px(2))
+                        ring += self.px(3)
+                    radius = ring
                 radii[ident] = radius
                 continue
             # Without icons, a slightly larger dot still tells notables and keystones apart.
             larger = {"notable": 1, "jewel": 1, "keystone": 2}.get(point.get("kind"), 0)
-            if ident in picked:
+            if ident in sets:
+                scopes = sets[ident]
+                fill = colours[scopes[0]]
+                # A point of both sets wears the second set's colour around the first's.
+                outline = colours[scopes[-1]] if len(scopes) > 1 else mix_color(fill, "#000000", .45)
+                radius, rim = self.px(4 + larger), self.px(len(scopes))
+            elif ident in picked:
                 radius, fill, outline = self.px(4 + larger), "#e8cc8b", "#9b7943"
             elif ident in shared:
                 radius, fill, outline = self.px(3 + larger), "#a18151", "#615036"
@@ -917,7 +989,8 @@ class _PassiveTree:
                 continue
             else:
                 radius, fill, outline = self.px(2 + larger), NODE_OUTLINES[0], TREE_SURFACE
-            item = canvas.create_oval(x - radius, y - radius, x + radius, y + radius, fill=fill, outline=outline)
+            item = canvas.create_oval(x - radius, y - radius, x + radius, y + radius, fill=fill, outline=outline,
+                                      width=rim if ident in sets else 1)
             self.hits[item] = (ident, x, y)
             radii[ident] = radius
         x, y = positions[focused]
@@ -925,3 +998,23 @@ class _PassiveTree:
         canvas.create_oval(x - radius, y - radius, x + radius, y + radius, outline="#fff2c6", width=2)
         if ascendancy_view:
             self._draw_points(picked)
+        shown = [key for key in WEAPON_SETS if any(key in scopes for scopes in sets.values())]
+        if shown:
+            self._draw_legend(shown, colours)
+
+    def _draw_legend(self, keys, colours):
+        """Which colour is which weapon set, fixed over the bottom left corner of the view."""
+        canvas, px = self.canvas, self.px
+        x, middle = px(8), canvas.winfo_height() - px(14)
+        dot = px(4)
+        font = self.window.ui_font(8)
+        tags = ("fixed", "legend")
+        for key in keys:
+            canvas.create_oval(x, middle - dot, x + 2 * dot, middle + dot, fill=colours[key], outline="", tags=tags)
+            label = canvas.create_text(x + 2 * dot + px(4), middle, text=display_label(PATH_LABELS[key], self.language),
+                                       anchor="w", fill=self.window.theme.text, font=font, tags=tags)
+            x = canvas.bbox(label)[2] + px(10)
+        left, top, right, bottom = canvas.bbox("legend")
+        plate = canvas.create_rectangle(left - px(5), top - px(3), right + px(5), bottom + px(3), fill=TREE_SURFACE,
+                                        outline=self.window.theme.edge, tags=tags)
+        canvas.tag_lower(plate, "legend")

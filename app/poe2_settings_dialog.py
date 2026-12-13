@@ -808,6 +808,11 @@ class SettingsDialogMixin:
         switch(arrangement, variable=second_monitor,
                textvariable=caption(lambda _: "Second monitor mode" if self.language == "en" else "Zweitmonitor-Modus"),
                command=lambda: self.set_second_monitor_mode(second_monitor.get())).pack(fill="x", pady=row_gap)
+        price_check_only = tk.BooleanVar(dialog, self.price_check_only)
+        switch(arrangement, variable=price_check_only,
+               textvariable=caption(lambda _: "Price check only (no HUD)" if self.language == "en"
+                                    else "Nur Preis-Check (ohne HUD)"),
+               command=lambda: self.set_price_check_only(price_check_only.get())).pack(fill="x", pady=row_gap)
 
         def press_toggle(event):
             # Keep the normal ttk release and keyboard bindings without drawing focus on mouse clicks.

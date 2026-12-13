@@ -42,9 +42,10 @@ MOD_FIELDS = ("group", "tier", "tierRank", "rolls", "side", "kind", "lines", "as
 CLIPBOARD_FIELDS = ("rarity", "properties", "requirements", "statuses", "fractured")
 AFFIX_FIELDS = ("side", "affixId", "ranges", "fractured")
 CATALYST_FIELDS = ("name", "tags", "quality")
-# As exportSetup() in blueprint.js projects them (plugin 0.9.11-rc.26.22.31.40). A skill group's groupId keys its
-# skillValues and the scenario's skillGroup, so it has to survive the round trip.
-GEM_FIELDS = ("id", "groupId", "kind", "level", "quality", "globalLevelBonus", "enabled", "weaponSet")
+# As exportSetup() in blueprint.js projects them (plugin 1.0.0-rc.1.18). A skill group's groupId keys its
+# skillValues and the scenario's skillGroup, so it has to survive the round trip; monster is the English client name
+# of the monster a Bind Spectre group binds.
+GEM_FIELDS = ("id", "groupId", "kind", "level", "quality", "globalLevelBonus", "enabled", "weaponSet", "monster")
 CALCULATION_FIELDS = ("level", "penalty", "rewards", "rewardChoices", "combat", "scenario")
 SCENARIO_FIELDS = ("name", "enemyLevel", "accuracy", "hit", "damageType", "secondaryType", "secondaryShare",
                    "incomingCritExtra", "dot", "dotType", "wardFull", "guardActive", "guardPool", "guardPercent",

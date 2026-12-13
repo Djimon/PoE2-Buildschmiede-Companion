@@ -12,7 +12,8 @@ from poe2_ascendancies import CLASS_DE
 from poe2_build_editorial import WEBSITE_FIELDS, plain_guide_text, read_website_export, website_export
 from poe2_files import replace_file
 from poe2_website_content import (ContentError, EDITOR_FORMAT, EDITOR_PATHS, LEGACY_BUILD_CLASSES, LIMITS, PACKAGES,
-                                  build_guide_url, companion_builds, validate_builds, validate_editor_export)
+                                  build_guide_url, companion_builds, utc_time, validate_builds,
+                                  validate_editor_export)
 
 
 FILE_LIMIT = 8_000_000
@@ -96,17 +97,22 @@ def plan_from_guide(build, sources):
     return deepcopy(plan)
 
 
-def bundled_plans(directory=None):
-    """Read editable guides shipped with this release; each file uses the import contract."""
+def bundled_plans(directory=None, stamps=None):
+    """Read editable guides shipped with this release; each file uses the import contract. `stamps` receives
+    the website's release time of each guide that names one (source.updatedAt)."""
     directory = directory if directory is not None else Path(__file__).parent / "guides"
     plans = {}
     for path in sorted(directory.glob("*.json")):
         try:
-            plan = validate_editor_export(_read(path))
+            data = _read(path)
+            plan = validate_editor_export(data)
             key = plan.get("id")
             if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", key) or key in plans:
                 raise ContentError("Eindeutige Build-ID erwartet.")
             plans[key] = plan
+            source = data.get("source")
+            if stamps is not None and isinstance(source, dict) and (stamp := utc_time(source.get("updatedAt"))):
+                stamps[key] = stamp
         except (OSError, ValueError):
             logging.exception("Gebündelter Guide %s konnte nicht geladen werden.", path.name)
     return plans
@@ -214,6 +220,18 @@ class BuildImportStore:
         self.plans[key] = deepcopy(build)
         self.origins[key] = origin
         return key
+
+    def updated_at(self, key):
+        """When the local plan was last saved, as a timestamp. A plan saved again lives in the current folder;
+        one not saved since the old planner still lies in the old folder."""
+        if key not in self.plans:
+            return None
+        for folder in (self.directory, self.legacy_directory):
+            try:
+                return (folder / f"{key}.json").stat().st_mtime
+            except OSError:
+                continue
+        return None
 
     def delete(self, key):
         if key not in self.plans:
