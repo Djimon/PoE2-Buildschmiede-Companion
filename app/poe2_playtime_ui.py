@@ -21,6 +21,7 @@ POINTS = "#9fc8ff"          # skill points among the bonuses (the others are gol
 FAST = "#5fdc6a"           # the shortest times in a table turn this green; long ones stay plain
 MILESTONE_ICONS = {"created": "★", "ascend": "⬆", "first_map": "◆", "bonus": "✚", "pinnacle": "♛"}
 CAMPAIGN = tuple(key for key in SEGMENTS if key != "endgame")
+RUN_NAME = 22               # the timer bar shortens longer map names
 
 
 
@@ -157,12 +158,14 @@ class PlaytimeTimers(_Window):
             symbol = classes.symbol(self.win, getattr(self.live, "ascendancy", lambda _n: "")(name), self.px(16))
             self.who.configure(text=f" {name} {'✓' if confirmed else '?'}", image=symbol or "", compound="left")
             if seg is None:     # after the game started, in a hideout: counting starts with the first real area
-                self.act.configure(text="⏸ startet im ersten Gebiet")
+                self.act.configure(text="⏸ startet im ersten Gebiet", fg=self.muted())
                 self.active.configure(text="")
                 self.passive.configure(text="")
+            elif (run := self._endgame_run(seg)) is not None:
+                self._show_run(*run)
             else:
-                self.act.configure(text=SEGMENT_LABELS[seg][self.app.language == "en"])
-                self.active.configure(text="⚔ " + clock(active))
+                self.act.configure(text=SEGMENT_LABELS[seg][self.app.language == "en"], fg=self.muted())
+                self.active.configure(text="⚔ " + clock(active), fg=ACTIVE)
                 self.passive.configure(text="⌂ " + clock(passive))
         if getattr(self.app, "visible", True):
             if not self.win.winfo_viewable():
@@ -174,6 +177,22 @@ class PlaytimeTimers(_Window):
         else:
             self.win.withdraw()
         self.job = self.win.after(1000, self.tick)
+
+    def _endgame_run(self, seg):
+        """In the endgame the bar shows the map being played, not the sum (see LivePlaytime.current_run)."""
+        if seg != "endgame" or not hasattr(self.live, "current_run"):
+            return None
+        return self.live.current_run()
+
+    def _show_run(self, name, area_id, active, playing, since):
+        """In the map: its name and its time, ticking. Waiting in a hideout, town or hub: the last map's time,
+        standing still and dimmed, and the passive time since leaving it."""
+        title = name if len(name) <= RUN_NAME else name[:RUN_NAME - 1].rstrip() + "…"
+        color = UNIQUE if unique_map(area_id) else self.style.text
+        dim = self.theme.panel
+        self.act.configure(text=title, fg=color if playing else mix_color(color, dim, 0.45))
+        self.active.configure(text="⚔ " + clock(active), fg=ACTIVE if playing else mix_color(ACTIVE, dim, 0.45))
+        self.passive.configure(text="" if playing else "⌂ " + clock(since))
 
     def _compact(self, compact):
         """Nothing to count (timers off, no character yet): only "⏱" and the gear stay."""

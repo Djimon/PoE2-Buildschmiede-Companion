@@ -843,3 +843,31 @@ class LivePlaytime:
             ongoing = tracker.now_spent(now)
             passive = is_passive(area[1])
             return (name, seg, stats.active + (0 if passive else ongoing), stats.passive + (ongoing if passive else 0))
+
+    def current_run(self, now=None):
+        """The endgame run of this game session for the timer bar, or None (not in the endgame, no run since the
+        login, or in an active area that is no run): (run name, area id, active seconds, playing, passive since).
+        playing: the player is in the run's area and its time ticks; it is the same number the analysis shows,
+        portal visits included. Otherwise the player waits in a town, hideout or hub: the run's time stands still
+        and `passive since` counts the passive time spent since leaving it."""
+        import time
+        now = time.time() if now is None else now
+        with self.lock:
+            tracker = self.tracker
+            area, name = tracker.area, tracker.current
+            if not area or name is None or tracker.foreign or area[3] != "endgame":
+                return None
+            char = tracker.characters.get(name)
+            run = char.map_runs[-1] if char is not None and char.map_runs else None
+            if run is None or (tracker.session_login is not None and run[0] < tracker.session_login):
+                return None
+            ongoing = tracker.now_spent(now)
+            if tracker._run(char, area[1]) is run:
+                return run[1], run[5], run[3] + ongoing, True, 0.0
+            if not is_passive(area[1]):
+                return None
+            stays = char.segments["endgame"].stays if "endgame" in char.segments else []
+            last = max((index for index, stay in enumerate(stays) if stay[2] == run[5] and stay[0] >= run[0]),
+                       default=-1)
+            since = sum(stay[5] for stay in stays[last + 1:] if stay[0] >= run[0]) + ongoing
+            return run[1], run[5], run[3], False, since

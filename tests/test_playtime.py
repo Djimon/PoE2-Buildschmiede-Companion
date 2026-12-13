@@ -270,6 +270,35 @@ class PlaytimeTest(unittest.TestCase):
             self.assertEqual((char.ascendancy, char.level), (name, 3))
             self.assertTrue(any(kind == "ascend" for _, kind, _ in char.milestones))
 
+    def test_the_timer_bar_follows_the_map_being_played_in_the_endgame(self):
+        from poe2_playtime import LivePlaytime
+
+        def live(*rows):
+            playtime = LivePlaytime(lambda: None)        # never started: the test feeds the tracker itself
+            playtime.tracker = log(("20:00:00", "OPEN"), ("20:00:00", LOGIN),
+                                   *enter("20:00:00", 65, "HideoutCanal", "Canal Hideout"),
+                                   ("20:00:01", ": Test (Lich) is now level 80"), *rows)
+            return playtime
+
+        map_and_portal = [*enter("20:01:00", 80, "MapSavanna", "Savannah"),
+                          *enter("20:05:00", 65, "HideoutCanal", "Canal Hideout"),
+                          *enter("20:06:00", 80, "MapSavanna", "Savannah")]   # back through the portal: same run
+        playing = live(*map_and_portal)
+        # In the map: its time ticks, the visits before the portal included, as in the analysis' table.
+        self.assertEqual(playing.current_run(now=at("20:07:30")), ("Savannah", "MapSavanna", 330.0, True, 0.0))
+        self.assertEqual(playing.tracker.characters["Test"].map_runs[-1][3], 240.0)
+        waiting = live(*map_and_portal, *enter("20:08:00", 65, "HideoutCanal", "Canal Hideout"))
+        # In the hideout: the map's time stands still; the passive time counts from leaving the map.
+        self.assertEqual(waiting.current_run(now=at("20:09:00")), ("Savannah", "MapSavanna", 360.0, False, 60.0))
+        # No map since the login, or an active area that is no run: the bar shows the endgame's sums as before.
+        self.assertIsNone(live().current_run(now=at("20:01:00")))
+        again = live(*map_and_portal, *enter("20:08:00", 65, "HideoutCanal", "Canal Hideout"),
+                     ("20:10:00", LOGIN), ("20:10:01", INSTANCE),
+                     *enter("20:10:05", 65, "HideoutCanal", "Canal Hideout"))
+        self.assertIsNone(again.current_run(now=at("20:10:30")))
+        league = live(*map_and_portal, *enter("20:08:00", 70, "Conquerors_Castle_Ezomyte", "Rathmire"))
+        self.assertIsNone(league.current_run(now=at("20:08:30")))
+
     def test_trials_belong_to_their_act_and_leave_no_trace_in_the_endgame(self):
         tracker = log(("20:00:00", "OPEN"), *enter("20:00:00", 65, "HideoutCanal", "Canal Hideout"),
                       ("20:00:01", ": Test (Lich) is now level 80"),

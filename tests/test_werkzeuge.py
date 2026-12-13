@@ -182,6 +182,46 @@ class ToolsAppTest(unittest.TestCase):
         timers.win.after_cancel(timers.job)
         timers.win.destroy()
 
+    def test_the_timer_bar_shows_the_current_map_in_the_endgame(self):
+        from poe2_playtime_ui import ACTIVE, UNIQUE, PlaytimeTimers
+
+        class Live:
+            ready = False
+            run = ("Untainted Paradise", "MapUniqueUntaintedParadise", 125.0, True, 0.0)
+
+            def current(self, now=None):
+                return "Test", "endgame", 4000.0, 900.0
+
+            def current_run(self, now=None):
+                return self.run
+
+        self.app.prefs["playtime_timer_pos"] = [werkzeuge_offscreen(), werkzeuge_offscreen()]   # never on screen
+        live = Live()
+        timers = PlaytimeTimers(self.app, live)
+        try:
+            # In the map: its name (gold for a unique map) and its own time; no passive time.
+            self.assertEqual(timers.act.cget("text"), "Untainted Paradise")
+            self.assertEqual(timers.act.cget("fg"), UNIQUE)
+            self.assertEqual((timers.active.cget("text"), timers.active.cget("fg")), ("⚔ 0:02:05", ACTIVE))
+            self.assertEqual(timers.passive.cget("text"), "")
+            # Back in the hideout: the map's time stands still, dimmed; the passive time since leaving it.
+            live.run = ("The Vaal City of the Very Long Name", "MapVaalCity", 300.0, False, 42.0)
+            timers.tick()
+            self.assertEqual(timers.act.cget("text"), "The Vaal City of the…")
+            self.assertEqual(timers.active.cget("text"), "⚔ 0:05:00")
+            self.assertNotEqual(timers.active.cget("fg"), ACTIVE)
+            self.assertEqual(timers.passive.cget("text"), "⌂ 0:00:42")
+            # No map yet in this session: the endgame's sums as before.
+            live.run = None
+            timers.tick()
+            self.assertEqual(timers.act.cget("text"), "Endgame")
+            self.assertEqual((timers.active.cget("text"), timers.active.cget("fg")), ("⚔ 1:06:40", ACTIVE))
+            self.assertEqual(timers.passive.cget("text"), "⌂ 0:15:00")
+        finally:
+            self.app.prefs.pop("playtime_timer_pos")
+            timers.win.after_cancel(timers.job)
+            timers.win.destroy()
+
     def test_bonus_hint_text_for_a_bonus_area(self):
         import server
         import poe2_variante as variante
