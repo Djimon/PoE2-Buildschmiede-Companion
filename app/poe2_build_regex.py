@@ -209,6 +209,34 @@ def _with_minimum(piece, text, number, ceiling=None):
     return head + ".*".join(joined) + tail
 
 
+def planned_lines(gear, structured=True):
+    """Modifier lines of a planned item. Pasted item text (PoB, Mobalytics, .build) first; guides from the website
+    carry no text but the planned groups of the item they were made from (clipboard) and, with structured=True,
+    their modifiers as catalogue tiers with the build's rolls ("IncreasedLife6", [90] -> "+90 to maximum Life")."""
+    lines = str(gear.get("sourceText") or "").splitlines()[1:]
+    if lines:
+        return lines
+    found = []
+    clipboard = gear.get("clipboard")
+    if isinstance(clipboard, dict):
+        for group in clipboard.get("groups") or ():
+            if isinstance(group, dict) and group.get("kind") == "explicit" and group.get("planned", True):
+                found += [line for line in group.get("lines") or () if isinstance(line, str)]
+    if structured:
+        from poe2_crafting_item import CATALOG_RANGE, catalogues
+        mods = catalogues()[0]
+        for mod in gear.get("mods") or ():
+            if not isinstance(mod, dict):
+                continue
+            rolls = [roll for roll in mod.get("rolls") or () if isinstance(roll, (int, float))]
+            for stat in mods.get(str(mod.get("tier") or ""), {}).get("stats") or ():
+                def fill(match):                     # the build's roll, else the tier's lower bound
+                    value = rolls.pop(0) if rolls else float(match["low"])
+                    return f"{value:g}"
+                found.append(CATALOG_RANGE.sub(fill, stat))
+    return found
+
+
 def _minimums(gear_by_slot):
     """Modifier text (catalogue, English) -> (lower bound of the tier each planned roll sits in on its planned base,
     highest value any tier of it can roll there). Several slots with the same modifier: the smallest minimum counts.
@@ -223,7 +251,7 @@ def _minimums(gear_by_slot):
         if not base:
             continue
         tiers = profile_tiers(base[0])
-        for line in str(gear.get("sourceText") or "").splitlines()[1:]:
+        for line in planned_lines(gear):
             row = _vendor_mods().get(_norm(line))
             if row is None:
                 continue
@@ -261,7 +289,7 @@ def _planned_mods(gear_by_slot):
             uniques.append(str(gear["unique"]))
             continue
         seen = set()
-        for line in str(gear.get("sourceText") or "").splitlines()[1:]:
+        for line in planned_lines(gear):
             mod = _vendor_mods().get(_norm(line))
             if mod is not None and mod["en"] not in seen:
                 seen.add(mod["en"])

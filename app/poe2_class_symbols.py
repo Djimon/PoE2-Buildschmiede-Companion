@@ -12,9 +12,6 @@ import tkinter as tk
 
 ART = Path(__file__).with_name("class_art")
 SYMBOL_HEIGHTS = (16, 24, 40)
-# The 1.0 ascendancies: the interchange data does not list them yet (its entries win once it does). Classes as in the
-# original's passive tree (poe2_ascendancies) and on poe2db; a test compares them.
-NEW_ASCENDANCIES = {"Master at Arms": "Duelist", "Knight": "Duelist", "Assassin": "Shadow", "Infiltrator": "Shadow"}
 # Other spellings: GGG's posts and poe2db write "Master-at-Arms"; the German names are those of the same tree.
 SPELLINGS = {"master-at-arms": "Master at Arms", "waffenmeister": "Master at Arms", "ritter": "Knight",
              "assassine": "Assassin", "spion": "Infiltrator", "duellant": "Duelist", "schatten": "Shadow"}
@@ -22,13 +19,11 @@ PORTRAIT_ALIASES = {}                            # ascendancies without a pictur
 
 
 def _ascendancies():
-    result = {ascendant.casefold(): base for ascendant, base in NEW_ASCENDANCIES.items()}
     try:
         from poe2_game_build import interchange_ids
-        result.update({ascendant.casefold(): base for base, ascendant in interchange_ids()["ascendancies"].values()})
+        return {ascendant.casefold(): base for base, ascendant in interchange_ids()["ascendancies"].values()}
     except Exception:
-        pass
-    return result
+        return {}
 
 
 def _english(name):

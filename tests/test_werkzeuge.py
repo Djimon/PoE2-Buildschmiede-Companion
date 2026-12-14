@@ -13,6 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shared_tk  # noqa: E402
 
 
+def example_id():
+    """A build the release ships as an example; the shipped guides change between releases."""
+    from poe2_build_import_interface import bundled_plans
+    return next(iter(bundled_plans()))
+
+
 def labels(widget):
     found = [widget] if isinstance(widget, tk.Label) else []
     for child in widget.winfo_children():
@@ -66,7 +72,7 @@ class ToolsAppTest(unittest.TestCase):
         self.app.prefs.pop("example_builds", None)
         self.assertIsNone(self.app.builds.current_build())               # nothing pre-chosen, no example
         self.assertTrue(all(key in self.app.builds.own for key, _ in self.app.builds.options()))   # examples off
-        self.app.prefs["build"] = "editor-guide-898"
+        self.app.prefs["build"] = example_id()
         self.assertIsNone(self.app.builds.current_build())               # an example counts only while shown
         self.app.prefs.pop("build")
         item = parse_item((Path(__file__).parent / "fixtures" / "rare_boots_en.txt").read_text(encoding="utf-8"))
@@ -143,8 +149,8 @@ class ToolsAppTest(unittest.TestCase):
         from poe2_crafting_item import parse_item
         from poe2_craftcheck_window import CraftingWindow
         item = parse_item((Path(__file__).parent / "fixtures" / "rare_boots_en.txt").read_text(encoding="utf-8"))
-        self.app.save_preferences(build="editor-guide-898", example_builds=True)   # an example, switched on
-        self.assertEqual(self.app.builds.current_build()["id"], "editor-guide-898")
+        self.app.save_preferences(build=example_id(), example_builds=True)   # an example, switched on
+        self.assertEqual(self.app.builds.current_build()["id"], example_id())
         window = CraftingWindow(self.app)
         window.view = "fit"
         window.item, window.message = item, ""

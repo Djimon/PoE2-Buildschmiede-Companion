@@ -246,7 +246,9 @@ class PlaytimeTest(unittest.TestCase):
     def test_the_classes_of_1_0_in_every_spelling(self):
         import poe2_class_symbols as classes
         from poe2_ascendancies import ascendancies
-        for ascendancy, base in classes.NEW_ASCENDANCIES.items():          # as in the original's passive tree
+        new = {"Master at Arms": "Duelist", "Knight": "Duelist", "Assassin": "Shadow", "Infiltrator": "Shadow"}
+        for ascendancy, base in new.items():               # the interchange data and the passive tree agree
+            self.assertEqual(classes.base_class(ascendancy), base)
             row = ascendancies()[ascendancy]
             self.assertEqual(row["class"], base)
             self.assertEqual(classes.slug(row["de"]), classes.slug(ascendancy))

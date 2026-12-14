@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
 
 from poe2_build_regex import (ITEM_LINES, _names, _planned_mods, _sample, _template, _vendor_mods,  # noqa: E402
-                              at_least, matches, phase_regex)
+                              at_least, matches, phase_regex, planned_lines)
 from poe2_regex import LIMIT, query_length  # noqa: E402
 
 
@@ -94,6 +94,29 @@ class PhaseRegexTest(unittest.TestCase):
                 plain = phase_regex(gear, client)
                 self.assertEqual(plain.minimums, {}, (phase, client))
                 self.assertNotIn(r"\d{", plain.query, (phase, client))
+
+    def test_guides_without_item_text_use_their_planned_groups_and_tiers(self):
+        # Website guides since Runbook 1.2: no sourceText, only the item's planned groups and catalogue tiers.
+        gear = {
+            "body": {"base": "Desert Buckler", "mods": [
+                {"group": "x", "tier": "IncreasedLife6", "rolls": [90]},
+                {"group": "y", "tier": "FireResist5"}]},          # no roll: the tier's lower bound
+            "main1": {"base": "Mechanised Trap", "mods": [], "clipboard": {"groups": [
+                {"kind": "implicit", "lines": ["Skills which Throw Traps have +1 Cooldown Uses"]},
+                {"kind": "explicit", "planned": False, "lines": ["+10 to Strength"]},
+                {"kind": "explicit", "planned": True, "lines": ["Adds 25 to 45 Physical Damage"]}]}},
+        }
+        self.assertEqual(planned_lines(gear["body"]), ["+90 to maximum Life", "+26% to Fire Resistance"])
+        self.assertEqual(planned_lines(gear["main1"]), ["Adds 25 to 45 Physical Damage"])
+        self.assertEqual(planned_lines(gear["body"], structured=False), [])
+        text = {"base": "Ruby Ring", "sourceText": "Ruby Ring\n+20% to Cold Resistance", "mods": [
+            {"tier": "IncreasedLife6", "rolls": [90]}]}
+        self.assertEqual(planned_lines(text), ["+20% to Cold Resistance"])          # the item's text wins
+        result = phase_regex(gear, "en", minimums=True)
+        self.assertTrue(result.query)
+        self.assertTrue(matches(result.query, "Item Class: Body Armours\n+92 to maximum Life"))
+        self.assertFalse(matches(result.query, "Item Class: Body Armours\n+60 to maximum Life"))   # below the tier
+        self.assertTrue(matches(result.query, "Item Class: One Hand Maces\nAdds 25 to 45 Physical Damage"))
 
     def test_nothing_to_search(self):
         result = phase_regex({"charm1": {"base": "Thawing Charm", "sourceText": "Thawing Charm"}}, "en")

@@ -125,11 +125,21 @@ class Builds:
             index = next((i for i, row in enumerate(builds) if row["id"] == key), len(builds))
             builds[index:index + 1] = [build]
 
-        for key, plan in bundled_plans().items():
+        plans, website = bundled_plans(), None
+        try:
+            from poe2_website_content import WebsiteContent
+            website = WebsiteContent(self.directory)
+            # The guides the original keeps from the website (its cache, refreshed hourly while it runs) replace the
+            # shipped copy of the same guide, as in the original: one entry per guide, the newest version.
+            plans = website.official_plans(plans)
+        except Exception:
+            logging.exception("Website-Guides nicht lesbar.")
+        for key, plan in plans.items():
             register(key, plan)
         try:
-            from poe2_website_content import WebsiteContent, merge_builds
-            merge_builds(self.data, WebsiteContent(self.directory).get("builds"))
+            from poe2_website_content import merge_builds
+            if website is not None:
+                merge_builds(self.data, website.get("builds"))
         except Exception:
             logging.exception("Website-Builds nicht lesbar.")
         self.own = set()

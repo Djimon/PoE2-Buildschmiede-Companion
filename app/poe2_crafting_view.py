@@ -250,14 +250,14 @@ def _fit_now(item: CraftItem, goal: BuildGoal) -> BuildFit:
 
 
 def _text_targets(gear, profile):
-    """(group, rank) for each stat line of a planned item's text (PoB, Mobalytics, .build).
+    """(group, rank) for each stat line of a planned item's text (PoB, Mobalytics, .build, a guide's item).
 
     The line's value picks the tier: the build's roll becomes the minimum tier. A line that fits a
     modifier's wording but none of its ranges still names the group, without a minimum.
     """
     from poe2_crafting_item import _plain, _stat_rule
-    text = str(gear.get("sourceText") or "")
-    lines = [line.strip() for line in text.splitlines()[1:] if line.strip()]
+    from poe2_build_regex import planned_lines
+    lines = [line.strip() for line in planned_lines(gear, structured=False) if line.strip()]
     if not lines:
         return []
     mods = catalogues()[0]
