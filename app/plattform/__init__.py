@@ -12,6 +12,10 @@ background see-through; the HUD then uses separate click-target and backdrop win
 Without a colour key the HUD keeps an opaque background, and the backend limits mouse
 input to the buttons through ``set_input_region``.
 
+``window_origin`` and ``place_window`` (with ``frame_origin`` and ``frame_offset``) need no backend
+object: KWin under Wayland frames X11 windows without reparenting them. A window with a title bar takes a
+position it writes back from ``window_origin`` and is placed through ``place_window``.
+
 Further platform specific spots outside this package:
 - ``server._steam_paths`` / ``server.find_client_log``: Steam and Proton locations of Client.txt.
 - ``server.GuideServer``: socket reuse differs between Windows and other systems.
@@ -51,7 +55,9 @@ class NativeOverlay(Protocol):
     def dpi_for_window(self, hwnd) -> int: ...  # 0: let Tk decide
     def pointer(self) -> tuple[int, int] | None: ...
     def mouse_button_held(self) -> bool: ...  # left or right button, also over window frames
-    def set_click_mode(self, window, enabled, *, no_activate=False, alpha=255, owner=None) -> None: ...
+    # capture=True: screen recorders such as OBS's window capture list the window (HUD, speedrun timer).
+    def set_click_mode(self, window, enabled, *, no_activate=False, alpha=255, owner=None,
+                       capture=False) -> None: ...
     def set_desktop_mode(self, window) -> None: ...
     def set_input_region(self, window, rectangles) -> None: ...  # None: whole window takes input
     # Optional (Linux): transparent_background, mirror_update(window, alpha), mirror_hide(window)
@@ -70,12 +76,15 @@ class NativeOverlay(Protocol):
     game_chat_hotkey: bool  # keys can be sent to the focused game (/hideout, item copy)
     def allow_item_copy(self) -> None: ...  # the guide noted the clipboard: send the game's Ctrl+C now
     def clipboard_sequence(self) -> int | None: ...  # changes with every copy, None: compare the text
+    def item_copy_busy(self) -> bool: ...  # still waiting for the player's keys or trying the copy again
     def style_dialog(self, window, *, palette=None) -> None: ...
     def style_popup(self, window, *, border=None) -> None: ...  # rounded corners of a borderless popup menu
     def repaint_changed_only(self, window) -> None: ...  # no full repaint of a window on each size change
     def display_bounds(self, window) -> tuple[int, int, int, int]: ...
     def work_area(self, *, rect=None, point=None, full_monitor=False): ...
     def positioned_at(self, hwnd): ...
+    # (x, y, width, height, B-G-R-0 pixels) of a window without colour key and alpha, or None (OBS browser source).
+    def window_pixels(self, window): ...
     def place(self, hwnd, x, y, width, height) -> None: ...
     def move_child(self, widget, x, y) -> None: ...  # at once, ahead of Tk's next layout pass
     game_panel_detection: bool
@@ -240,6 +249,51 @@ def register_bundled_fonts(folder: Path) -> None:
         register_private_fonts(paths)
     except OSError as error:
         logging.warning("Mitgelieferte Schriften konnten nicht geladen werden: %s", error)
+
+
+def frame_offset(window) -> tuple[int, int]:
+    """(left, top) by which a mapped window lies inside a frame that Tk does not see.
+
+    KWin under Wayland frames X11 windows without reparenting them: Tk reports such a window below its
+    title bar, while geometry() places the frame. Subtract this from a read position before writing it
+    back. Windows, reparenting window managers and windows without a frame give (0, 0).
+    """
+    if not IS_LINUX:
+        return 0, 0
+    from plattform.linux import frame_offset as linux_frame_offset
+    return linux_frame_offset(window)
+
+
+def frame_origin(window) -> tuple[int, int] | None:
+    """Where geometry() would have to put a window that KWin frames without reparenting it, so that it
+    stays where it is; None for any other window. It comes from the X server, because right after a
+    request Tk still reports the requested position."""
+    if not IS_LINUX:
+        return None
+    from plattform.linux import frame_origin as linux_frame_origin
+    return linux_frame_origin(window)
+
+
+def window_origin(window) -> tuple[int, int]:
+    """The position to pass to geometry() so that a window with a title bar stays where it is.
+
+    Use it instead of winfo_x()/winfo_y() wherever a read position is written back. Outside KWin's
+    unreparented frames it is exactly (winfo_x(), winfo_y()).
+    """
+    return frame_origin(window) or (window.winfo_x(), window.winfo_y())
+
+
+def place_window(window, x, y, width=None, height=None) -> None:
+    """geometry() with a position, and with a size if given, for a window with a title bar.
+
+    KWin under Wayland answers a request twice, and Tk waits for the first answer only. A late second one
+    that arrives after the next geometry() but before Tk sends it puts the old position back in its place:
+    the window then stays where it was or, as it grows, lands at the bottom of the screen. On KWin's frames
+    the request therefore leaves at once; everywhere else this is geometry() alone.
+    """
+    window.geometry(f"+{x}+{y}" if width is None else f"{width}x{height}+{x}+{y}")
+    if frame_origin(window) is not None:
+        window.update_idletasks()
 
 
 def create_native_overlay() -> NativeOverlay | None:

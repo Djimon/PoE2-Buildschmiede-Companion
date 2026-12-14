@@ -62,6 +62,43 @@ def _cover(x, y, box, radii):
     return sum(_inside(x + dx, y + dy, box, radii) for dx in SAMPLES for dy in SAMPLES) / 16
 
 
+def _axis_samples(count, low, high, radii):
+    """For each pixel along one axis, its four sample points as (in range, first half, {radius: squared distance
+    to the straight part of the edge}): the parts of _inside that depend on that axis alone."""
+    middle, rows = (low + high) / 2, []
+    for pixel in range(count):
+        row = []
+        for step in SAMPLES:
+            point = pixel + step
+            row.append((low <= point <= high, point < middle,
+                        {radius: (point - min(max(point, low + radius), high - radius)) ** 2 for radius in radii}))
+        rows.append(row)
+    return rows
+
+
+def _cover_grid(width, height, box, radii):
+    """_cover for every pixel of a width × height grid, with the same arithmetic but without a call per sample."""
+    left, top, right, bottom = box
+    columns, lines = _axis_samples(width, left, right, set(radii)), _axis_samples(height, top, bottom, set(radii))
+    grid = []
+    for line in lines:
+        row = []
+        for column in columns:
+            hits = 0
+            for y_in, upper, y_square in line:
+                if not y_in:
+                    continue
+                for x_in, first, x_square in column:
+                    if not x_in:
+                        continue
+                    radius = (radii[0] if upper else radii[3]) if first else (radii[1] if upper else radii[2])
+                    if radius <= 0 or x_square[radius] + y_square[radius] <= radius * radius:
+                        hits += 1
+            row.append(hits / 16)
+        grid.append(row)
+    return grid
+
+
 @lru_cache(maxsize=None)
 def surface_grid(width, height, radius, fill, edge, ground, corners=(1, 1, 1, 1), sides=(1, 1, 1, 1), margin=0):
     """Pixel colours of a rounded rectangle with a one-pixel edge, smoothed into its ground."""
@@ -71,12 +108,13 @@ def surface_grid(width, height, radius, fill, edge, ground, corners=(1, 1, 1, 1)
     left, top, right, bottom = sides
     inner = (margin + left, margin + top, width - margin - right, height - margin - bottom)
     ground, edge, fill = rgb(ground), rgb(edge), rgb(fill)
+    outer_cover, inner_cover = _cover_grid(width, height, outer, radii), _cover_grid(width, height, inner, inner_radii)
     rows = []
     for y in range(height):
         row = []
         for x in range(width):
-            out = _cover(x, y, outer, radii)
-            core = _cover(x, y, inner, inner_radii) if out else 0
+            out = outer_cover[y][x]
+            core = inner_cover[y][x] if out else 0
             row.append("#%02x%02x%02x" % tuple(round(g * (1 - out) + e * (out - core) + f * core)
                                                for g, e, f in zip(ground, edge, fill)))
         rows.append(row)

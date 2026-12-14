@@ -10,11 +10,14 @@ from pathlib import Path
 from tkinter import TclError
 from tkinter import font as tkfont
 from poe2_files import replace_file
+from plattform import frame_origin, place_window
 
 
 HUD_SIZE = (432, 368)
 HUD_MIN_SIZE = (340, 275)
 VERTICAL_HUD_MIN_HEIGHT = 54
+# Share of the monitor height a compact vertical HUD page may cover, header included.
+VERTICAL_COMPACT_SHARE = .28
 SECOND_MONITOR_DEFAULT_SIZE = (680, 520)
 SECOND_MONITOR_CONTENT_SCALE = 1.15
 ABSOLUTE_WINDOW_GEOMETRY = re.compile(r"\d+x\d+\+(-?\d+)\+(-?\d+)")
@@ -189,9 +192,11 @@ class OverlayLayout:
         width, height = self.window.winfo_width(), self.window.winfo_height()
         if min(width, height) <= 1:
             return False
-        # X11 winfo_x/y can include the client offset inside the WM's frame.
+        # X11 winfo_x/y can include the client offset inside the WM's frame. KWin under Wayland frames the
+        # window without reparenting it, so Tk reports it below the title bar; frame_origin knows the frame.
         position = ABSOLUTE_WINDOW_GEOMETRY.fullmatch(self.window.wm_geometry())
-        x, y = map(int, position.groups()) if position else (self.window.winfo_x(), self.window.winfo_y())
+        x, y = frame_origin(self.window) or (map(int, position.groups()) if position else
+                                             (self.window.winfo_x(), self.window.winfo_y()))
         bounds = x, y, width, height
         if bounds == self._desktop_geometry:
             return False
@@ -343,6 +348,12 @@ class OverlayLayout:
         _, top, _, bottom = display or self._screen()
         return max(1, round((bottom - top) * 1500 / 2160))
 
+    def compact_height_limit(self, rect):
+        """Height of a compact vertical HUD page, a share of the monitor it sits on."""
+        display = self.native.work_area(rect=rect, full_monitor=True) if self.native else None
+        _, top, _, bottom = display or self._screen()
+        return max(1, round((bottom - top) * VERTICAL_COMPACT_SHARE))
+
     def place(self, x, y, width, height, *, monitor_geometry=None):
         if self.second_monitor:
             if self.window.winfo_ismapped() and self._desktop_window_not_normal():
@@ -354,7 +365,7 @@ class OverlayLayout:
             self.y = min(max(y, top), bottom - self.height)
             self._desktop_geometry = self.x, self.y, self.width, self.height
             # An initial "+" makes signed coordinates absolute rather than right/bottom-relative.
-            self.window.geometry(f"{self.width}x{self.height}+{self.x}+{self.y}")
+            place_window(self.window, self.x, self.y, self.width, self.height)
             return
         if self.top_bar:
             work = self._top_bar_work_area()

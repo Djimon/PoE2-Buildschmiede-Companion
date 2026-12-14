@@ -16,6 +16,7 @@ from poe2_game_de import apply_game_de
 import poe2_shared_game_data as shared
 from poe2_passive_de import apply_passive_de, keep_client_names, passive_records
 from poe2_preview import apply_preview, preview, preview_changes, preview_terms, reached
+from poe2_spectre import apply_spectre
 from poe2_website_content import lexicon_index, validate_lexicon
 
 
@@ -445,6 +446,7 @@ def catalogue():
     apply_passive_de(data)
     shared.localized_game_rows(data,supplement)
     keep_client_names(data)
+    apply_spectre(data)
     apply_preview(data)
     # The catalogue adds some 350,000 objects that never change. Python's full collection walked them
     # all, 60 to 80 ms in the middle of a passive tree drag. Frozen objects are skipped from now on;

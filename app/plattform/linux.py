@@ -37,8 +37,8 @@ from urllib.request import url2pathname
 
 from plattform import (CLIPBOARD_IMAGE_MAX_BYTES, clipboard_image_files, clipboard_image_png, game_boss_header_region,
                         game_panel_header_height, is_poe2_window, is_poe_executable, panel_bitmap)
-from poe2_hotkeys import (HIDEOUT_ACTION, HIDEOUT_COMMAND, ITEM_CHECK_ACTION, ITEM_COPY_ACTION, HideoutHotkey,
-                         HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY)
+from poe2_hotkeys import (HIDEOUT_ACTION, HIDEOUT_COMMAND, ITEM_CHECK_ACTION, ITEM_COPY_ACTION, ITEM_COPY_WAIT,
+                         HideoutHotkey, HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY)
 from poe2_overlay_version import BUILD, BUILD_LABEL, running_guide_build
 
 IMAGE_MIME_TYPES = ("image/png", "image/jpeg", "image/jpg")
@@ -462,6 +462,8 @@ class Xlib:
                                   c.POINTER(ul), c.POINTER(i), c.POINTER(ul), c.POINTER(ul), c.POINTER(p))
         self.get_geometry = _bind(x11, "XGetGeometry", i, p, ul, c.POINTER(ul), c.POINTER(i), c.POINTER(i),
                                   c.POINTER(ui), c.POINTER(ui), c.POINTER(ui), c.POINTER(ui))
+        self.query_tree = _bind(x11, "XQueryTree", i, p, ul, c.POINTER(ul), c.POINTER(ul), c.POINTER(p),
+                                c.POINTER(ui))
         self.free = _bind(x11, "XFree", i, p)
         # ARGB mirror window (see LinuxOverlay.mirror_update)
         self.match_visual_info = _bind(x11, "XMatchVisualInfo", i, p, i, i, i, c.POINTER(XVisualInfo))
@@ -495,6 +497,112 @@ class Xlib:
         self.free_monitors = xrandr and _bind(xrandr, "XRRFreeMonitors", None, c.POINTER(XRRMonitorInfo))
 
 
+class FrameExtents:
+    """The frame of a window that the window manager decorates without reparenting it, as KWin does
+    with X11 windows under Wayland.
+
+    Tk sees no frame then: it reports the window below the title bar, while a requested position
+    places the frame. Each size Tk requests also moves the window down by the title bar. KWin names
+    the frame in _NET_FRAME_EXTENTS on Tk's wrapper window.
+    """
+
+    def __init__(self, xlib=None):
+        self.x = xlib or Xlib()
+        self.display = self.x.open_display(None)
+        if not self.display:
+            raise OSError("X-Display nicht erreichbar (DISPLAY=%s)" % os.environ.get("DISPLAY", ""))
+        self.root = self.x.default_root(self.display)
+        self.atom = 0
+
+    def _parent(self, xid):
+        root, parent, children, count = c.c_ulong(), c.c_ulong(), c.c_void_p(), c.c_uint()
+        if not self.x.query_tree(self.display, xid, c.byref(root), c.byref(parent), c.byref(children),
+                                 c.byref(count)):
+            return 0
+        if children:
+            self.x.free(children)
+        return parent.value
+
+    def _hidden_frame(self, window):
+        """(wrapper, left, top) of the frame around a mapped window that Tk sees without one, otherwise None."""
+        if window.wm_overrideredirect() or not window.winfo_ismapped():
+            return None
+        inner = window.winfo_id()
+        if int(window.wm_frame(), 16) != inner:
+            return None  # reparented: Tk reports the frame's own position
+        self.atom = self.atom or self.x.intern_atom(self.display, b"_NET_FRAME_EXTENTS", 1)
+        wrapper = self._parent(inner)
+        if not self.atom or not wrapper or self._parent(wrapper) != self.root:
+            return None
+        kind, fmt, count, after, data = c.c_ulong(), c.c_int(), c.c_ulong(), c.c_ulong(), c.c_void_p()
+        status = self.x.get_property(self.display, wrapper, self.atom, 0, 4, 0, 0, c.byref(kind), c.byref(fmt),
+                                     c.byref(count), c.byref(after), c.byref(data))
+        try:
+            if status != 0 or fmt.value != 32 or count.value < 4 or not data:
+                return None
+            left, _right, top, _bottom = c.cast(data, c.POINTER(c.c_long))[:4]
+        finally:
+            if data:
+                self.x.free(data)
+        if not (0 <= left <= 64 and 0 <= top <= 128) or not (left or top):
+            return None
+        return wrapper, left, top
+
+    def offset(self, window):
+        """(left, top) of a frame that Tk does not see, otherwise (0, 0)."""
+        frame = self._hidden_frame(window)
+        return frame[1:] if frame else (0, 0)
+
+    def origin(self, window):
+        """Where a requested position would put the window, with a frame that Tk does not see; otherwise None.
+
+        The X server says where the window is. Right after a request Tk still reports the requested
+        position, before KWin has moved the window below its title bar.
+        """
+        frame = self._hidden_frame(window)
+        if not frame:
+            return None
+        wrapper, left, top = frame
+        root, x, y = c.c_ulong(), c.c_int(), c.c_int()
+        width, height, border, depth = (c.c_uint() for _ in range(4))
+        if not self.x.get_geometry(self.display, wrapper, c.byref(root), c.byref(x), c.byref(y), c.byref(width),
+                                   c.byref(height), c.byref(border), c.byref(depth)):
+            return None
+        return x.value - left, y.value - top
+
+
+_frame_extents = None  # FrameExtents, or False without X11
+
+
+def _frames():
+    global _frame_extents
+    if _frame_extents is None:
+        try:
+            _frame_extents = FrameExtents()
+        except (OSError, AttributeError) as error:
+            logging.warning("Fensterrahmen nicht lesbar: %s", error)
+            _frame_extents = False
+    return _frame_extents
+
+
+def frame_offset(window):
+    """See plattform.frame_offset."""
+    frames = _frames()
+    try:
+        return frames.offset(window) if frames else (0, 0)
+    except (TclError, ValueError):
+        return 0, 0
+
+
+def frame_origin(window):
+    """See plattform.frame_origin."""
+    frames = _frames()
+    try:
+        return frames.origin(window) if frames else None
+    except (TclError, ValueError):
+        return None
+
+
 class LinuxOverlay:
     color_key = False  # X11 has no colour key for Tk windows: opaque HUD, input region instead
 
@@ -516,6 +624,7 @@ class LinuxOverlay:
         self.queue = None
         self.extra_hotkeys = {}
         self.item_copy_ready = Event()
+        self.item_copy_state = False
         self.hotkey_updates = HotkeyUpdates()
         self.wheel_target = None
         self.lock = None
@@ -730,6 +839,10 @@ class LinuxOverlay:
         rect = (x, y, x + max(1, window.winfo_width()), y + max(1, window.winfo_height()))
         return monitor_for(self._monitors(), rect=rect)
 
+    def window_pixels(self, window):
+        """The HUD's OBS browser source reads window pixels only on Windows so far."""
+        return None
+
     def positioned_at(self, hwnd):
         hwnd.update_idletasks()
         return hwnd.winfo_rootx(), hwnd.winfo_rooty(), hwnd.winfo_width(), hwnd.winfo_height()
@@ -821,6 +934,9 @@ class LinuxOverlay:
 
     def clipboard_sequence(self):
         return None  # X11 has no copy counter: the guide compares the copied text instead
+
+    def item_copy_busy(self):
+        return self.item_copy_state
 
     def _copy_game_item(self, target, display, root, grabbed):
         control = self.x.keysym_to_keycode(display, 0xFFE3)  # Control_L
@@ -944,7 +1060,7 @@ class LinuxOverlay:
         """Mouse input only inside the rectangles (window coordinates); None: whole window."""
         self._shape(self._xid(window), SHAPE_INPUT, rectangles)
 
-    def set_click_mode(self, window, enabled, *, no_activate=False, alpha=255, owner=None):
+    def set_click_mode(self, window, enabled, *, no_activate=False, alpha=255, owner=None, capture=False):
         self.set_opacity(window, alpha)
         # Play mode starts without input; the guide's InputRegion then adds its buttons.
         self.set_input_region(window, () if enabled else None)
@@ -1349,7 +1465,7 @@ class LinuxOverlay:
                                lambda target: self._send_hideout(target, display, root, grabbed))
         item_copy = HideoutHotkey(self._focused_game_chat, self._chat_keys_released,
                                   lambda target: self._copy_game_item(target, display, root, grabbed),
-                                  self.item_copy_ready)
+                                  self.item_copy_ready, ITEM_COPY_WAIT)
         event = XEvent()
         try:
             while not self.stop.is_set():
@@ -1381,6 +1497,7 @@ class LinuxOverlay:
                     item_copy.poll()
                 else:
                     item_copy.pending = None
+                self.item_copy_state = item_copy.pending is not None
                 self.stop.wait(.02)
         finally:
             self._ungrab(display, root, grabbed)

@@ -22,6 +22,7 @@ from poe2_hud_icons import hud_icon
 from poe2_overlay_version import APP_NAME
 from poe2_tree_versions import planner_tree
 from poe2_website_content import BUILD_PLANNER_URL
+from plattform import frame_origin, place_window
 
 
 def _import_interface_bounds(work_area):
@@ -457,7 +458,12 @@ class BuildImportInterfaceWindow(BuildImportWorkspaceMixin, BuildImportPhaseRail
         other.tree.fit_on_draw = self.tree.fit_on_draw
         other.tree.show_details()
         other.tabs.select(self.tabs.index("current"))
-        other.window.geometry(self.window.geometry())
+        if (origin := frame_origin(self.window)) is not None:
+            # KWin under Wayland reports the window below its title bar; the copy goes where the frame is.
+            width, height = map(int, re.match(r"(\d+)x(\d+)", self.window.geometry()).groups())
+            place_window(other.window, *origin, width, height)
+        else:
+            other.window.geometry(self.window.geometry())
         state = self.window.state()
         if state == "zoomed":
             other.window.state("zoomed")
@@ -525,6 +531,20 @@ class BuildImportInterfaceWindow(BuildImportWorkspaceMixin, BuildImportPhaseRail
         if code:
             self.accept_import(lambda: [pob_plan(pob_code(code))])
 
+    def with_planner_gems(self, plans):
+        """A PoB2 code without gems, as poe.ninja exports its characters, takes them from a Build Planner file."""
+        from poe2_build_interchange import PLANNER_GEMS_PROMPT, needs_planner_gems, planner_gems
+
+        if not needs_planner_gems(plans):
+            return plans
+        title, message, accept, dialog = PLANNER_GEMS_PROMPT["en" if self.language == "en" else "de"]
+        if not self.ask(title, message, accept):
+            return plans
+        file = filedialog.askopenfilename(parent=self.window, title=dialog,
+                                          filetypes=[("Build Planner", "*.build *.zip"),
+                                                     (self.text("Alle Dateien", "All files"), "*")])
+        return [planner_gems(plans[0], file)] if file else plans
+
     def import_blueprint_code(self):
         """A code from the website's Schmiedeplan; one already on the clipboard is filled in."""
         try:
@@ -561,7 +581,7 @@ class BuildImportInterfaceWindow(BuildImportWorkspaceMixin, BuildImportPhaseRail
     def accept_import(self, reader):
         written = []
         try:
-            plans = reader()
+            plans = self.with_planner_gems(reader())
             if not self.discard():
                 return
             for build in plans:
@@ -575,9 +595,12 @@ class BuildImportInterfaceWindow(BuildImportWorkspaceMixin, BuildImportPhaseRail
             self.load(self.store.plans[written[0]], written[0])
             self.give_status(f"{len(written)} Build(s) importiert. In Suche → Builds verfügbar.",
                              f"{len(written)} build(s) imported. Available in Search → Builds.")
-            if len(plans) == 1 and plans[0].get("importFormat") == "pob2-active":
+            if len(plans) == 1 and plans[0].get("importFormat") == "pob2-active" and plans[0].get("gems"):
                 self.give_status("Aktives PoB2-Setup importiert · Ausrüstung, Gemmen und Passivbaum.",
                                  "Active PoB2 setup imported · gear, gems and passive tree.")
+            elif len(plans) == 1 and plans[0].get("importFormat") == "pob2-active":
+                self.give_status("Aktives PoB2-Setup importiert · Ausrüstung und Passivbaum, ohne Gemmen.",
+                                 "Active PoB2 setup imported · gear and passive tree, without gems.")
             missing = {node for plan in plans for setup in (plan, *(p["setup"] for p in plan.get("phases", [])))
                        if isinstance(setup.get("unresolvedGamePassives"), list)
                        for node in setup["unresolvedGamePassives"] if isinstance(node, str)}

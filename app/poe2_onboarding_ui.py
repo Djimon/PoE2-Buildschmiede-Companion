@@ -19,6 +19,7 @@ from poe2_overlay_controls import AutoHideScrollbar, ScrollArrows, SettingsSwitc
 from poe2_overlay_lookup import FAQ_TOPICS
 from poe2_overlay_theme_art import mix_color
 from poe2_overlay_version import APP_NAME
+from plattform import place_window, window_origin
 
 
 class OnboardingMixin:
@@ -540,14 +541,14 @@ class OnboardingMixin:
                     viewport.yview_moveto(0)
         def resize_sheet():
             dialog.update_idletasks()
-            x, y = dialog.winfo_x(), dialog.winfo_y()
+            x, y = window_origin(dialog)
             work_left, work_top, work_right, work_bottom = layout._work_area(x, y, dialog.winfo_width(),
                                                                              dialog.winfo_height())
             limit = max_height + work_bottom - work_top - available_height
             viewport.configure(height=max(1, min(content.winfo_reqheight(), limit)))
             dialog.update_idletasks()
             y = max(work_top + gap, min(y, work_bottom - gap - dialog.winfo_reqheight() - reserved))
-            dialog.geometry(f"+{x}+{y}")
+            place_window(dialog, x, y)
             if not beside and preview is not None and not preview.preview_moved and not preview.layout.gesture:
                 sample_x = min(max(x + (dialog.winfo_width() - preview_width) // 2, work_left),
                                work_right - preview_width)
@@ -724,7 +725,8 @@ class OnboardingMixin:
             preview.window.lower(dialog)
 
         def dialog_rect():
-            return (dialog.winfo_x(), dialog.winfo_y(), dialog.winfo_width(), dialog.winfo_height())
+            # Where geometry() keeps it: KWin under Wayland reports the window below its title bar.
+            return (*window_origin(dialog), dialog.winfo_width(), dialog.winfo_height())
 
         def sync_preview():
             nonlocal preview_job, manually_moved
@@ -736,7 +738,7 @@ class OnboardingMixin:
 
         def queue_preview(event):
             nonlocal preview_job
-            if event.widget is dialog and has_preview() and (dialog.winfo_x(), dialog.winfo_y()) != dialog_position:
+            if event.widget is dialog and has_preview() and window_origin(dialog) != dialog_position:
                 if preview_job is not None:
                     dialog.after_cancel(preview_job)
                 preview_job = dialog.after(70, sync_preview)
@@ -777,7 +779,7 @@ class OnboardingMixin:
                 preview.layout.finish(persist=False)
                 preview.leave()
             dialog_position = x, y
-            dialog.geometry(f"{window_width}x{window_height}+{x}+{y}")
+            place_window(dialog, x, y, window_width, window_height)
 
         def finish():
             dialog.destroy()

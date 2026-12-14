@@ -1,7 +1,7 @@
 """Build values of a Blueprint setup: the website's Rechenkern in Python.
 
 Follows modules/editor/blueprint-calculator.js, blueprint-skills.js, blueprint-grants.js, blueprint-defence.js and
-resolveStats() in modules/editor/blueprint.js (plugin 0.9.11-rc.26.22.31.40, live since 11.12., ruleset
+resolveStats() in modules/editor/blueprint.js (plugin 1.0.0-rc.1.18 of 13.12., ruleset
 buildschmiede-poe2-0.5-v1) step by step, so a Blueprint shows the same numbers in Runbook and website. Rounding
 follows JavaScript's Math.round. tests/blueprint_reference.json holds the website's results for the tests.
 
@@ -683,6 +683,8 @@ def equip_level(item, gear, sockets=None):
 # blueprint-grants.js: PoE2DB's character progression and the published item-level thresholds.
 CHARACTER_THRESHOLDS = (1, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 84, 90)
 ITEM_THRESHOLDS = (1, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 62, 66, 70, 74, 78, 80)
+# Client table GrantedSkillSocketNumbers (1.0): support sockets of item and ascendancy skills by skill level.
+GRANTED_SOCKETS = ((1, 2), (10, 3), (15, 4), (20, 5))
 GRANT_LINE = re.compile(r"(?:Grants Skills?|Gewährt Fertigkeit(?:en)?)\s*:\s*(?:(?:Level|Stufe)\s+"
                         r"(?:(\d+)|\((\d+)\s*[-–—]\s*(\d+)\))\s+)?(.+)", re.I)
 STAT_RANGES = re.compile(r"\(([+-]?\d+(?:\.\d+)?)\s*[-—–]\s*([+-]?\d+(?:\.\d+)?)\)")
@@ -719,6 +721,17 @@ def _grant_name(name):
 
 def _level_at(value, thresholds):
     return sum(1 for required in thresholds if _number(value) and required <= value) or None
+
+
+def _sockets_at(level):
+    """blueprint-grants.js socketsAt(): the support sockets a granted skill has at this level."""
+    reach = level if _number(level) and level else 1
+    return [2, *(count for start, count in GRANTED_SOCKETS if start <= reach)][-1]
+
+
+def _socket_levels(thresholds):
+    """The character or item level that opens each socket, None for the two sockets every grant has."""
+    return [None if index < 2 else thresholds[GRANTED_SOCKETS[index - 1][0] - 1] for index in range(5)]
 
 
 def _skill_index(skills):
@@ -812,7 +825,9 @@ def resolve_grants(build, data, classic=False):
     groups = {}
     unset = object()
 
-    def add(ident, grant_name, source, source_key, weapon_set, level, preview, socket_level=unset, reward=None):
+    def add(ident, grant_name, source, source_key, weapon_set, level, preview, socket_level=unset, reward=None,
+            socket_source=None):
+        # socket_source: "character" or "item" when the socket count follows that level, None for a fixed level.
         socket_level = level if socket_level is unset else socket_level
         ident = ident or "granted-" + _grant_name(grant_name)
         skill = _mapping(skills.get(ident))
@@ -820,16 +835,19 @@ def resolve_grants(build, data, classic=False):
             return
         top = 20 if release and ident == PARRY else skill.get("maxLevel") or 20
         gem_level = min(level, top) if level else None
-        reach = socket_level if _number(socket_level) else 0
         limit = 5 if skill.get("maxSockets") is None else skill["maxSockets"]
-        count = min(limit, 5 if reach >= 20 else 4 if reach >= 15 else 3 if reach >= 10 else 2)
+        count = min(limit, _sockets_at(socket_level))
+        # Without a character or item level the sockets stay open to choose, between two and the skill's maximum.
+        unlock = {"source": socket_source, "levels": _socket_levels(
+            ITEM_THRESHOLDS if socket_source == "item" else CHARACTER_THRESHOLDS)} if socket_source else None
         key = f"{ident}:{weapon_set}"
         previous = groups.get(key)
         if previous and (previous["grantLevel"] or 0) >= (gem_level or 0):
             return
         groups[key] = {"id": ident, "grantName": grant_name, "source": source, "grantKey": f"{source_key}:{ident}",
                        "grantLevel": gem_level, "level": gem_level or 1, "quality": 0, "enabled": True,
-                       "weaponSet": weapon_set, "socketCount": count, "preview": preview, "rewardItem": reward}
+                       "weaponSet": weapon_set, "socketCount": count, "socketLevelOpen": socket_level is None,
+                       "socketUnlock": unlock, "preview": preview, "rewardItem": reward}
 
     def read(lines, source, source_key, weapon_set, item=None):
         for line in lines:
@@ -853,7 +871,8 @@ def resolve_grants(build, data, classic=False):
                 level = min(level, character_level or 0)
             preview = bool(_mapping(skills.get(ident)).get("releasePending") or release and ident == PARRY)
             add(ident, (_mapping(skills.get(ident)).get("name") or "Parry") if targe else name, source, source_key,
-                weapon_set, level, preview, (source_level or level) if item else source_level)
+                weapon_set, level, preview, (source_level or level) if item else source_level, None,
+                "item" if item else "character")
 
     class_name, ascendancy = build.get("className"), build.get("ascendancy")
     class_info = _mapping(_mapping(tree_data.get("classes")).get(class_name))
@@ -885,7 +904,8 @@ def resolve_grants(build, data, classic=False):
                     _truthy(grant) and isinstance(_mapping(grant).get("id"), str) and skills.get(grant["id"]):
                 socket_level = grant.get("level") if grant.get("item") else character_level
                 add(grant["id"], _mapping(skills[grant["id"]]).get("name"), grant.get("item") or detail.get("name"),
-                    "node:" + ident, "both", grant.get("level"), True, socket_level, grant.get("item"))
+                    "node:" + ident, "both", grant.get("level"), True, socket_level, grant.get("item"),
+                    None if grant.get("item") else "character")
             if not classic:
                 read([*_list(detail.get("stats")), *_list(_mapping(option).get("stats"))],
                      _mapping(option).get("name") or detail.get("name"), "node:" + ident,
@@ -905,7 +925,8 @@ def resolve_grants(build, data, classic=False):
         if ident and f"{ident}:{weapon_set}" not in groups:
             level = _level_at(None if item.get("levelConfirmed") is False else _positive(item.get("level")),
                               ITEM_THRESHOLDS)
-            add(ident, _mapping(skills.get(ident)).get("name"), source, key, weapon_set, level, True)
+            add(ident, _mapping(skills.get(ident)).get("name"), source, key, weapon_set, level, True, level, None,
+                "item")
     return [row for row in groups.values() if row["weaponSet"] == "both" or f"{row['id']}:both" not in groups]
 
 
@@ -923,7 +944,8 @@ def grant_groups(build, data, classic=False):
     """blueprint-grants.js groups(): the saved gem groups with every granted skill in its current form.
 
     A granted skill keeps its settings (on/off and supports) in blueprintPlan.grantedGems under its grant key. Its
-    level always comes from the source.
+    level always comes from the source. Without a character or item level its saved sockets stay, up to the skill's
+    maximum.
     """
     definitions = _mapping(_mapping(data.get("gems")).get("skills"))
     saved = _list(build.get("gems"))
@@ -943,6 +965,9 @@ def grant_groups(build, data, classic=False):
         config = _mapping(config if _truthy(config) else legacy)
         stored = _list(config.get("sockets"))
         count = grant["socketCount"]
+        if grant.get("socketLevelOpen"):
+            top = _mapping(definitions.get(grant["id"])).get("maxSockets")
+            count = min(5 if top is None else top, max(count, len(stored)))
         automatic.append({**grant, "groupId": grant["grantKey"], "enabled": config.get("enabled") is not False,
                           "sockets": [stored[index] if index < len(stored) and _truthy(stored[index]) else None
                                       for index in range(count)],
@@ -976,7 +1001,12 @@ def read_skills(build, weapon_set, data, result, issue, add):
             continue
         ident = group.get("id")
         gem = skills.get(ident) if isinstance(ident, str) else None
-        types = _list(support_types.get(ident)) if isinstance(ident, str) else []
+        # A Bind Spectre gem with a bound monster is that monster's Spectre: it reserves Spirit like the Spectre.
+        bound = _mapping(gem).get("spectreSkill")
+        spectre = bound if _truthy(group.get("monster")) and isinstance(bound, str) and _truthy(skills.get(bound)) \
+            else None
+        kind_of = spectre or ident
+        types = _list(support_types.get(kind_of)) if isinstance(kind_of, str) else []
         gem_level = group.get("level")
         bonus = group.get("globalLevelBonus")
         effect_level = gem_level + (bonus if _integer(bonus) else 0) if _number(gem_level) else None

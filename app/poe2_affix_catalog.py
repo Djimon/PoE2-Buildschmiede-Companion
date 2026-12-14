@@ -270,6 +270,46 @@ def _matches(text, words):
     return all(word in text for word in words)
 
 
+def _word_start(word, text):
+    return re.search(r"(?<![a-z0-9])" + re.escape(word), text) is not None
+
+
+def _relevance(words, stats):
+    """(text hit, word start) of a query in the modifier text; lower is closer.
+
+    A word hits at a word start or, from four letters on, inside a German compound such as Treffgenauigkeit.
+    Rows the query only finds by name, tag or id come last.
+    """
+    if not words:
+        return 0, 0
+    text = _searchable(stats)
+    hit = all(_word_start(word, text) or (len(word) >= 4 and word in text) for word in words)
+    return (0 if hit else 1), (0 if _word_start(" ".join(words), text) else 1)
+
+
+# Ordinary rolls first, then the other ways to craft a modifier, then league, corruption and the rest.
+REGULAR_POOLS = {"Prefix", "Suffix", "equipment", "tablets", "waystones"}
+CRAFTED_POOLS = {"desecrated", "unveiling", "essence", "abyss"}
+
+
+def _pool_rank(pool):
+    return 0 if pool in REGULAR_POOLS else 1 if pool in CRAFTED_POOLS else 2
+
+
+def _likelihood(family):
+    """Known roll weight of a family; long tier ladders break ties among rows without weights."""
+    return sum(row["weight"] for row in family["variants"] if type(row["weight"]) is int), len(family["variants"])
+
+
+def _ranked(results):
+    """Most likely meant first: text hits, the ordinary pool, a hit at a word start, then the roll weight."""
+    def order(family):
+        (hit, start), pool = family["order"]
+        weight, tiers = _likelihood(family)
+        return hit, pool, start, -weight, -tiers
+    return tuple(sorted(results, key=order))
+
+
 def _filters_match(filters, level, tags, pool, side):
     return (not filters.tag or filters.tag in tags) and (not filters.min_level or level >= filters.min_level) and (
         not filters.max_level or level <= filters.max_level) and (not filters.pool or pool == filters.pool) and (
@@ -286,7 +326,7 @@ def _representative(variants):
     return min(variants, key=lambda row: (row["tier"] or float("inf"), -row["level"]))
 
 
-def _family(ident, section, category, side, variants):
+def _family(ident, section, category, side, variants, order=((0, 0), 0)):
     first = _representative(variants)
     stats = first["stats"]
     profiles = {name for row in variants for name, _ in row["profiles"]}
@@ -294,7 +334,7 @@ def _family(ident, section, category, side, variants):
     return {"id": ident, "title": stats[0] if stats else first["name"] or first["id"], "section": section,
             "category": category, "side": side, "variants": tuple(variants), "tags": first["tags"],
             "max_level": max(row["level"] for row in variants), "weight": sum(known) if known else None,
-            "partial_weight": bool(known and len(known) < len(variants))}
+            "partial_weight": bool(known and len(known) < len(variants)), "order": order}
 
 
 def _ordering(row, sort):
@@ -321,6 +361,7 @@ def _profile_results(filters, words, language, keys):
     profiles = catalogue()["profiles"]
     locale = int(language != "de")
     groups = defaultdict(dict)
+    relevance = {}
     scope = replace(filters, pool="") if filters.pool in {"jewels", "flasks", "charms"} else filters
     for key in keys:
         record = profiles[key]
@@ -338,7 +379,9 @@ def _profile_results(filters, words, language, keys):
                     name_choices = names_de if locale == 0 and names_de else names_en
                     stats = stats_de if locale == 0 and stats_de else stats_en
                     signature = (tier, level, tuple(names_en), tuple(names_de), tuple(stats_en), tuple(stats_de), tuple(tags), weight, ident)
-                    variants = groups[section, section_en, pool, side, family]
+                    group = section, section_en, pool, side, family
+                    relevance[group] = min(relevance.get(group, (1, 1)), _relevance(words, (*stats_en, *stats_de)))
+                    variants = groups[group]
                     row = variants.get(signature)
                     if row is None:
                         row = variants[signature] = _variant(ident or family, next(iter(name_choices), ""), stats, tags, level, tier, weight,
@@ -347,9 +390,12 @@ def _profile_results(filters, words, language, keys):
                     if len(keys) > 1 and association not in row["profiles"]:
                         row["profiles"] += (association,)
     sections = defaultdict(list)
-    for (section, section_en, pool, side, family), distinct in groups.items():
+    for group, distinct in groups.items():
+        section, section_en, pool, side, family = group
         rows = sorted(distinct.values(), key=lambda row: _ordering(row, filters.sort or "tier"))
-        sections[section_en].append(_family(f"{section_en}:{family}", section, pool, side, rows))
+        rank = 0 if section_en.startswith("Base ") else _pool_rank(pool)
+        sections[section_en].append(_family(f"{section_en}:{family}", section, pool, side, rows,
+                                            (relevance[group], rank)))
     if filters.sort:
         for families in sections.values():
             families.sort(key=lambda result: _ordering(result if filters.sort == "weight" else result["variants"][0], filters.sort))
@@ -384,6 +430,7 @@ def _mod_results(filters, words, language):
                     and (not filters.profile or filters.profile in row["tags"])}
     groups = defaultdict(list)
     sections = defaultdict(list)
+    relevance = {}
     for row, pool, side, text in _mods():
         if not _filters_match(filters, row["level"], row["tags"], pool, side):
             continue
@@ -400,6 +447,9 @@ def _mod_results(filters, words, language):
         key = (row["category"], pool, side, row["group"] or row["id"])
         if key not in groups:
             sections[_section(row, pool, side)].append(key)
+        if words:
+            german = row.get("statsDe") or [german_stat_translations().get(line, "") for line in row["stats"]]
+            relevance[key] = min(relevance.get(key, (1, 1)), _relevance(words, (*row["stats"], *german)))
         name = (row.get("de") if language == "de" else None) or row["name"]
         groups[key].append(_variant(row["id"], name, stats or row["stats"], row["tags"], row["level"], None, None,
                                     source=row.get("source", ""), matching_rule=matched, weights=tuple(row.get("weights", ())),
@@ -412,7 +462,8 @@ def _mod_results(filters, words, language):
         for category, pool, side, ident in sections[key]:
             variants = groups[category, pool, side, ident]
             variants.sort(key=lambda row: (_ordering(row, filters.sort), -row["level"], _fold(row["id"])))
-            families.append(_family(f"{category}:{pool}:{side}:{ident}", section, category, side, variants))
+            families.append(_family(f"{category}:{pool}:{side}:{ident}", section, category, side, variants,
+                                    (relevance.get((category, pool, side, ident), (0, 0)), _pool_rank(key))))
         families.sort(key=lambda family: (_ordering(family["variants"][0], filters.sort) if filters.sort else 0, _fold(family["title"])))
         results.extend(families)
     return tuple(results)
@@ -441,4 +492,6 @@ def search(filters, language):
         return tuple({"id": f"{row.get('kind', 'base')}:{row['name']}", "title": (row.get("de") or row["name"]) if language == "de" else row["name"],
                       "item": row} for row in rows)
     profiles = profile_keys(filters, catalogue()["profiles"])
-    return _profile_results(filters, words, language, profiles) if profiles else _mod_results(filters, words, language)
+    results = _profile_results(filters, words, language, profiles) if profiles else _mod_results(filters, words, language)
+    # A typed search lists what is most likely meant first; a chosen sort keeps the sections as they are.
+    return _ranked(results) if words and not filters.sort else results

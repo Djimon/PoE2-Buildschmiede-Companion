@@ -4,7 +4,7 @@ from functools import lru_cache
 from itertools import chain
 import re
 import unicodedata
-from urllib.parse import urlencode
+from urllib.parse import quote, unquote, urlencode
 
 from poe2_affix_catalog import AffixFilters, CATEGORIES as AFFIX_CATEGORIES, POOLS, profile_keys
 from poe2_language import CATALOG, LANGUAGES, boss_text, display_label, ui_text
@@ -485,6 +485,15 @@ def lookup_favorite_path(entry):
     if isinstance(target, str) and target:
         return (category, target)
     return (category, next(iter(entry.aliases), entry.name))
+
+
+def favorite_key(path):
+    """The key a favorite is stored under: its path parts, URL-quoted and joined with slashes."""
+    return "/".join(quote(str(part), safe="") for part in path)
+
+
+def favorite_path(key):
+    return tuple(unquote(part) for part in key.split("/"))
 
 
 @lru_cache(maxsize=3)
@@ -1469,7 +1478,19 @@ def _scope_order(entry):
 
 
 def _affix_priority(entry):
+    if _is_small_passive(entry):
+        return SMALL_PASSIVE_PRIORITY
     return entry.target.get("affix_priority", (0, 0)) if entry.category == "lexicon" else (0, 0)
+
+
+# A stat word such as "physical" names a dozen minor passives of the same name. They follow the ordinary
+# gear affixes (1, -tiers) and come before league-only rows (3, 0).
+SMALL_PASSIVE_PRIORITY = (2, 0)
+
+
+def _is_small_passive(entry):
+    return (entry.category == "lexicon" and entry.target.get("group") == "nodes"
+            and entry.target.get("facet") == "small")
 
 
 def _affix_equipment_query(phrase):
@@ -1587,11 +1608,17 @@ def _search_ranked_entries(entries, phrase, limit, complete, context):
                 affinity = _affix_priority(entry)
                 band = score[0]
                 priority = _context_priority(entry, context) if context else 0
+                if band == 0 and _is_small_passive(entry):
+                    # "Physical Damage" is the exact name of many minor passives, not the one meant.
+                    band = 1
                 if context or affinity[0]:
                     # The exact name leads. A phrase in the open guide belongs alongside
                     # whole-word matches, before unrelated substring matches.
                     if band in (1, 2) or (band == 7 and context and priority < 3):
                         band = 1
+                    elif band in (3, 4) and affinity[0]:
+                        # An unfinished word such as "physisch" ranks the same way as the whole word.
+                        band = 3
                 return band, priority, affinity, score, entry.name
             ranked.sort(key=order)
             return [entry for _, entry in ranked[:limit]]

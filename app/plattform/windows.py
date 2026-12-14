@@ -11,6 +11,7 @@ import struct
 import time
 import zlib
 from threading import Event, Thread
+from types import SimpleNamespace
 
 from plattform import (CLIPBOARD_IMAGE_MAX_BYTES, CLIPBOARD_IMAGE_MAX_PIXELS, PNG_SIGNATURE, clipboard_image_files,
                         clipboard_image_png, game_boss_header_region, game_panel_header_height, is_poe2_window,
@@ -18,8 +19,8 @@ from plattform import (CLIPBOARD_IMAGE_MAX_BYTES, CLIPBOARD_IMAGE_MAX_PIXELS, PN
 from .windows_panel_ocr import WindowsPanelOCR
 from .windows_shell import CommandEvents, TrayIcon, set_jump_list
 from poe2_hotkeys import HUD_HOTKEYS, timer_bindings  # noqa: F401  (re-exported for older imports)
-from poe2_hotkeys import (HIDEOUT_ACTION, HIDEOUT_COMMAND, ITEM_CHECK_ACTION, ITEM_COPY_ACTION, HideoutHotkey,
-                         HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY)
+from poe2_hotkeys import (HIDEOUT_ACTION, HIDEOUT_COMMAND, ITEM_CHECK_ACTION, ITEM_COPY_ACTION, ITEM_COPY_WAIT,
+                         HideoutHotkey, HotkeyRegistrationError, HotkeyUpdates, KEYPAD_ENTER, SYMBOL_KEY)
 from poe2_overlay_version import APP_NAME, BUILD, BUILD_LABEL, LEGACY_WINDOW_TITLES, running_guide_build
 
 
@@ -28,6 +29,7 @@ CF_DIB = 8
 CF_HDROP = 15
 CF_DIBV5 = 17
 GUIDE_WINDOWS = LEGACY_WINDOW_TITLES | {APP_NAME, f"{APP_NAME} – Kampagne", f"{APP_NAME} – Endgame & Atlas"}
+WINDOW_PIXELS_LIMIT = 3840 * 2160  # largest window the HUD's OBS browser source reads
 
 
 def _bind(dll, name, result, *args):
@@ -160,7 +162,10 @@ class WindowsOverlay:
         self.set_style = _bind(user, "SetWindowLongW", w.LONG, w.HWND, c.c_int, w.LONG)
         set_window_long = "SetWindowLongPtrW" if c.sizeof(c.c_void_p) == 8 else "SetWindowLongW"
         self.set_window_long_ptr = _bind(user, set_window_long, c.c_ssize_t, w.HWND, c.c_int, c.c_ssize_t)
-        self.set_layered = _bind(user, "SetLayeredWindowAttributes", w.BOOL, w.HWND, w.COLORREF, w.BYTE, w.DWORD)
+        self.get_window = _bind(user, "GetWindow", w.HWND, w.HWND, w.UINT)
+        self.create_window = _bind(user, "CreateWindowExW", w.HWND, w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD,
+                                   c.c_int, c.c_int, c.c_int, c.c_int, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID)
+        self.set_layered =_bind(user, "SetLayeredWindowAttributes", w.BOOL, w.HWND, w.COLORREF, w.BYTE, w.DWORD)
         self.register = _bind(user, "RegisterHotKey", w.BOOL, w.HWND, c.c_int, w.UINT, w.UINT)
         self.unregister = _bind(user, "UnregisterHotKey", w.BOOL, w.HWND, c.c_int)
         self.keyboard_layout = _bind(user, "GetKeyboardLayout", w.HANDLE, w.DWORD)
@@ -169,6 +174,7 @@ class WindowsOverlay:
         self.key_state = _bind(user, "GetAsyncKeyState", w.SHORT, c.c_int)
         self.send_input = _bind(user, "SendInput", w.UINT, w.UINT, c.POINTER(InputEvent), c.c_int)
         self.clipboard_number = _bind(user, "GetClipboardSequenceNumber", w.DWORD)
+        self.map_key = _bind(user, "MapVirtualKeyW", w.UINT, w.UINT, w.UINT)
         self.mouse_proc = c.WINFUNCTYPE(c.c_ssize_t, c.c_int, w.WPARAM, w.LPARAM)
         self.hook_mouse = _bind(user, "SetWindowsHookExW", w.HANDLE,
                                 c.c_int, self.mouse_proc, w.HMODULE, w.DWORD)
@@ -207,6 +213,8 @@ class WindowsOverlay:
             ident for name in ("PNG", "image/png", "JPEG", "JFIF", "image/jpeg")
             if (ident := register_format(name)))
         self.event = None
+        self.capture_owner = None  # hidden owner of the windows OBS may capture, see set_click_mode
+        self._gdi = None  # GDI calls for window_pixels, bound on first use
         self.commands = None  # commands a second start hands over, see plattform.windows_shell
         self.tray = None
         self.worker = None
@@ -214,6 +222,7 @@ class WindowsOverlay:
         self.extra_hotkeys = {}
         self.hotkey_updates = HotkeyUpdates()
         self.item_copy_ready = Event()
+        self.item_copy_state = False
         self.wheel_target = None
 
     def claim(self):
@@ -439,6 +448,64 @@ class WindowsOverlay:
             return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
         return None
 
+    def _window_gdi(self):
+        if self._gdi is None:
+            user, gdi = c.WinDLL("user32"), c.WinDLL("gdi32")
+            hdc, handle = w.HDC, w.HANDLE
+            self._gdi = SimpleNamespace(
+                window_dc=_bind(user, "GetWindowDC", hdc, w.HWND),
+                release_dc=_bind(user, "ReleaseDC", c.c_int, w.HWND, hdc),
+                create_dc=_bind(gdi, "CreateCompatibleDC", hdc, hdc),
+                delete_dc=_bind(gdi, "DeleteDC", w.BOOL, hdc),
+                select=_bind(gdi, "SelectObject", handle, hdc, handle),
+                delete=_bind(gdi, "DeleteObject", w.BOOL, handle),
+                dib=_bind(gdi, "CreateDIBSection", handle, hdc, c.c_void_p, w.UINT, c.POINTER(c.c_void_p),
+                          handle, w.DWORD),
+                copy=_bind(gdi, "BitBlt", w.BOOL, hdc, c.c_int, c.c_int, c.c_int, c.c_int, hdc, c.c_int, c.c_int,
+                           w.DWORD),
+                flush=_bind(gdi, "GdiFlush", w.BOOL))
+        return self._gdi
+
+    def window_pixels(self, window):
+        """The window's own pixels and screen rect for the HUD's OBS browser source, or None.
+
+        BitBlt reads the surface DWM keeps for the window, in about a millisecond and also below other windows.
+        Windows applies colour key and window alpha only on screen, so TRANSPARENT stays #010101 here.
+        Returns (x, y, width, height, pixels) with rows top-down and each pixel as B, G, R, 0.
+        """
+        hwnd = self.hwnd(window)
+        rect = self.positioned_at(hwnd)
+        if not rect or rect[2] <= 0 or rect[3] <= 0 or rect[2] * rect[3] > WINDOW_PIXELS_LIMIT:
+            return None
+        width, height = rect[2], rect[3]
+        gdi = self._window_gdi()
+        source = gdi.window_dc(hwnd)
+        if not source:
+            return None
+        memory = bitmap = old = None
+        try:
+            memory = gdi.create_dc(source)
+            if not memory:
+                return None
+            pixels = c.c_void_p()
+            header = c.create_string_buffer(struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0))
+            bitmap = gdi.dib(source, header, 0, c.byref(pixels), None, 0)
+            if not bitmap or not pixels:
+                return None
+            old = gdi.select(memory, bitmap)
+            if not old or not gdi.copy(memory, 0, 0, width, height, source, 0, 0, 0x00CC0020):  # SRCCOPY
+                return None
+            gdi.flush()
+            return (*rect, c.string_at(pixels, width * height * 4))
+        finally:
+            if old:
+                gdi.select(memory, old)
+            if bitmap:
+                gdi.delete(bitmap)
+            if memory:
+                gdi.delete_dc(memory)
+            gdi.release_dc(hwnd, source)
+
     def game_panel_view(self):
         hwnd = self.foreground_window()
         title = c.create_unicode_buffer(128)
@@ -496,23 +563,35 @@ class WindowsOverlay:
     def clipboard_sequence(self):
         return int(self.clipboard_number())
 
+    def item_copy_busy(self):
+        return self.item_copy_state
+
     def _copy_game_item(self, target, registered):
+        """Ctrl+C to the focused game, which copies the item under the mouse. Returns the clipboard's copy counter
+        from before, or None when the game was not in front."""
         if self.foreground_window() != target:
-            return
-        # The game copies the item under the mouse on Ctrl+C.
-        keys = ((0x11, 0), (0x43, 0), (0x43, 2), (0x11, 2))
-        events = (InputEvent * len(keys))()
-        for index, (key, flags) in enumerate(keys):
-            events[index] = InputEvent(1, InputEvent.Payload(key=KeyInput(key, 0, flags)))
+            return None
+        before = self.clipboard_number()
         # A Runbook shortcut on Ctrl+C would intercept the copy.
         skipped = [ident for ident, (_, binding) in registered.items()
                    if binding == (2, 0x43) and self.unregister(None, ident)]
         try:
-            if self.foreground_window() == target:
-                self.send_input(len(events), events, c.sizeof(InputEvent))
+            if self.foreground_window() != target:
+                return None
+            self._press_copy()
         finally:
             for ident in skipped:
                 self.register(None, ident, 0x4000 | 2, 0x43)  # MOD_NOREPEAT | MOD_CONTROL
+        return before
+
+    def _press_copy(self):
+        """Ctrl+C as four key events with scan codes, a few milliseconds apart. In a single batch the game can
+        read Ctrl as already released when it handles the C, and then copies nothing."""
+        for key, flags in ((0x11, 0), (0x43, 0), (0x43, 2), (0x11, 2)):
+            event = (InputEvent * 1)(InputEvent(1, InputEvent.Payload(key=KeyInput(key, self.map_key(key, 0), flags))))
+            self.send_input(1, event, c.sizeof(InputEvent))
+            if flags == 0:
+                time.sleep(.03)
 
     def capture_game_panel_headers(self, view):
         _, _, _, width, height = view
@@ -645,16 +724,39 @@ class WindowsOverlay:
         if not self.set_style(hwnd, -20, style) and c.get_last_error():
             raise c.WinError(c.get_last_error())
 
-    def set_click_mode(self, window, enabled, *, no_activate=False, alpha=255, owner=None):
+    def _capture_owner(self):
+        """The hidden owner of capturable windows, created once on the Tk thread that owns them.
+
+        Its title stays empty: a WM_CLOSE meant for a guide window would destroy it and every window it owns.
+        """
+        if not self.capture_owner:
+            c.set_last_error(0)
+            owner = self.create_window(0, "Static", "", 0x80000000, 0, 0, 0, 0,  # WS_POPUP, never shown
+                                       None, None, self.module_handle(None), None)
+            if not owner:
+                raise c.WinError(c.get_last_error())
+            self.capture_owner = owner
+        return self.capture_owner
+
+    def _set_owner(self, hwnd, owner):
+        c.set_last_error(0)
+        if not self.set_window_long_ptr(hwnd, -8, owner or 0) and c.get_last_error():  # GWLP_HWNDPARENT
+            raise c.WinError(c.get_last_error())
+
+    def set_click_mode(self, window, enabled, *, no_activate=False, alpha=255, owner=None, capture=False):
+        """capture: OBS's window capture lists the window. OBS skips tool windows, so a hidden owner keeps the
+        window off the taskbar and out of Alt+Tab instead of the tool window style."""
         hwnd = self.hwnd(window)
         if owner is not None:
             # An owned window stays above its guide even if Tk raises the guide
             # while returning focus from a dialog. This does not make it a child.
-            c.set_last_error(0)
-            if not self.set_window_long_ptr(hwnd, -8, self.hwnd(owner)) and c.get_last_error():  # GWLP_HWNDPARENT
-                raise c.WinError(c.get_last_error())
+            self._set_owner(hwnd, self.hwnd(owner))
+        elif capture:
+            self._set_owner(hwnd, self._capture_owner())
         original = self._style(hwnd)
         desired = (original | self.LAYERED | self.TOOL_WINDOW) & ~(self.PASS_THROUGH | self.APP_WINDOW)
+        if capture:
+            desired &= ~self.TOOL_WINDOW
         if enabled:
             desired |= self.PASS_THROUGH
         elif no_activate:
@@ -676,6 +778,9 @@ class WindowsOverlay:
 
     def set_desktop_mode(self, window):
         hwnd = self.hwnd(window)
+        if self.capture_owner and self.get_window(hwnd, 4) == self.capture_owner:  # GW_OWNER
+            # The desktop window has its own taskbar button and must minimise on its own.
+            self._set_owner(hwnd, None)
         original = self._style(hwnd)
         desired = (original | self.APP_WINDOW) & ~(self.LAYERED | self.TOOL_WINDOW | self.PASS_THROUGH)
         was_topmost = bool(original & self.TOPMOST)
@@ -790,13 +895,21 @@ class WindowsOverlay:
         bindings, registered, fallback, down = {}, {}, {}, {}
         hideout = HideoutHotkey(self._focused_game_chat, self._chat_keys_released,
                                lambda target: self._send_hideout(target, registered))
-        item_copy = HideoutHotkey(self._focused_game_chat, self._chat_keys_released,
-                                  lambda target: self._copy_game_item(target, registered), self.item_copy_ready)
+        copy_check = None
+
+        def copy_item(target):
+            nonlocal copy_check
+            before = self._copy_game_item(target, registered)
+            copy_check = None if before is None else (target, before, time.monotonic() + .45)
+
+        item_copy = HideoutHotkey(self._focused_game_chat, self._chat_keys_released, copy_item, self.item_copy_ready,
+                                  ITEM_COPY_WAIT)
 
         def notify(action, key):
             if action == HIDEOUT_ACTION:
                 hideout.press(key)
             elif action == ITEM_CHECK_ACTION and item_copy.press(key):
+                self.item_copy_state = True
                 # In game the item under the mouse comes along: the guide notes the clipboard, then the game copies.
                 queue.put(ITEM_COPY_ACTION)
             else:
@@ -847,6 +960,15 @@ class WindowsOverlay:
                     item_copy.poll()
                 else:
                     item_copy.pending = None
+                if copy_check is not None:
+                    target, before, deadline = copy_check
+                    if self.clipboard_number() != before:
+                        copy_check = None
+                    elif time.monotonic() >= deadline:
+                        # The game missed the copy, for example during a frame hitch: one more try.
+                        copy_check = None
+                        self._copy_game_item(target, registered)
+                self.item_copy_state = item_copy.pending is not None or copy_check is not None
                 if hook:
                     # Wake on sent mouse events rather than delaying them by the polling interval.
                     self.wait_input(0, None, 20, 0x0040 | 0x0080, 0x0004)

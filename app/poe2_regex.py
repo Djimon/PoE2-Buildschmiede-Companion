@@ -43,18 +43,20 @@ BOUNDS = {
     ),
     "Waystones": (
         Bound("tier", "Wegsteinstufe", "Waystone tier", r"level #\)", r"tier #\)", 16),
-        Bound("revives", "Wiederbelebungen", "Revives", "wiederbelebungen: #", "revives?: #", 6),
+        # German labels of the 1.0 client (ClientStrings ItemDisplayMap…) and the older ones before them.
+        Bound("revives", "Wiederbelebungen", "Revives", "wiederbelebungen(?: verfügbar)?: #", "revives?: #", 6),
         Bound("rarity", "Gegenstandsseltenheit", "Item rarity", r"gegenstandsseltenheit: \+?#", r"item rarity: \+?#", 999),
-        Bound("pack", "Gruppengröße", "Pack size", r"gruppengröße: \+?#", r"pack size: \+?#", 999),
+        Bound("pack", "Gruppengröße", "Pack size", r"(?:monster)?gruppengröße: \+?#", r"pack size: \+?#", 999),
         Bound("mr", "Monsterseltenheit", "Monster rarity", r"monsterseltenheit: \+?#", r"monster rarity: \+?#", 999),
         Bound("eff", "Schlagkraft der Monster", "Monster effectiveness",
-              r"(?:schlagkraft der monster|monsterschlagkraft): \+?#", r"monster effectiveness: \+?#", 999),
+              r"(?:schlagkraft der monster|monster-?schlagkraft): \+?#", r"monster effectiveness: \+?#", 999),
         Bound("drop", "Wegstein-Dropchance", "Waystone drop chance",
-              r"(?:wegstein-dropchance|fallchance für wegsteine): \+?#", r"waystone drop chance: \+?#", 9999),
+              r"(?:wegstein-dropchance|wegsteine): \+?#", r"waystone drop chance: \+?#", 9999),
     ),
     "Tablet": (
+        # The 1.0 client writes "10 Nutzungen übrig" (GGG's German listings, 13.12.2026).
         Bound("uses", "Verbleibende Nutzungen", "Uses remaining",
-              "(?:verbleibende (?:nutzungen|verwendungen): #|# (?:nutzungen|verwendungen) verbleibend)",
+              "(?:verbleibende (?:nutzungen|verwendungen): #|# (?:nutzung(?:en)?|verwendungen) (?:übrig|verbleibend))",
               "(?:uses remaining: #|# uses? remaining)", 999),
     ),
     "Relic": (),

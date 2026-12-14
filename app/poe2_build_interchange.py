@@ -5,6 +5,7 @@ import binascii
 import hashlib
 import io
 import json
+from pathlib import Path
 import re
 from xml.etree import ElementTree as ET
 import zipfile
@@ -12,7 +13,7 @@ import zlib
 
 from poe2_build_items import RARITIES, RARITY_HEADER, copied_item_base
 from poe2_build_import_interface import FILE_LIMIT, new_plan
-from poe2_game_build import game_plan, gem_id, interchange_ids
+from poe2_game_build import game_plan, gem_id, guide_plan, interchange_ids
 from poe2_lexicon import catalogue
 from poe2_website_content import ContentError
 
@@ -23,14 +24,15 @@ POB_SLOTS = {"Weapon 1": "main1", "Weapon 2": "off1", "Weapon 1 Swap": "main2", 
              for kind, count in (("Ring", 3), ("Flask", 2), ("Charm", 3)) for i in range(1, count + 1)}}
 
 
-def game_archive(raw):
+def game_archive(raw, name=""):
+    """Plans of a .build archive. The variants of one guide (a shared link, as Mobalytics exports them) form one plan."""
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             entries = [entry for entry in archive.infolist() if not entry.is_dir()
                        and entry.filename.lower().endswith(".build") and "__MACOSX/" not in entry.filename]
             if not entries or len(entries) > 100 or sum(e.file_size for e in entries) > FILE_LIMIT:
                 raise ContentError("ZIP: 1 bis 100 .build-Dateien mit zusammen höchstens 8 MB erwartet.")
-            plans, expanded, converted = [], 0, 0
+            plans, variants, expanded, converted = [], [], 0, 0
             for entry in entries:
                 if entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
                     raise ContentError("ZIP: Nicht unterstützte Kompression.")
@@ -40,13 +42,17 @@ def game_archive(raw):
                 if expanded > FILE_LIMIT:
                     raise ContentError("ZIP: Die enthaltenen Daten überschreiten 8 MB.")
                 try:
-                    plan = game_plan(json.loads(content))
+                    variants.append(json.loads(content))
+                    plan = game_plan(variants[-1])
                     converted += len(json.dumps(plan, ensure_ascii=False).encode())
                     if converted > FILE_LIMIT * 4:
                         raise ContentError("Die aufbereiteten Varianten überschreiten zusammen 32 MB.")
                     plans.append(plan)
                 except (ValueError, RecursionError) as error:
                     raise ContentError(f"{entry.filename}: {error}") from error
+            links = {data.get("link") for data in variants}
+            if len(variants) > 1 and len(links) == 1 and isinstance(link := links.pop(), str) and link:
+                return [guide_plan(variants, name)]
             return plans
     except (zipfile.BadZipFile, EOFError, RuntimeError, zlib.error) as error:
         raise ContentError("Das ZIP-Archiv ist beschädigt oder verschlüsselt.") from error
@@ -221,6 +227,69 @@ def pob_plan(raw, name=""):
     build["blueprintPlan"] = {"weaponSet": weapon_set, "calculation": _pob_calculation(root, info)}
     return build
 
+
+# Both build imports ask this when a PoB2 code brings no gems: title, message, accept button, file dialog title.
+PLANNER_GEMS_PROMPT = {
+    "de": ("Gemmen fehlen",
+           "Dieser PoB2-Code enthält keine Gemmen. So exportiert poe.ninja derzeit seine Charaktere. Lade auf der "
+           "Charakterseite über „Export Build Planner file“ die .build-Datei herunter und wähle sie hier: Die Gemmen "
+           "kommen dann aus der Datei, Ausrüstung und Passivbaum aus dem Code. Ein Mobalytics-ZIP geht auch, ohne "
+           "Entpacken: Dann zählt die Phase, die zur Charakterstufe passt.",
+           ".build- oder ZIP-Datei wählen", "Gemmen ergänzen"),
+    "en": ("Gems missing",
+           "This PoB2 code contains no gems. That is how poe.ninja exports its characters at the moment. Download "
+           "the .build file on the character page via “Export Build Planner file” and choose it here: the gems then "
+           "come from the file, gear and passive tree from the code. A Mobalytics ZIP works too, without unpacking: "
+           "the phase that fits the character level counts.",
+           "Choose .build or ZIP file", "Add gems"),
+}
+
+
+def needs_planner_gems(plans):
+    """Whether an import is a single PoB2 setup without gems."""
+    return len(plans) == 1 and plans[0].get("importFormat") == "pob2-active" and not plans[0].get("gems")
+
+
+def planner_gems(plan, path):
+    """The PoB2 plan with the skills of a game Build Planner file (.build) or a Mobalytics ZIP of them.
+
+    poe.ninja leaves the gems of 1.0 characters out of its PoB2 code (seen on 13.12.2026), while its Build Planner
+    export holds them but no gear. Mobalytics downloads its guides as a ZIP with one .build per level range.
+    Gear and tree stay from the PoB2 code."""
+    with open(path, "rb") as source:
+        raw = source.read(FILE_LIMIT + 1)
+    if len(raw) > FILE_LIMIT:
+        raise ContentError(".build: Die Datei ist größer als 8 MB.")
+    if raw.startswith(b"PK"):
+        planner = _archive_skills(game_archive(raw, Path(path).stem), plan.get("sourceLevel") or 100)
+    else:
+        try:
+            data = json.loads(raw)
+        except (ValueError, RecursionError) as error:
+            raise ContentError(".build: Die Datei enthält kein lesbares JSON.") from error
+        planner = game_plan(data)
+    if not planner.get("gems"):
+        raise ContentError(".build: Die Datei enthält keine Skills.")
+    if plan.get("ascendancy") and planner.get("ascendancy") and planner["ascendancy"] != plan["ascendancy"]:
+        raise ContentError(f".build: Die Datei gehört zu {planner['ascendancy']}, der PoB2-Code zu {plan['ascendancy']}.")
+    return {**plan, "gems": planner["gems"]}
+
+
+def _archive_skills(plans, level):
+    """The setup of a Build Planner ZIP for a character of this level.
+
+    Mobalytics packs one .build per level range of its guide ("Level 1-5 Act 1", …, "Level 51+"). The variant
+    whose range starts at or below the level counts; a character below every range takes the first one."""
+    if len(plans) != 1:
+        raise ContentError("ZIP: Mehrere einzelne Builds. Bitte die passende .build-Datei entpacken und wählen.")
+    variants = [phase for phase in plans[0].get("phases", ()) if "sourceGameBuild" in phase]
+    if not variants:
+        return plans[0]
+    ranged = [phase for phase in variants if phase.get("min_level")]
+    if not ranged:
+        raise ContentError("ZIP: Die Varianten nennen keine Stufen. Bitte die passende .build-Datei entpacken und wählen.")
+    reached = [phase for phase in ranged if phase["min_level"] <= level]
+    return (max(reached, key=lambda phase: phase["min_level"]) if reached else ranged[0])["setup"]
 
 def _pob_calculation(root, info):
     """Character level and campaign penalty of the PoB build for the Rechenkern, as build-import.js reads them."""

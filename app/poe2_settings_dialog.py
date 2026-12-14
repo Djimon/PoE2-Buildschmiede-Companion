@@ -20,7 +20,7 @@ from poe2_overlay_base import (
     BUTTON_BG, CAMPAIGN_CONTEXT_TIPS_LABEL, CARD_ACCENTS, CARD_BACKGROUNDS, ERROR_LOG, FONT_STYLES, GUIDE_SECTIONS,
     HUD_HEIGHT_LIMIT, HUD_LAYOUTS, HUD_QUICK, HUD_TABS, MENU_BACKGROUNDS, MENU_LAYOUT_SETTLE_MS, MODE_LABELS,
     PANEL_EDGE, PANEL_VISIBILITY_MODES, PREVIEW_BG, ROUTE_STAGE_LIMIT_MS, ROUTE_STAGE_POLL_MS, SEARCH_BAR_SECTIONS,
-    SETTINGS_TABS, THEMES, TOP_BAR_EDGES, theme_label,
+    SETTINGS_TABS, THEMES, TOP_BAR_EDGES, VERTICAL_PAGE_HEIGHTS, theme_label,
 )
 from poe2_overlay_controls import AutoHideScrollbar, BrassSlider, FlowRow, SettingsSearch, SettingsSwitch, bind_wheel
 from poe2_overlay_layout import HUD_MIN_SIZE
@@ -751,11 +751,20 @@ class SettingsDialogMixin:
             lambda _: "Icon bar position" if self.language == "en" else "Position der Symbolleisten")).pack(fill="x")
         edge_box = settings_dropdown(edge_controls, width=24)
         edge_box.pack(fill="x")
+        tk.Label(edge_controls, anchor="w", textvariable=caption(
+            lambda _: "Page height" if self.language == "en" else "Höhe der Seiten")).pack(fill="x", pady=(row_gap, 0))
+        page_height_box = settings_dropdown(edge_controls, width=24)
+        page_height_box.pack(fill="x")
 
         def select_top_bar_edge(_event):
             index = edge_box.current()
             if index >= 0:
                 self.set_top_bar_edge(tuple(TOP_BAR_EDGES)[index])
+
+        def select_page_height(_event):
+            index = page_height_box.current()
+            if index >= 0:
+                self.set_vertical_page_height(tuple(VERTICAL_PAGE_HEIGHTS)[index])
 
         def sync_hud_layout():
             english = self.language == "en"
@@ -765,6 +774,8 @@ class SettingsDialogMixin:
             arrangement_box.configure(state=state)
             edge_box.configure(values=[labels[english] for labels in TOP_BAR_EDGES.values()], state=state)
             edge_box.current(tuple(TOP_BAR_EDGES).index(self.top_bar_edge))
+            page_height_box.configure(values=[labels[english] for labels in VERTICAL_PAGE_HEIGHTS.values()], state=state)
+            page_height_box.current(tuple(VERTICAL_PAGE_HEIGHTS).index(self.vertical_page_height))
             if self.hud_layout == "top_bar":
                 edge_controls.pack(after=arrangement_box, fill="x", pady=(row_gap, 0))
             else:
@@ -780,6 +791,7 @@ class SettingsDialogMixin:
         dialog.sync_hud_layout = sync_hud_layout
         arrangement_box.bind("<<ComboboxSelected>>", select_hud_layout)
         edge_box.bind("<<ComboboxSelected>>", select_top_bar_edge)
+        page_height_box.bind("<<ComboboxSelected>>", select_page_height)
         hud_controls = detail_group(lambda _: "In-game tabs" if self.language == "en" else "Reiter der Spielansicht",
                                     not first_steps)
         search_controls = detail_group(lambda _: "Search bar by page" if self.language == "en" else "Suchleiste pro Seite",
@@ -796,6 +808,11 @@ class SettingsDialogMixin:
         switch(arrangement, variable=second_monitor,
                textvariable=caption(lambda _: "Second monitor mode" if self.language == "en" else "Zweitmonitor-Modus"),
                command=lambda: self.set_second_monitor_mode(second_monitor.get())).pack(fill="x", pady=row_gap)
+        price_check_only = tk.BooleanVar(dialog, self.price_check_only)
+        switch(arrangement, variable=price_check_only,
+               textvariable=caption(lambda _: "Price check only (no HUD)" if self.language == "en"
+                                    else "Nur Preis-Check (ohne HUD)"),
+               command=lambda: self.set_price_check_only(price_check_only.get())).pack(fill="x", pady=row_gap)
 
         def press_toggle(event):
             # Keep the normal ttk release and keyboard bindings without drawing focus on mouse clicks.
@@ -872,6 +889,11 @@ class SettingsDialogMixin:
                textvariable=caption(lambda _: "Show labels below in-game icons" if self.language == "en"
                                     else "Beschriftungen unter Symbolen anzeigen"),
                command=lambda: self.set_hud_icon_labels(hud_labels.get())).pack(fill="x", pady=row_gap)
+        favorites = tk.BooleanVar(dialog, self.favorites_enabled)
+        switch(interaction, variable=favorites,
+               textvariable=caption(lambda _: "Favorites: stars and list in Lookup" if self.language == "en"
+                                    else "Favoriten: Sterne und Liste im Nachschlagen"),
+               command=lambda: self.set_favorites_enabled(favorites.get())).pack(fill="x", pady=row_gap)
         frame = settings_pages["design"]
         display = detail_group("Anzeige")
         rect = self.native.display_bounds(guide.window) if self.native else layout._screen()
